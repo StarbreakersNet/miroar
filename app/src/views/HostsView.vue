@@ -1,0 +1,26 @@
+<script setup lang="ts">
+import { useI18n } from "vue-i18n";
+import HCard from "@/components/c/hCard.vue";
+import HEmpty from "@/components/c/hEmpty.vue";
+import HFlex from "@/components/c/hFlex.vue";
+import AddHostForm from "@/components/AddHostForm.vue";
+import HostCard from "@/components/HostCard.vue";
+import { useHostsStore } from "@/stores/hosts";
+
+const hostsStore = useHostsStore();
+const { t } = useI18n();
+</script>
+
+<template>
+  <h-flex vertical :size="16">
+    <h-card size="small" :title="t('hosts.addTitle')">
+      <add-host-form />
+    </h-card>
+    <transition mode="out-in" name="fade">
+      <h-empty v-if="hostsStore.hosts.length === 0" :description="t('hosts.empty')" />
+      <h-flex v-else vertical :size="12">
+        <host-card v-for="host in hostsStore.hosts" :key="host.address" :host="host" />
+      </h-flex>
+    </transition>
+  </h-flex>
+</template>

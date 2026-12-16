@@ -1,0 +1,46 @@
+{
+  "app": {
+    "nav": {
+      "hosts": "PC",
+      "settings": "Réglages"
+    },
+    "hosts": {
+      "addTitle": "Ajouter un PC",
+      "name": "Nom",
+      "namePlaceholder": "PC de jeu",
+      "address": "Adresse IP",
+      "addressPlaceholder": "192.168.1.20",
+      "add": "Ajouter",
+      "remove": "Retirer",
+      "watch": "Regarder",
+      "comingSoon": "Connexion pas encore disponible",
+      "empty": "Aucun PC pour l'instant : ajoutez celui qui fait tourner le serveur Miroar."
+    },
+    "settings": {
+      "formatTitle": "Flux vidéo",
+      "resolution": "Définition",
+      "fps": "Images par seconde",
+      "chroma": "Couleur",
+      "chroma444": "4:4:4 (texte net)",
+      "chroma420": "4:2:0 (plus léger)",
+      "bitDepth": "Profondeur",
+      "bits": "{bits} bits",
+      "hdr": "HDR",
+      "bitrate": "Débit",
+      "decoder": "Décodeur de ce Mac : {fps} i/s au plus, {chroma}, {bits} bits.",
+      "exceedsDecoder": "Au-delà de ce que ce Mac décode : le serveur baissera la cadence.",
+      "reset": "Valeurs par défaut",
+      "windowTitle": "Fenêtre du flux",
+      "windowMode": {
+        "windowed": "Fenêtre",
+        "borderless": "Sans barre de titre",
+        "fullscreen": "Plein écran"
+      },
+      "windowHelp": "Sans barre de titre, seule l'image du PC est visible : pratique pour poser un flux ultra-large sur une moitié d'écran."
+    },
+    "errors": {
+      "invalidAddress": "Adresse invalide : \"{address}\"",
+      "unknown": "Erreur inattendue avec \"{address}\""
+    }
+  }
+}

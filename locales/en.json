@@ -1,0 +1,46 @@
+{
+  "app": {
+    "nav": {
+      "hosts": "PCs",
+      "settings": "Settings"
+    },
+    "hosts": {
+      "addTitle": "Add a PC",
+      "name": "Name",
+      "namePlaceholder": "Gaming PC",
+      "address": "IP address",
+      "addressPlaceholder": "192.168.1.20",
+      "add": "Add",
+      "remove": "Remove",
+      "watch": "Watch",
+      "comingSoon": "Connection not available yet",
+      "empty": "No PC yet: add the one running the Miroar server."
+    },
+    "settings": {
+      "formatTitle": "Video stream",
+      "resolution": "Resolution",
+      "fps": "Frames per second",
+      "chroma": "Color",
+      "chroma444": "4:4:4 (sharp text)",
+      "chroma420": "4:2:0 (lighter)",
+      "bitDepth": "Bit depth",
+      "bits": "{bits}-bit",
+      "hdr": "HDR",
+      "bitrate": "Bitrate",
+      "decoder": "This Mac's decoder: up to {fps} fps, {chroma}, {bits}-bit.",
+      "exceedsDecoder": "Beyond what this Mac can decode: the server will lower the frame rate.",
+      "reset": "Defaults",
+      "windowTitle": "Stream window",
+      "windowMode": {
+        "windowed": "Window",
+        "borderless": "No title bar",
+        "fullscreen": "Full screen"
+      },
+      "windowHelp": "Without a title bar, only the PC's picture is visible: handy to place an ultrawide stream on half of the screen."
+    },
+    "errors": {
+      "invalidAddress": "Invalid address: \"{address}\"",
+      "unknown": "Unexpected error with \"{address}\""
+    }
+  }
+}

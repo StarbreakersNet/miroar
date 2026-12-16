@@ -1,0 +1,21 @@
+/target
+/dist
+
+# Système
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Éditeurs
+.idea/
+.vscode/
+*.swp
+*~
+
+# App cliente (Tauri + Vue)
+/app/node_modules
+/app/dist
+/app/src-tauri/gen
+/app/.eslintcache
+/app/.yarn/*
+!/app/.yarn/releases

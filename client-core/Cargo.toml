@@ -1,0 +1,20 @@
+# Cœur du client : tout ce qui ne dépend pas de l'interface. L'app Tauri
+# l'utilise aujourd'hui ; une interface native (SwiftUI) pourra le reprendre.
+[package]
+name = "miroar-client-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Cœur du client Miroar : réception UDP, réassemblage, décodage VideoToolbox, rendu natif, statistiques"
+
+[lints]
+workspace = true
+
+[lib]
+name = "miroar_client_core"
+path = "src/lib.rs"
+
+[dependencies]
+log.workspace = true
+miroar-protocol.workspace = true
+serde.workspace = true

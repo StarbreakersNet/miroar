@@ -1,0 +1,19 @@
+[package]
+name = "miroar-protocol"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Protocole de Miroar, commun au serveur et au client : format vidéo, paquets UDP, découpage des images"
+
+[lints]
+workspace = true
+
+[lib]
+name = "miroar_protocol"
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

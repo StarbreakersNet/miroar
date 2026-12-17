@@ -2,7 +2,9 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { useAppMessage } from "@/composables/useAppMessage";
 import { clientCore, isCommandError } from "@/utils/clientCore";
+import { releaseNotes as selectReleaseNotes } from "@/utils/changelog";
 import { i18n } from "@/utils/locale";
+import changelog from "@root/CHANGELOG.md?raw";
 import type { UpdateInfo } from "@/types/Update";
 
 // The Rust core looks for updates on its own (at startup, then every six hours)
@@ -12,6 +14,9 @@ export const useUpdateStore = defineStore("update", () => {
 
   const readyVersion = computed(() =>
     info.value?.state === "ready" ? info.value.version : undefined
+  );
+  const releaseNotes = computed(() =>
+    info.value ? selectReleaseNotes(info.value, changelog) : undefined
   );
 
   async function listen() {
@@ -34,5 +39,5 @@ export const useUpdateStore = defineStore("update", () => {
     }
   }
 
-  return { info, readyVersion, listen, check, install };
+  return { info, readyVersion, releaseNotes, listen, check, install };
 });

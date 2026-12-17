@@ -9,6 +9,7 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
       "@locales": fileURLToPath(new URL("../locales", import.meta.url)),
+      "@root": fileURLToPath(new URL("..", import.meta.url)),
     },
   },
   clearScreen: false,

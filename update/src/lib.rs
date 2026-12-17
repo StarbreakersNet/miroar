@@ -68,6 +68,7 @@ pub enum State {
     },
     Downloading {
         version: String,
+        notes: String,
         done: u64,
         total: u64,
     },
@@ -286,7 +287,8 @@ impl Updater {
         let path = dir.join(&archive.name);
         let progress = |done| {
             let total = archive.size;
-            self.set_state(State::Downloading { version: release.version.clone(), done, total });
+            let (version, notes) = (release.version.clone(), release.notes.clone());
+            self.set_state(State::Downloading { version, notes, done, total });
         };
         fetch::file(&archive.browser_download_url, &path, &self.user_agent(), progress)?;
         verify(&path, archive.size, expected.as_deref())?;

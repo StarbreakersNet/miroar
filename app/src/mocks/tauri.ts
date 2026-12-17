@@ -205,14 +205,22 @@ function setUpdate(state: UpdateState) {
 
 // Simulated check: version 0.2.0 downloads in two seconds, then is ready
 function checkUpdate() {
-  const release = { version: "0.2.0", notes: "", url: `${update.releasesUrl}/tag/0.2.0` };
+  const notes =
+    "### Added\n\n- Virtual display matching the client\n\n### Fixed\n\n- Smoother sound after a network loss";
+  const release = { version: "0.2.0", notes, url: `${update.releasesUrl}/tag/0.2.0` };
   setUpdate({ state: "checking" });
   const total = 48_000_000;
   let done = 0;
   const timer = setInterval(() => {
     done += total / 8;
     if (done < total) {
-      setUpdate({ state: "downloading", version: release.version, done, total });
+      setUpdate({
+        state: "downloading",
+        version: release.version,
+        notes: release.notes,
+        done,
+        total,
+      });
     } else {
       clearInterval(timer);
       setUpdate({ state: "ready", ...release });

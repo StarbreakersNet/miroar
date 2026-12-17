@@ -9,7 +9,7 @@ function info(state: UpdateState): UpdateInfo {
 describe("update status", () => {
   it("gives the version and the download percentage", () => {
     const status = updateStatus(
-      info({ state: "downloading", version: "0.2.0", done: 50, total: 200 })
+      info({ state: "downloading", version: "0.2.0", notes: "", done: 50, total: 200 })
     );
     expect(status).toEqual({
       key: "update.status.downloading",

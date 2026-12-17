@@ -8,6 +8,8 @@ export interface StreamStats {
   networkLatencyMs: number | null;
   decodeMs: number | null;
   rttMs: number | null;
+  encoderQp: number | null;
+  encoderQpMax: number | null;
 }
 
 export type EndReason =

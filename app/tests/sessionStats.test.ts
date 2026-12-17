@@ -11,6 +11,8 @@ describe("statsRows", () => {
       networkLatencyMs: 1.26,
       decodeMs: null,
       rttMs: 0.4,
+      encoderQp: 14,
+      encoderQpMax: 21,
     });
     expect(rows).toEqual([
       { key: "fps", value: "165" },
@@ -18,6 +20,7 @@ describe("statsRows", () => {
       { key: "latency", value: "1.3 ms" },
       { key: "decode", value: null },
       { key: "rtt", value: "0.4 ms" },
+      { key: "qp", value: "14 (max 21)" },
       { key: "lost", value: "2 / 15" },
     ]);
   });

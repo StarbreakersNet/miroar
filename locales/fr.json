@@ -80,6 +80,7 @@
         "latency": "Latence réseau",
         "decode": "Décodage",
         "rtt": "Aller-retour",
+        "qp": "QP de l'encodeur (moyen, max)",
         "lost": "Images perdues / réparées",
         "unknown": "—"
       },

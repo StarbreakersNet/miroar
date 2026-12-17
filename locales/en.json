@@ -80,6 +80,7 @@
         "latency": "Network latency",
         "decode": "Decoding",
         "rtt": "Round trip",
+        "qp": "Encoder QP (average, max)",
         "lost": "Frames lost / repaired",
         "unknown": "—"
       },

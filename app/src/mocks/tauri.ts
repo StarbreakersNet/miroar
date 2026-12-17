@@ -107,6 +107,8 @@ async function connect(address: string): Promise<ConnectedInfo> {
         networkLatencyMs: 0.8 + Math.random() * 0.4,
         decodeMs: 2.1 + Math.random() * 0.3,
         rttMs: 0.3 + Math.random() * 0.1,
+        encoderQp: 14,
+        encoderQpMax: 20,
       },
     });
   }, 1000);

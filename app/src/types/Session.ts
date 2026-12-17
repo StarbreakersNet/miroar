@@ -2,15 +2,28 @@ import type { VideoFormat } from "@/types/Video";
 
 export interface StreamStats {
   fps: number;
+  decodedFps: number | null;
+  presentedFps: number | null;
+  displayHz: number | null;
   bitrateMbps: number;
   framesLost: number;
   framesRecovered: number;
   networkLatencyMs: number | null;
   decodeMs: number | null;
   rttMs: number | null;
-  encoderQp: number | null;
-  encoderQpMax: number | null;
+  host: HostStats | null;
   audio: AudioStats | null;
+}
+
+export interface HostStats {
+  screenFps: number | null;
+  encodedFps: number;
+  encodeUs: number;
+  encodeUsMax: number;
+  sendUs: number;
+  qpAverage: number | null;
+  qpMax: number | null;
+  hasGpuPriority: boolean;
 }
 
 export interface AudioStats {

@@ -1,8 +1,20 @@
-import type { AudioStats, StreamStats } from "@/types/Session";
+import type { AudioStats, HostStats, StreamStats } from "@/types/Session";
 import type { VideoFormat } from "@/types/Video";
 
 export type StatsKey =
-  "fps" | "bitrate" | "latency" | "decode" | "rtt" | "qp" | "lost" | "audio" | "audioGlitches";
+  | "hostFps"
+  | "fps"
+  | "macFps"
+  | "encode"
+  | "send"
+  | "bitrate"
+  | "latency"
+  | "decode"
+  | "rtt"
+  | "qp"
+  | "lost"
+  | "audio"
+  | "audioGlitches";
 
 export interface StatsRow {
   key: StatsKey;
@@ -11,6 +23,36 @@ export interface StatsRow {
 
 function milliseconds(value: number | null) {
   return value === null ? null : `${value.toFixed(1)} ms`;
+}
+
+function hostFps(host: HostStats | null) {
+  if (host === null) {
+    return null;
+  }
+  const screen = host.screenFps === null ? "—" : host.screenFps.toFixed(0);
+  return `${screen} / ${host.encodedFps}`;
+}
+
+function macFps(stats: StreamStats) {
+  if (stats.decodedFps === null || stats.presentedFps === null) {
+    return null;
+  }
+  const display = stats.displayHz === null ? "" : ` (${stats.displayHz} Hz)`;
+  return `${stats.decodedFps.toFixed(0)} / ${stats.presentedFps.toFixed(0)}${display}`;
+}
+
+function encodeTime(host: HostStats | null) {
+  if (host === null) {
+    return null;
+  }
+  return `${(host.encodeUs / 1000).toFixed(1)} ms (max ${(host.encodeUsMax / 1000).toFixed(1)})`;
+}
+
+function encoderQp(host: HostStats | null) {
+  if (host === null || host.qpAverage === null || host.qpMax === null) {
+    return null;
+  }
+  return `${host.qpAverage} (max ${host.qpMax})`;
 }
 
 function audioBuffer(audio: AudioStats | null) {
@@ -26,19 +68,18 @@ function audioGlitches(audio: AudioStats | null) {
 }
 
 export function statsRows(stats: StreamStats): StatsRow[] {
+  const { host } = stats;
   return [
+    { key: "hostFps", value: hostFps(host) },
     { key: "fps", value: stats.fps.toFixed(0) },
+    { key: "macFps", value: macFps(stats) },
+    { key: "encode", value: encodeTime(host) },
+    { key: "send", value: host === null ? null : milliseconds(host.sendUs / 1000) },
     { key: "bitrate", value: `${stats.bitrateMbps.toFixed(0)} Mbit/s` },
     { key: "latency", value: milliseconds(stats.networkLatencyMs) },
     { key: "decode", value: milliseconds(stats.decodeMs) },
     { key: "rtt", value: milliseconds(stats.rttMs) },
-    {
-      key: "qp",
-      value:
-        stats.encoderQp === null || stats.encoderQpMax === null
-          ? null
-          : `${stats.encoderQp} (max ${stats.encoderQpMax})`,
-    },
+    { key: "qp", value: encoderQp(host) },
     { key: "lost", value: `${stats.framesLost} / ${stats.framesRecovered}` },
     { key: "audio", value: audioBuffer(stats.audio) },
     { key: "audioGlitches", value: audioGlitches(stats.audio) },

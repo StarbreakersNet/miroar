@@ -28,8 +28,8 @@ use crate::platform::{OutputError, WindowMode, WindowOptions};
 const TITLE: &str = "Miroar";
 const ESCAPE_KEY: u16 = 53;
 const STATS_MARGIN: CGFloat = 8.0;
-const STATS_HEIGHT: CGFloat = 36.0;
-const STATS_WIDTH: CGFloat = 620.0;
+const STATS_HEIGHT: CGFloat = 66.0;
+const STATS_WIDTH: CGFloat = 840.0;
 const STATS_FONT_SIZE: CGFloat = 12.0;
 
 define_class!(
@@ -70,6 +70,8 @@ pub struct StreamWindow {
     window: Retained<NativeWindow>,
     stats: Retained<CATextLayer>,
     observer: Retained<ProtocolObject<dyn NSObjectProtocol>>,
+    /// Fréquence maximale de l'écran à l'ouverture.
+    pub display_hz: Option<u32>,
 }
 
 impl StreamWindow {
@@ -82,6 +84,7 @@ impl StreamWindow {
         is_closed: Arc<AtomicBool>,
     ) -> Result<(Self, Retained<CAMetalLayer>), OutputError> {
         let screen = NSScreen::mainScreen(mtm).ok_or_else(|| OutputError::Failed("aucun écran".to_owned()))?;
+        let display_hz = u32::try_from(screen.maximumFramesPerSecond()).ok().filter(|&hz| hz > 0);
         let style = style_mask(options.mode);
         let content = content_rect(mtm, &screen, options, output, style);
         let window = new_window(mtm, content, style);
@@ -105,7 +108,7 @@ impl StreamWindow {
         if options.mode == WindowMode::Fullscreen {
             window.toggleFullScreen(None);
         }
-        Ok((Self { window, stats, observer }, layer))
+        Ok((Self { window, stats, observer, display_hz }, layer))
     }
 
     pub fn show_stats(&self, text: &str) {

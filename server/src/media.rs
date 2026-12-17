@@ -47,6 +47,16 @@ pub trait VideoStream: Send {
 
     /// L'image suivante, ou `None` si l'écran n'a pas changé pendant `timeout`.
     fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError>;
+
+    /// Images composées par le système sur l'écran depuis le dernier appel, encodées ou non.
+    fn take_screen_frames(&mut self) -> Option<u32> {
+        None
+    }
+
+    /// La capture et l'encodage passent devant les autres programmes sur la carte graphique.
+    fn has_gpu_priority(&self) -> bool {
+        false
+    }
 }
 
 pub trait AudioStream: Send {

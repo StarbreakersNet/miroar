@@ -9,6 +9,8 @@
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use block2::RcBlock;
 use miroar_protocol::video::SourceColor;
@@ -132,6 +134,7 @@ pub struct Renderer {
     cache: CFRetained<CVMetalTextureCache>,
     is_hdr: bool,
     pq_scale: f32,
+    presented: Arc<AtomicU64>,
 }
 
 // SAFETY: les objets Metal sont utilisables depuis n'importe quel thread, et `nextDrawable` aussi ;
@@ -140,7 +143,13 @@ pub struct Renderer {
 unsafe impl Send for Renderer {}
 
 impl Renderer {
-    pub fn new(device: &Device, layer: Retained<CAMetalLayer>, output: Output) -> Result<Self, OutputError> {
+    /// `presented` compte les images confiées à l'écran.
+    pub fn new(
+        device: &Device,
+        layer: Retained<CAMetalLayer>,
+        output: Output,
+        presented: Arc<AtomicU64>,
+    ) -> Result<Self, OutputError> {
         let failed = |what: &str| OutputError::Failed(format!("Metal : {what}"));
         let queue = device.newCommandQueue().ok_or_else(|| failed("file de commandes"))?;
         let pipeline = pipeline(device, output.pixel_format())?;
@@ -150,7 +159,7 @@ impl Renderer {
         let cache = NonNull::new(cache).filter(|_| status == 0).ok_or_else(|| failed("cache de textures"))?;
         // SAFETY: cache créé ci-dessus, à libérer par l'appelant.
         let cache = unsafe { CFRetained::from_raw(cache) };
-        Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, pq_scale: output.pq_scale() })
+        Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, pq_scale: output.pq_scale(), presented })
     }
 
     /// Rend chaque image dès qu'elle arrive, jusqu'à l'arrêt du flux.
@@ -187,6 +196,7 @@ impl Renderer {
         unsafe { command.addCompletedHandler(RcBlock::as_ptr(&completed)) };
         command.presentDrawable(ProtocolObject::from_ref(&*drawable));
         command.commit();
+        self.presented.fetch_add(1, Ordering::Relaxed);
         self.cache.flush(0);
     }
 

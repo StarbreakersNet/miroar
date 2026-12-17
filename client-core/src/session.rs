@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::{AudioFormat, decode_pcm};
 use miroar_protocol::control::{
-    Channel, ChannelReader, ChannelWriter, ClientMessage, ErrorKind, ServerMessage, StreamRequest,
+    Channel, ChannelReader, ChannelWriter, ClientMessage, ErrorKind, HostStats, ServerMessage, StreamRequest,
 };
 use miroar_protocol::crypto::{Key, PacketCipher};
 use miroar_protocol::fec::{CompleteFrame, FrameAssembler};
@@ -136,7 +136,7 @@ struct Shared {
     control: TcpStream,
     clock: Mutex<ClockSync>,
     /// Dernier bilan de l'encodeur : QP moyen et maximal.
-    encoder_qp: Mutex<Option<(u16, u16)>>,
+    host_stats: Mutex<Option<HostStats>>,
 }
 
 impl Shared {
@@ -222,7 +222,7 @@ impl Session {
             writer: Arc::new(Mutex::new(writer)),
             control,
             clock: Mutex::new(ClockSync::default()),
-            encoder_qp: Mutex::new(None),
+            host_stats: Mutex::new(None),
         });
         let receiver = MediaReceiver {
             shared: shared.clone(),
@@ -238,6 +238,7 @@ impl Session {
             audio_glitches_logged: 0,
             last_keyframe_request: None,
             frames_lost_seen: 0,
+            last_publish: Instant::now(),
             is_waiting_keyframe: true,
         };
         let threads = vec![
@@ -303,8 +304,8 @@ fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream
                         now_us(),
                     );
                 }
-                Ok(ServerMessage::EncoderStats { qp_average, qp_max }) => {
-                    *shared.encoder_qp.lock().unwrap_or_else(|e| e.into_inner()) = Some((qp_average, qp_max));
+                Ok(ServerMessage::HostStats(stats)) => {
+                    *shared.host_stats.lock().unwrap_or_else(|e| e.into_inner()) = Some(stats);
                 }
                 Ok(ServerMessage::Error { kind }) => return shared.end(EndReason::ServerError { kind }),
                 Ok(_) => {}
@@ -352,6 +353,7 @@ struct MediaReceiver {
     audio_glitches_logged: u64,
     last_keyframe_request: Option<Instant>,
     frames_lost_seen: u64,
+    last_publish: Instant,
     /// Rien n'est décodable avant la première image clé.
     is_waiting_keyframe: bool,
 }
@@ -464,12 +466,18 @@ impl MediaReceiver {
     fn publish(&mut self, mut stats: StreamStats) {
         stats.frames_lost = self.assembler.frames_lost();
         stats.frames_recovered = self.assembler.frames_recovered();
-        stats.decode_ms = self.video.take_decode_time_ms();
+        let now = Instant::now();
+        let seconds = now.duration_since(self.last_publish).as_secs_f64().max(f64::EPSILON);
+        self.last_publish = now;
+        if let Some(counts) = self.video.take_counts() {
+            stats.decoded_fps = Some(counts.decoded as f64 / seconds);
+            stats.presented_fps = Some(counts.presented as f64 / seconds);
+            stats.decode_ms = counts.decode_ms;
+            stats.display_hz = counts.display_hz;
+        }
         stats.rtt_ms =
             self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).rtt_us().map(|rtt| rtt as f64 / 1000.0);
-        if let Some((average, max)) = *self.shared.encoder_qp.lock().unwrap_or_else(|e| e.into_inner()) {
-            (stats.encoder_qp, stats.encoder_qp_max) = (Some(average), Some(max));
-        }
+        stats.host = *self.shared.host_stats.lock().unwrap_or_else(|e| e.into_inner());
         stats.audio = self.audio_stats();
         self.video.show_stats(&stats);
         (self.shared.on_event)(SessionEvent::Stats { stats });

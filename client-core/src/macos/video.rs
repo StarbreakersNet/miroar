@@ -4,7 +4,7 @@
 //! rendu tourne sur son propre thread, la fenêtre sur le thread principal.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 
 use dispatch2::run_on_main;
@@ -19,7 +19,7 @@ use super::frame::FrameSlot;
 use super::main_thread::OnMain;
 use super::render::{self, Device, Output, Renderer};
 use super::window::StreamWindow;
-use crate::platform::{OutputError, VideoOutput, WindowOptions};
+use crate::platform::{OutputCounts, OutputError, VideoOutput, WindowOptions};
 use crate::stats::{StreamStats, color_text, overlay_text};
 
 pub struct MacVideo {
@@ -30,6 +30,8 @@ pub struct MacVideo {
     is_closed: Arc<AtomicBool>,
     show_stats: bool,
     color_line: String,
+    presented: Arc<AtomicU64>,
+    display_hz: Option<u32>,
 }
 
 impl MacVideo {
@@ -45,7 +47,9 @@ impl MacVideo {
             let (options, device, is_closed) = (*options, device.clone(), is_closed.clone());
             run_on_main(move |mtm| open_window(mtm, &options, output, &device, is_closed))?
         };
-        let renderer = Renderer::new(&device, opened.layer, output)?;
+        let presented = Arc::new(AtomicU64::new(0));
+        let display_hz = opened.display_hz;
+        let renderer = Renderer::new(&device, opened.layer, output, presented.clone())?;
         let slot = Arc::new(FrameSlot::default());
         let render_slot = slot.clone();
         let renderer = thread::Builder::new()
@@ -61,6 +65,8 @@ impl MacVideo {
             is_closed,
             show_stats: options.show_stats,
             color_line: color_text(format, color),
+            presented,
+            display_hz,
         })
     }
 }
@@ -70,8 +76,10 @@ impl VideoOutput for MacVideo {
         self.decoder.decode(frame)
     }
 
-    fn take_decode_time_ms(&mut self) -> Option<f64> {
-        self.decoder.take_decode_time_ms()
+    fn take_counts(&mut self) -> Option<OutputCounts> {
+        let (decoded, decode_ms) = self.decoder.take_counts();
+        let presented = self.presented.swap(0, Ordering::Relaxed);
+        Some(OutputCounts { decoded, decode_ms, presented, display_hz: self.display_hz })
     }
 
     fn show_stats(&mut self, stats: &StreamStats) {
@@ -99,6 +107,7 @@ impl Drop for MacVideo {
 struct Opened {
     window: OnMain<StreamWindow>,
     layer: Retained<CAMetalLayer>,
+    display_hz: Option<u32>,
 }
 
 // SAFETY: la fenêtre reste confinée au thread principal par `OnMain` ; le calque, configuré sur
@@ -113,5 +122,6 @@ fn open_window(
     is_closed: Arc<AtomicBool>,
 ) -> Result<Opened, OutputError> {
     let (window, layer) = StreamWindow::open(mtm, options, output, device, is_closed)?;
-    Ok(Opened { window: OnMain::new(window, mtm), layer })
+    let display_hz = window.display_hz;
+    Ok(Opened { window: OnMain::new(window, mtm), layer, display_hz })
 }

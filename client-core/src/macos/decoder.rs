@@ -94,11 +94,11 @@ impl Decoder {
         }
     }
 
-    /// Durée moyenne entre l'envoi au décodeur et la sortie de l'image, depuis le dernier appel.
-    pub fn take_decode_time_ms(&self) -> Option<f64> {
+    /// Images décodées depuis le dernier appel, et durée moyenne entre l'envoi au décodeur et leur sortie.
+    pub fn take_counts(&self) -> (u64, Option<f64>) {
         let count = self.shared.decoded.swap(0, Ordering::AcqRel);
         let total = self.shared.decode_us.swap(0, Ordering::AcqRel);
-        (count > 0).then(|| total as f64 / count as f64 / 1000.0)
+        (count, (count > 0).then(|| total as f64 / count as f64 / 1000.0))
     }
 
     fn update_session(&mut self, data: &[u8]) -> Result<(), OutputError> {
@@ -198,11 +198,11 @@ unsafe extern "C-unwind" fn on_decoded(
     // SAFETY: `refcon` est l'`Arc<Shared>` gardé par `ActiveSession` tant que la session vit.
     let shared = unsafe { &*refcon.cast::<Shared>() };
     let elapsed = now_us().saturating_sub(submitted as usize as u64);
-    shared.decode_us.fetch_add(elapsed, Ordering::Relaxed);
-    shared.decoded.fetch_add(1, Ordering::Relaxed);
     let is_dropped = flags.0 & VTDecodeInfoFlags::FrameDropped.0 != 0;
     match NonNull::new(image) {
         Some(image) if status == 0 && !is_dropped => {
+            shared.decode_us.fetch_add(elapsed, Ordering::Relaxed);
+            shared.decoded.fetch_add(1, Ordering::Relaxed);
             // SAFETY: l'image n'est prêtée que pendant l'appel ; la retenir la garde pour le rendu.
             let image = unsafe { CFRetained::retain(image) };
             shared.slot.put(DecodedFrame::new(image));

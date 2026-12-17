@@ -65,6 +65,7 @@ pub struct DesktopCapture {
     pointer: Pointer,
     shape_buffer: Vec<u8>,
     is_waiting_for_access: bool,
+    screen_frames: u32,
 }
 
 impl DesktopCapture {
@@ -84,6 +85,7 @@ impl DesktopCapture {
             pointer: Pointer::default(),
             shape_buffer: Vec::new(),
             is_waiting_for_access: false,
+            screen_frames: 0,
         })
     }
 
@@ -103,6 +105,11 @@ impl DesktopCapture {
 
     pub fn pointer(&self) -> &Pointer {
         &self.pointer
+    }
+
+    /// Images composées par Windows depuis le dernier appel, y compris celles remplacées avant d'être acquises.
+    pub fn take_screen_frames(&mut self) -> u32 {
+        std::mem::take(&mut self.screen_frames)
     }
 
     /// Attend au plus `timeout` un changement du bureau ou du pointeur.
@@ -142,6 +149,7 @@ impl DesktopCapture {
     ) -> Result<Update, MediaError> {
         let mut update = Update::default();
         if let Some(resource) = resource.filter(|_| info.LastPresentTime != 0) {
+            self.screen_frames = self.screen_frames.saturating_add(info.AccumulatedFrames.max(1));
             self.copy_desktop(&resource)?;
             update.image = true;
         }

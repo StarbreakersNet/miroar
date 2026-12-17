@@ -60,12 +60,23 @@ impl fmt::Display for OutputError {
 
 impl std::error::Error for OutputError {}
 
+/// Ce que la sortie vidéo a fait depuis le dernier relevé.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct OutputCounts {
+    pub decoded: u64,
+    /// Durée moyenne du décodage.
+    pub decode_ms: Option<f64>,
+    pub presented: u64,
+    /// Fréquence maximale de l'écran où s'affiche le flux.
+    pub display_hz: Option<u32>,
+}
+
 /// Décodage et affichage. Appelé depuis le thread de réception : `submit` rend la main vite.
 pub trait VideoOutput: Send {
     fn submit(&mut self, frame: &CompleteFrame) -> Result<(), OutputError>;
 
-    /// Durée moyenne du décodage depuis le dernier appel, si le système la mesure.
-    fn take_decode_time_ms(&mut self) -> Option<f64> {
+    /// `None` si le système ne compte rien.
+    fn take_counts(&mut self) -> Option<OutputCounts> {
         None
     }
 

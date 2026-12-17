@@ -75,7 +75,11 @@
       "waiting": "En attente des premières images…",
       "stop": "Arrêter",
       "stats": {
-        "fps": "Images par seconde",
+        "hostFps": "PC : images de l'écran / encodées",
+        "fps": "Images reçues par seconde",
+        "macFps": "Mac : décodées / affichées",
+        "encode": "Encodage sur le PC",
+        "send": "Envoi d'une image",
         "bitrate": "Débit",
         "latency": "Latence réseau",
         "decode": "Décodage",

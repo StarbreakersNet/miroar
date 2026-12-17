@@ -75,7 +75,11 @@
       "waiting": "Waiting for the first frames…",
       "stop": "Stop",
       "stats": {
-        "fps": "Frames per second",
+        "hostFps": "PC: screen / encoded frames",
+        "fps": "Frames received per second",
+        "macFps": "Mac: decoded / displayed",
+        "encode": "Encoding on the PC",
+        "send": "Sending one frame",
         "bitrate": "Bitrate",
         "latency": "Network latency",
         "decode": "Decoding",

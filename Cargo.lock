@@ -2073,6 +2073,7 @@ dependencies = [
  "miroar-protocol",
  "serde",
  "serde_json",
+ "socket2",
  "toml",
  "windows 0.101.0",
 ]

@@ -101,14 +101,25 @@ async function connect(address: string): Promise<ConnectedInfo> {
       type: "stats",
       stats: {
         fps: 164 + Math.random(),
+        decodedFps: 164 + Math.random(),
+        presentedFps: 164 + Math.random(),
+        displayHz: 165,
         bitrateMbps: 480 + Math.random() * 40,
         framesLost: 0,
         framesRecovered: Math.floor(Math.random() * 3),
         networkLatencyMs: 0.8 + Math.random() * 0.4,
         decodeMs: 2.1 + Math.random() * 0.3,
         rttMs: 0.3 + Math.random() * 0.1,
-        encoderQp: 14,
-        encoderQpMax: 20,
+        host: {
+          screenFps: 165,
+          encodedFps: 165,
+          encodeUs: 3100 + Math.random() * 400,
+          encodeUsMax: 4200,
+          sendUs: 900 + Math.random() * 200,
+          qpAverage: 14,
+          qpMax: 20,
+          hasGpuPriority: true,
+        },
         audio: settings.audio
           ? {
               bufferMs: 24 + Math.random() * 3,

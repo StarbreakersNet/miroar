@@ -24,6 +24,7 @@ pub struct WindowsVideo {
     buffer: Vec<u8>,
     has_image: bool,
     source_color: SourceColor,
+    has_gpu_priority: bool,
 }
 
 impl WindowsVideo {
@@ -69,7 +70,17 @@ impl WindowsVideo {
         };
         log::info!("vidéo : {format:?}");
         let source_color = display_color.to_source(capture.is_linear());
-        Ok(Self { encoder, cuda, converter, capture, format, buffer: Vec::new(), has_image: false, source_color })
+        Ok(Self {
+            encoder,
+            cuda,
+            converter,
+            capture,
+            format,
+            buffer: Vec::new(),
+            has_image: false,
+            source_color,
+            has_gpu_priority: gpu.has_priority,
+        })
     }
 
     fn encode(&mut self, force_keyframe: bool) -> Result<bool, MediaError> {
@@ -108,6 +119,14 @@ impl VideoStream for WindowsVideo {
 
     fn source_color(&self) -> Option<SourceColor> {
         Some(self.source_color)
+    }
+
+    fn take_screen_frames(&mut self) -> Option<u32> {
+        Some(self.capture.take_screen_frames())
+    }
+
+    fn has_gpu_priority(&self) -> bool {
+        self.has_gpu_priority
     }
 
     /// Une image clé demandée part tout de suite, avec la dernière image du bureau si rien n'a changé.

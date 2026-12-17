@@ -91,12 +91,8 @@ pub enum ServerMessage {
         /// Absent si le serveur ne sait pas lire l'état de l'écran (mire de test).
         color: Option<SourceColor>,
     },
-    /// Une fois par seconde pendant le flux : la compression réelle de l'encodeur.
-    #[serde(rename_all = "camelCase")]
-    EncoderStats {
-        qp_average: u16,
-        qp_max: u16,
-    },
+    /// Une fois par seconde pendant le flux.
+    HostStats(HostStats),
     #[serde(rename_all = "camelCase")]
     Pong {
         client_time_us: u64,
@@ -105,6 +101,26 @@ pub enum ServerMessage {
     Error {
         kind: ErrorKind,
     },
+}
+
+/// Le PC, étape par étape, sur la dernière seconde : de quoi voir où la cadence se perd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostStats {
+    /// Images composées par Windows sur l'écran capturé : le rythme du jeu, plafonné par l'écran.
+    /// Absent si la source ne le sait pas (mire de test).
+    pub screen_fps: Option<u16>,
+    pub encoded_fps: u16,
+    /// De l'image capturée à l'image encodée (conversion, copie, NVENC), moyenne et maximum.
+    pub encode_us: u32,
+    pub encode_us_max: u32,
+    /// Découpage, FEC, chiffrement et envoi UDP d'une image, en moyenne.
+    pub send_us: u32,
+    /// QP de l'encodeur, moyen et maximal : plus bas, plus fidèle.
+    pub qp_average: Option<u16>,
+    pub qp_max: Option<u16>,
+    /// Windows a accordé à Miroar la priorité GPU haute, devant le jeu.
+    pub has_gpu_priority: bool,
 }
 
 /// Erreurs annoncées à l'autre côté ; le client les traduit pour l'utilisateur.
@@ -257,5 +273,13 @@ mod tests {
     fn messages_are_tagged_json() {
         let json = serde_json::to_string(&ClientMessage::Ping { client_time_us: 1 }).unwrap();
         assert_eq!(json, r#"{"type":"ping","clientTimeUs":1}"#);
+    }
+
+    #[test]
+    fn host_stats_travel_flat_in_their_message() {
+        let stats = HostStats { screen_fps: Some(165), encoded_fps: 164, qp_average: Some(14), ..HostStats::default() };
+        let json = serde_json::to_string(&ServerMessage::HostStats(stats)).unwrap();
+        assert!(json.starts_with(r#"{"type":"hostStats","screenFps":165,"encodedFps":164,"#), "{json}");
+        assert_eq!(serde_json::from_str::<ServerMessage>(&json).unwrap(), ServerMessage::HostStats(stats));
     }
 }

@@ -14,6 +14,7 @@ use miroar_protocol::crypto::PacketCipher;
 use miroar_protocol::fec::{FecEncoder, FrameInfo, MAX_DATAGRAM_LEN};
 use miroar_protocol::now_us;
 use miroar_protocol::packet::PacketKind;
+use quinn_udp::{Transmit, UdpSocketState};
 
 use crate::media::{AudioStream, MediaError, VideoStream};
 
@@ -21,17 +22,17 @@ use crate::media::{AudioStream, MediaError, VideoStream};
 const POLL: Duration = Duration::from_millis(100);
 
 pub struct PacketSender {
-    socket: UdpSocket,
-    peer: SocketAddr,
     cipher: PacketCipher,
     fec: FecEncoder,
     datagram: Vec<u8>,
+    batch: DatagramBatch,
 }
 
 impl PacketSender {
     pub fn new(socket: UdpSocket, peer: SocketAddr, cipher: PacketCipher) -> Self {
         enlarge_send_buffer(&socket);
-        Self { socket, peer, cipher, fec: FecEncoder::default(), datagram: Vec::with_capacity(MAX_DATAGRAM_LEN) }
+        let batch = DatagramBatch::new(socket, peer);
+        Self { cipher, fec: FecEncoder::default(), datagram: Vec::with_capacity(MAX_DATAGRAM_LEN), batch }
     }
 
     /// Envoie une image (ou un paquet de son) ; rend le nombre de datagrammes.
@@ -39,9 +40,89 @@ impl PacketSender {
         let encoded = self.fec.encode(frame, data, parity_percent).map_err(io::Error::other)?;
         for (header, shard) in encoded.shards() {
             self.cipher.seal_datagram(&header, shard, &mut self.datagram);
-            self.socket.send_to(&self.datagram, self.peer)?;
+            self.batch.push(&self.datagram)?;
         }
+        self.batch.flush()?;
         Ok(encoded.len())
+    }
+}
+
+/// Un envoi groupé reste sous 64 Ko, la limite de la segmentation UDP des systèmes.
+const MAX_BATCH_DATAGRAMS: usize = u16::MAX as usize / MAX_DATAGRAM_LEN;
+
+/// Datagrammes de même taille confiés au système en un seul appel, qui les découpe lui-même
+/// (segmentation UDP) : à 500 Mbit/s, des dizaines de milliers d'appels en moins par seconde.
+/// Sans cette segmentation, un appel par datagramme.
+struct DatagramBatch {
+    socket: UdpSocket,
+    state: Option<UdpSocketState>,
+    peer: SocketAddr,
+    buffer: Vec<u8>,
+    datagram_len: usize,
+    max_datagrams: usize,
+}
+
+impl DatagramBatch {
+    fn new(socket: UdpSocket, peer: SocketAddr) -> Self {
+        let state = UdpSocketState::new((&socket).into())
+            .inspect_err(|error| log::warn!("envoi UDP groupé indisponible ({error})"))
+            .ok();
+        let max_datagrams = state.as_ref().map_or(1, |state| state.max_gso_segments().min(MAX_BATCH_DATAGRAMS));
+        log::info!("envoi UDP : jusqu'à {max_datagrams} datagramme(s) par appel");
+        Self {
+            socket,
+            state,
+            peer,
+            buffer: Vec::with_capacity(max_datagrams * MAX_DATAGRAM_LEN),
+            datagram_len: 0,
+            max_datagrams,
+        }
+    }
+
+    fn push(&mut self, datagram: &[u8]) -> io::Result<()> {
+        if datagram.len() != self.datagram_len {
+            self.flush()?;
+            self.datagram_len = datagram.len();
+        }
+        self.buffer.extend_from_slice(datagram);
+        if self.buffer.len() >= self.datagram_len * self.max_datagrams {
+            self.flush()?;
+        }
+        Ok(())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let result = if self.buffer.is_empty() { Ok(()) } else { self.send_buffer() };
+        self.buffer.clear();
+        result
+    }
+
+    fn send_buffer(&mut self) -> io::Result<()> {
+        if self.max_datagrams > 1 && self.buffer.len() > self.datagram_len {
+            match self.send_segmented() {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    log::warn!("envoi UDP groupé refusé ({error}) : un datagramme par appel désormais");
+                    self.max_datagrams = 1;
+                }
+            }
+        }
+        for datagram in self.buffer.chunks(self.datagram_len) {
+            self.socket.send_to(datagram, self.peer)?;
+        }
+        Ok(())
+    }
+
+    fn send_segmented(&self) -> io::Result<()> {
+        let state = self.state.as_ref().ok_or_else(|| io::Error::other("segmentation indisponible"))?;
+        let transmit = Transmit {
+            destination: self.peer,
+            ecn: None,
+            contents: &self.buffer,
+            segment_size: Some(self.datagram_len),
+            src_ip: None,
+        };
+        state.try_send((&self.socket).into(), &transmit)
     }
 }
 
@@ -321,27 +402,53 @@ mod tests {
         assert_eq!(empty, HostStats::default());
     }
 
-    #[test]
-    fn sends_encrypted_shards_over_loopback() {
+    fn receive_frame(receiver: &UdpSocket, cipher: &PacketCipher, datagrams: usize) -> Vec<u8> {
+        let mut assembler = FrameAssembler::default();
+        let mut buffer = [0u8; MAX_DATAGRAM_LEN];
+        let mut complete = None;
+        for _ in 0..datagrams {
+            let len = receiver.recv(&mut buffer).unwrap();
+            assert!(len <= MAX_DATAGRAM_LEN);
+            let (header, payload) = cipher.open_datagram(&mut buffer[..len]).unwrap();
+            complete = complete.or(assembler.push(&header, payload));
+        }
+        complete.expect("image reconstruite").data
+    }
+
+    fn loopback(cipher: &PacketCipher) -> (UdpSocket, PacketSender) {
         let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
         receiver.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let cipher = PacketCipher::new(&[4; 32]);
+        socket2::SockRef::from(&receiver).set_recv_buffer_size(4 * 1024 * 1024).unwrap();
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let mut sender = PacketSender::new(socket, receiver.local_addr().unwrap(), cipher.clone());
+        let sender = PacketSender::new(socket, receiver.local_addr().unwrap(), cipher.clone());
+        (receiver, sender)
+    }
+
+    #[test]
+    fn sends_encrypted_shards_over_loopback() {
+        let cipher = PacketCipher::new(&[4; 32]);
+        let (receiver, mut sender) = loopback(&cipher);
 
         let data: Vec<u8> = (0..5000u32).map(|value| value as u8).collect();
         let frame = FrameInfo { kind: PacketKind::Video, frame_index: 3, capture_time_us: 99, is_keyframe: true };
         let sent = sender.send(frame, &data, 25).unwrap();
-        assert_eq!(sent, 5);
+        assert_eq!(sent, 6);
+        assert_eq!(receive_frame(&receiver, &cipher, sent), data);
+    }
 
-        let mut assembler = FrameAssembler::default();
-        let mut buffer = [0u8; MAX_DATAGRAM_LEN];
-        let mut complete = None;
-        for _ in 0..sent {
-            let len = receiver.recv(&mut buffer).unwrap();
-            let (header, payload) = cipher.open_datagram(&mut buffer[..len]).unwrap();
-            complete = complete.or(assembler.push(&header, payload));
-        }
-        assert_eq!(complete.unwrap().data, data);
+    #[test]
+    fn frames_larger_than_one_batch_arrive_whole() {
+        let cipher = PacketCipher::new(&[5; 32]);
+        let (receiver, mut sender) = loopback(&cipher);
+
+        let data: Vec<u8> = (0..400_000u32).map(|value| (value * 7) as u8).collect();
+        let frame = FrameInfo { kind: PacketKind::Video, frame_index: 1, capture_time_us: 5, is_keyframe: false };
+        let sent = sender.send(frame, &data, 10).unwrap();
+        assert!(sent > 2 * MAX_BATCH_DATAGRAMS);
+        assert_eq!(receive_frame(&receiver, &cipher, sent), data);
+
+        let audio = FrameInfo { kind: PacketKind::Audio, frame_index: 0, capture_time_us: 6, is_keyframe: false };
+        assert_eq!(sender.send(audio, &[1, 2, 3, 4], 0).unwrap(), 1);
+        assert_eq!(receive_frame(&receiver, &cipher, 1), [1, 2, 3, 4]);
     }
 }

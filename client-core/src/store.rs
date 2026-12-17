@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 
 use miroar_protocol::crypto::{self, Key};
 use miroar_protocol::handshake::Identity;
+use miroar_protocol::video::VideoFormat;
 use serde::{Deserialize, Serialize};
+
+use crate::platform::{WindowMode, WindowOptions, WindowPlacement};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,11 +26,39 @@ struct StoredHost {
     secret: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredState {
     client_id: String,
     hosts: Vec<StoredHost>,
+    #[serde(default)]
+    settings: StreamSettings,
+}
+
+/// Réglages du flux choisis dans l'app, demandés au serveur à chaque connexion.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StreamSettings {
+    pub format: VideoFormat,
+    pub window: WindowOptions,
+    pub audio: bool,
+    /// Paquets de correction ajoutés à chaque image, en % de ses paquets de données.
+    pub parity_percent: u8,
+}
+
+impl Default for StreamSettings {
+    fn default() -> Self {
+        Self {
+            format: VideoFormat::default(),
+            window: WindowOptions {
+                mode: WindowMode::Borderless,
+                placement: WindowPlacement::BottomHalf,
+                show_stats: true,
+            },
+            audio: true,
+            parity_percent: 10,
+        }
+    }
 }
 
 /// Un PC, tel que le montre l'app.
@@ -110,6 +141,15 @@ impl ClientStore {
         }
     }
 
+    pub fn settings(&self) -> StreamSettings {
+        self.state.settings
+    }
+
+    pub fn save_settings(&mut self, settings: StreamSettings) {
+        self.state.settings = settings;
+        self.persist();
+    }
+
     fn find(&self, address: SocketAddr) -> Option<&StoredHost> {
         self.state.hosts.iter().find(|host| host.address == address)
     }
@@ -173,9 +213,24 @@ mod tests {
         let path = std::env::temp_dir().join(format!("miroar-client-{}.json", hex(&crypto::random_bytes::<4>())));
         let mut store = ClientStore::open(Some(path.clone()));
         store.add_host("PC", address());
+        let mut settings = StreamSettings::default();
+        settings.window.mode = WindowMode::Fullscreen;
+        settings.format.fps = 120;
+        store.save_settings(settings);
         let reopened = ClientStore::open(Some(path.clone()));
         assert_eq!(reopened.identity("Mac").id, store.identity("Mac").id);
         assert_eq!(reopened.hosts().len(), 1);
+        assert_eq!(reopened.settings().window.mode, WindowMode::Fullscreen);
+        assert_eq!(reopened.settings().format.fps, 120);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_file_without_settings_gets_the_defaults() {
+        let state: StoredState = serde_json::from_str(r#"{"clientId":"abc","hosts":[]}"#).unwrap();
+        assert_eq!(state.settings, StreamSettings::default());
+        let partial: StreamSettings = serde_json::from_str(r#"{"audio":false}"#).unwrap();
+        assert!(!partial.audio);
+        assert_eq!(partial.parity_percent, 10);
     }
 }

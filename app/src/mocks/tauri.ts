@@ -122,12 +122,13 @@ async function connect(address: string): Promise<ConnectedInfo> {
         },
         audio: settings.audio
           ? {
-              bufferMs: 24 + Math.random() * 3,
-              targetMs: 25.7,
+              bufferMs: 16 + Math.random() * 3,
+              targetMs: 17.3,
               driftPpm: -40 + Math.random() * 5,
               underruns: 0,
               overflows: 0,
               packetsLost: 0,
+              outputMs: 9.2,
             }
           : null,
       },

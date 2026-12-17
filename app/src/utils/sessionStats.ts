@@ -60,7 +60,8 @@ function audioBuffer(audio: AudioStats | null) {
     return null;
   }
   const sign = audio.driftPpm >= 0 ? "+" : "";
-  return `${audio.bufferMs.toFixed(0)} ms · ${sign}${audio.driftPpm.toFixed(0)} ppm`;
+  const output = audio.outputMs === null ? "" : ` + ${audio.outputMs.toFixed(0)}`;
+  return `${audio.bufferMs.toFixed(0)}${output} ms · ${sign}${audio.driftPpm.toFixed(0)} ppm`;
 }
 
 function audioGlitches(audio: AudioStats | null) {

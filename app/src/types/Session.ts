@@ -33,6 +33,7 @@ export interface AudioStats {
   underruns: number;
   overflows: number;
   packetsLost: number;
+  outputMs: number | null;
 }
 
 export type EndReason =

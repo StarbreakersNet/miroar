@@ -31,6 +31,7 @@ describe("statsRows", () => {
         underruns: 1,
         overflows: 0,
         packetsLost: 3,
+        outputMs: 9.2,
       },
     });
     expect(rows).toEqual([
@@ -45,7 +46,7 @@ describe("statsRows", () => {
       { key: "rtt", value: "0.4 ms" },
       { key: "qp", value: "14 (max 21)" },
       { key: "lost", value: "2 / 15" },
-      { key: "audio", value: "25 ms · -42 ppm" },
+      { key: "audio", value: "25 + 9 ms · -42 ppm" },
       { key: "audioGlitches", value: "1 / 0 / 3" },
     ]);
   });

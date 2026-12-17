@@ -22,7 +22,11 @@
       "watching": "Watching",
       "paired": "Paired",
       "notPaired": "Not paired yet",
-      "onLocalNetwork": "On the local network"
+      "onLocalNetwork": "On the local network",
+      "display": "Display",
+      "displayUnnamed": "Unnamed display",
+      "displayPrimary": "primary",
+      "displayUnsupported": "graphics card not supported"
     },
     "settings": {
       "formatTitle": "Video stream",

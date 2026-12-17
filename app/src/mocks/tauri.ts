@@ -42,6 +42,36 @@ let hosts: HostEntry[] = [
     address: `192.168.1.20:${DEFAULT_PORT}`,
     serverId: "5f1c0a9e",
     isPaired: true,
+    displays: [
+      {
+        id: "display-ultrawide",
+        name: "Odyssey G9",
+        resolution: { width: 3840, height: 1080 },
+        refreshHz: 165,
+        isPrimary: true,
+        isHdr: true,
+        canStream: true,
+      },
+      {
+        id: "display-side",
+        name: "DELL U2723QE",
+        resolution: { width: 3840, height: 2160 },
+        refreshHz: 60,
+        isPrimary: false,
+        isHdr: false,
+        canStream: true,
+      },
+      {
+        id: "display-igpu",
+        name: "",
+        resolution: { width: 1920, height: 1080 },
+        refreshHz: 60,
+        isPrimary: false,
+        isHdr: false,
+        canStream: false,
+      },
+    ],
+    display: "display-ultrawide",
   },
 ];
 
@@ -97,7 +127,14 @@ function addHost({ name, address, serverId }: Record<string, string | null>) {
     const error: CommandError = { kind: "invalidAddress", message: address ?? "" };
     throw error;
   }
-  const entry = { name, address: withPort(address.trim()), serverId, isPaired: false };
+  const entry = {
+    name,
+    address: withPort(address.trim()),
+    serverId,
+    isPaired: false,
+    displays: [],
+    display: null,
+  };
   hosts = [...hosts.filter(host => host.address !== entry.address), entry];
   return hosts;
 }
@@ -174,7 +211,13 @@ async function connect(address: string): Promise<ConnectedInfo> {
       },
     });
   }, 1000);
-  return { address, serverName: host.name, format: settings.format, hasAudio: settings.audio };
+  return {
+    address,
+    serverName: host.name,
+    format: settings.format,
+    hasAudio: settings.audio,
+    display: host.display,
+  };
 }
 
 const MOCK_LOG_MESSAGES: Omit<LogEntry, "time">[] = [
@@ -271,6 +314,11 @@ function handle(command: string, args: InvokeArgs | undefined) {
       return DISCOVERED;
     case "remove_host":
       hosts = hosts.filter(host => host.address !== params.address);
+      return hosts;
+    case "choose_host_display":
+      hosts = hosts.map(host =>
+        host.address === params.address ? { ...host, display: params.display } : host
+      );
       return hosts;
     case "stream_settings":
       return settings;

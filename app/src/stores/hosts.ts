@@ -56,5 +56,19 @@ export const useHostsStore = defineStore("hosts", () => {
     hosts.value = await clientCore.removeHost(address);
   }
 
-  return { hosts, discovered, newHosts, isOnLocalNetwork, load, listen, add, remove };
+  async function chooseDisplay(address: string, display: string | null) {
+    hosts.value = await clientCore.chooseHostDisplay(address, display);
+  }
+
+  return {
+    hosts,
+    discovered,
+    newHosts,
+    isOnLocalNetwork,
+    load,
+    listen,
+    add,
+    remove,
+    chooseDisplay,
+  };
 });

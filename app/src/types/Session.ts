@@ -51,6 +51,7 @@ export interface ConnectedInfo {
   serverName: string;
   format: VideoFormat;
   hasAudio: boolean;
+  display: string | null;
 }
 
 export interface PinRequest {

@@ -48,6 +48,7 @@ Choices that matter:
 - **Video never goes through the WebView.** From the socket to the screen, everything stays in native Rust: the WebView only shows the UI. The stream is shown in a separate native window, with a `CAMetalLayer`.
 - **Zero-copy when the system allows it**: the texture captured by DXGI goes as is to NVENC; the frame decoded by VideoToolbox (an `IOSurface`) goes as is to Metal.
 - **UDP with forward error correction (FEC)** rather than retransmission: a loss is repaired without waiting for a round trip. If it cannot be repaired, the client asks for a keyframe.
+- **Host display choice**: the stream start carries the host's displays (monitor name, resolution, refresh rate, primary, HDR, supported GPU). The client remembers them per host and the user picks one on the host's card; the request names it by the monitor's device path, which survives restarts and rearrangements. An unplugged display falls back to the host's default one (`display` in `miroar-server.toml`). Picking another display while watching restarts the stream on it.
 - **Stream window** in three modes: classic window, window without title bar (only the host's picture is visible, to place a 3840 × 1080 stream on half a screen) and fullscreen.
 - **Discovery on the local network (mDNS)**: the server announces `_miroar._tcp` with its id, name and protocol version; the client lists the hosts it hears and adds them in one click. The announcement is only a hint, anyone on the network can send one: a paired host unreachable at its saved address is tried at the address announced with its id, without ever starting a pairing there, and its entry moves only once it has authenticated with the pairing secret.
 - **Local network first.** Remote access will go through a VPN (WireGuard, Tailscale…): Miroar does not traverse NATs itself, but the protocol does not assume a local network (encryption, no broadcast required).
@@ -129,7 +130,7 @@ yarn tauri build --bundles app
 cargo run --release -p miroar-server
 ```
 
-The published archive holds `miroar-server.exe` and `miroar-server.toml`, its settings (port, name shown to the client, captured display, bitrate cap, sound, announcement on the local network, automatic updates), read next to the program. Options:
+The published archive holds `miroar-server.exe` and `miroar-server.toml`, its settings (port, name shown to the client, default captured display, bitrate cap, sound, announcement on the local network, automatic updates), read next to the program. Options:
 
 - `--check`: captures, encodes and records the sound for a few seconds without a client, then reports what works (capture, NVENC encoding, HDR, sound).
 - `--test-pattern`: a test pattern instead of the display and NVENC, to try the network, pairing and sound without an NVIDIA card (the client window stays black, the statistics move).

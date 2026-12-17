@@ -12,7 +12,7 @@ const COMMON: GlobalThemeOverrides["common"] = {
   fontFamily: FONT_FAMILY,
   fontFamilyMono: FONT_FAMILY_MONO,
   fontWeightStrong: "600",
-  borderRadius: "10px",
+  borderRadius: "8px",
   borderRadiusSmall: "6px",
   scrollbarWidth: "6px",
   scrollbarHeight: "6px",
@@ -37,57 +37,65 @@ function family(name: Family, { color, hover, pressed }: Shades): GlobalThemeOve
   };
 }
 
-// Accent bleu ciel, teinte OKLCH 235° : choisi hors des couleurs d'état (docs/identite.md)
-const ACCENT_LIGHT: Shades = { color: "#0a72b0", hover: "#1585c9", pressed: "#095f93" };
-const ACCENT_DARK: Shades = { color: "#38bdf8", hover: "#67cdfa", pressed: "#1ea7e4" };
+// Palette "Aube", teintes OKLCH 323 à 346° : loin du violet de Baskul et du vert de Metrx (docs/identite.md)
+const ACCENT_LIGHT: Shades = { color: "#9a19a9", hover: "#b02dc0", pressed: "#851293" };
+const ACCENT_DARK: Shades = { color: "#f9a8d4", hover: "#ffc5e3", pressed: "#de8fba" };
+
+const STATUS: GlobalThemeOverrides["common"] = {
+  ...family("success", { color: "#18a058", hover: "#36b36a", pressed: "#008948" }),
+  ...family("warning", { color: "#d97706", hover: "#ee8a2c", pressed: "#bc6500" }),
+  ...family("error", { color: "#dc2626", hover: "#f2403a", pressed: "#c00011" }),
+};
 
 const LIGHT: GlobalThemeOverrides["common"] = {
+  ...STATUS,
   ...family("primary", ACCENT_LIGHT),
-  ...family("info", ACCENT_LIGHT),
-  ...family("success", { color: "#16a34a", hover: "#22c55e", pressed: "#15803d" }),
-  ...family("warning", { color: "#d97706", hover: "#f59e0b", pressed: "#b45309" }),
-  ...family("error", { color: "#dc2626", hover: "#ef4444", pressed: "#b91c1c" }),
-  bodyColor: "#f4f6fb",
+  ...family("info", { color: "#00768a", hover: "#008a9c", pressed: "#006372" }),
+  bodyColor: "#faf5f8",
   cardColor: "#ffffff",
   modalColor: "#ffffff",
   popoverColor: "#ffffff",
   tableColor: "#ffffff",
-  textColor1: "#151a2d",
-  textColor2: "#2a3045",
-  textColor3: "#6b7290",
-  borderColor: "#e2e6f0",
-  dividerColor: "#eceff5",
-  tagColor: "#eef0f8",
-  actionColor: "#f7f8fc",
-  tabColor: "#f1f3f9",
-  hoverColor: withAlpha(ACCENT_LIGHT.color, 0.07),
-  scrollbarColor: "rgba(21, 26, 45, 0.22)",
-  scrollbarColorHover: "rgba(21, 26, 45, 0.36)",
+  textColorBase: "#22171d",
+  textColor1: "#22171d",
+  textColor2: "#3d3037",
+  textColor3: "#5e5158",
+  placeholderColor: "#7d7077",
+  iconColor: "#5e5158",
+  borderColor: "#e3dbdf",
+  dividerColor: "#ede5e9",
+  tagColor: "#f5edf1",
+  actionColor: "#fcf8fa",
+  tabColor: "#f5edf1",
+  hoverColor: withAlpha(ACCENT_LIGHT.color, 0.06),
+  scrollbarColor: "rgba(34, 23, 29, 0.22)",
+  scrollbarColorHover: "rgba(34, 23, 29, 0.36)",
 };
 
 const DARK: GlobalThemeOverrides["common"] = {
+  ...STATUS,
   ...family("primary", ACCENT_DARK),
-  ...family("info", ACCENT_DARK),
-  ...family("success", { color: "#4ade80", hover: "#6ee79a", pressed: "#3cc96f" }),
-  ...family("warning", { color: "#fbbf24", hover: "#fcd34d", pressed: "#f59e0b" }),
-  ...family("error", { color: "#f87171", hover: "#fca5a5", pressed: "#ef4444" }),
-  bodyColor: "#0d1020",
-  cardColor: "#151a2e",
-  modalColor: "#1a2036",
-  popoverColor: "#1e2540",
-  tableColor: "#151a2e",
-  textColor1: "rgba(236, 239, 255, 0.94)",
-  textColor2: "rgba(236, 239, 255, 0.82)",
-  textColor3: "rgba(236, 239, 255, 0.54)",
-  borderColor: "rgba(160, 170, 255, 0.16)",
-  dividerColor: "rgba(160, 170, 255, 0.09)",
+  ...family("info", { color: "#22d3ee", hover: "#57e6ff", pressed: "#00bbd4" }),
+  bodyColor: "#110b0e",
+  cardColor: "#1a1417",
+  modalColor: "#1a1417",
+  popoverColor: "#251e22",
+  tableColor: "#1a1417",
+  inputColor: "#251e22",
+  textColorBase: "#f3ecf0",
+  textColor1: "#f3ecf0",
+  textColor2: "#d9cfd4",
+  textColor3: "#b2a7ad",
+  placeholderColor: "#8c8388",
+  iconColor: "#b2a7ad",
+  borderColor: "#352e32",
+  dividerColor: "#251e22",
   tagColor: withAlpha(ACCENT_DARK.color, 0.12),
-  actionColor: "rgba(255, 255, 255, 0.04)",
+  actionColor: "#1a1417",
   tabColor: "rgba(255, 255, 255, 0.05)",
-  inputColor: "rgba(255, 255, 255, 0.06)",
-  hoverColor: withAlpha(ACCENT_DARK.color, 0.1),
-  scrollbarColor: "rgba(160, 170, 255, 0.24)",
-  scrollbarColorHover: "rgba(160, 170, 255, 0.4)",
+  hoverColor: withAlpha(ACCENT_DARK.color, 0.08),
+  scrollbarColor: "rgba(243, 236, 240, 0.2)",
+  scrollbarColorHover: "rgba(243, 236, 240, 0.34)",
 };
 
 /** Rayon des panneaux : cartes */

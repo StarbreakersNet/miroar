@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watchEffect } from "vue";
 import {
   darkTheme,
   dateEnUS,
@@ -20,6 +20,9 @@ const { locale } = useI18n();
 
 const isDark = computed(() => osTheme.value !== "light");
 const overrides = computed(() => themeOverrides(isDark.value));
+watchEffect(() => {
+  document.documentElement.dataset.theme = isDark.value ? "dark" : "light";
+});
 const naiveLocale = computed(() => (locale.value === "fr" ? frFR : enUS));
 const naiveDateLocale = computed(() => (locale.value === "fr" ? dateFrFR : dateEnUS));
 </script>

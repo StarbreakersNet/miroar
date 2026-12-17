@@ -1,28 +1,45 @@
 # Identité visuelle
 
-Miroar renvoie l'écran du PC sur le Mac, comme un miroir : le logo montre deux bandes, l'image du PC et son reflet plus pâle. L'interface reprend la charte de Baskul (polices système, rayons, panneaux, thème sombre si le système l'est) ; seul l'accent change, pour que chaque app des Starbreakers ait sa couleur.
+Logo : **« Écran ouvert »**. Un soleil se lève dans un écran sans bord bas : l'horizon remplace le bord, et le reflet rayé passe dessous, comme l'image du PC renvoyée sur le Mac. L'interface reprend la charte de Baskul (polices système, panneaux, thème sombre si le système l'est) ; seule la palette change, pour que chaque app des Starbreakers ait sa couleur.
 
-## Logo
+## Fichiers
 
-- Source : `app/app-icon.svg`, copiée dans `app/src/assets/logo.svg` pour la fenêtre.
-- Carré arrondi de la couleur de l'accent en clair (`#0a72b0`), uni ; une bande blanche pleine (l'écran du PC) au-dessus d'une bande blanche translucide (son reflet).
-- Ce sont les seules couleurs écrites hors du thème : si l'accent change, mettre à jour les deux SVG puis régénérer les icônes des systèmes (`app/src-tauri/icons/`) :
+| Fichier | Usage |
+|---|---|
+| `brand/logo/miroar-mark.svg` | Marque en couleur, à partir de 48 px environ |
+| `brand/logo/miroar-mark-small.svg` | Marque simplifiée pour 16 à 32 px ; copiée dans `app/src/assets/logo.svg` pour la barre latérale |
+| `brand/logo/*-mono.svg`, `miroar-wordmark.svg` | Monochrome en `currentColor` |
+| `brand/logo/miroar-logo-dark-bg.svg`, `miroar-logo-light-bg.svg` | Marque et nom (Space Grotesk SemiBold vectorisée, rien à embarquer) |
+| `brand/logo/reserve/miroar-mark-1a.svg` | Piste « Miroir d'eau », gardée en réserve |
+| `brand/app-icon.svg`, `app-icon-small.svg` | Sources de l'icône (gabarit macOS 1024 px ; la petite pour 48 px et moins) |
+| `app/src-tauri/icons/` | Icônes de l'app, dont `tray/trayTemplate*.png` pour la barre des menus macOS |
+| `app/src/utils/naiveTheme.ts` | Thème Naive UI |
+| `app/src/assets/tokens.css` | Les mêmes couleurs en variables `--mr-*`, pour ce que Naive UI ne dessine pas |
+| `brand/tools/` | Générateur des logos et icônes |
+
+Ne pas lancer `yarn tauri icon` : il regénère tout depuis une seule image et perdrait la marque simplifiée des petites tailles. Pour modifier le logo, changer `brand/tools/marks.py` puis :
 
 ```bash
-cd app && yarn tauri icon app-icon.svg
+pip install cairosvg fonttools pillow
+python3 brand/tools/build.py SpaceGrotesk-SemiBold.ttf /tmp/miroar-brand
 ```
 
-Puis garder seulement les fichiers listés dans `bundle.icon` de `tauri.conf.json` (et `icon.png`).
+et recopier les fichiers produits aux emplacements ci-dessus.
 
-## Couleurs
+## Palette « Aube »
 
-Toutes les couleurs sont dans le thème Naive UI, `app/src/utils/naiveTheme.ts`, repris de Baskul. Chaque famille (`primary`, `info`, `success`, `warning`, `error`) y est déclarée par trois teintes : couleur, survol, appui ; l'accent, une seule fois par thème (`ACCENT_LIGHT`, `ACCENT_DARK`), sert à `primary` et à `info`.
+Teintes OKLCH 323 à 346°, à 38° du violet de Baskul (285°) et loin du vert de Metrx (153°). Info en cyan (212°). Succès, avertissement et erreur sont ceux de StarbreakersNet.
 
-| Rôle | Clair | Sombre |
+| Rôle | Sombre | Clair |
 |---|---|---|
-| Accent (`primary`, `info`) : bleu ciel, teinte OKLCH 235° | `#0a72b0` | `#38bdf8` |
-| Succès | `#16a34a` | `#4ade80` |
-| Avertissement | `#d97706` | `#fbbf24` |
-| Erreur | `#dc2626` | `#f87171` |
+| Fond | `#110b0e` | `#faf5f8` |
+| Surface | `#1a1417` | `#ffffff` |
+| Bordure | `#352e32` | `#e3dbdf` |
+| Texte | `#f3ecf0` | `#22171d` |
+| Texte secondaire | `#b2a7ad` | `#5e5158` |
+| Primaire | `#f9a8d4`, texte sombre dessus | `#9a19a9`, texte blanc dessus |
+| Survol / appui | `#ffc5e3` / `#de8fba` | `#b02dc0` / `#851293` |
+| Info | `#22d3ee` | `#00768a` |
+| Dégradé de marque | `#f9a8d4` → `#c026d3` | idem |
 
-L'accent est choisi hors des couleurs d'état, comme le violet de Baskul (285°) : à 235°, il est à plus de 80° du succès (150°, aussi le vert de Metrx) et loin de l'erreur et de l'avertissement. Contraste : 5,2 avec le texte blanc des boutons en clair, 8 sur les cartes en sombre.
+Contrastes : texte principal 16,8:1 en sombre, primaire sombre 10:1 avec son texte, primaire clair 6,8:1 avec le texte blanc.

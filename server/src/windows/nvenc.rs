@@ -194,6 +194,7 @@ pub struct Encoder {
     height: u32,
     pitch: u32,
     frame_index: u32,
+    last_qp: u32,
 }
 
 // SAFETY: la session NVENC ne dépend pas du fil appelant ; un seul fil s'en sert à la fois (`&mut self`).
@@ -222,6 +223,7 @@ impl Encoder {
             height: 0,
             pitch: 0,
             frame_index: 0,
+            last_qp: 0,
         })
     }
 
@@ -366,7 +368,12 @@ impl Encoder {
         self.read_bitstream(out)
     }
 
-    fn read_bitstream(&self, out: &mut Vec<u8>) -> Result<bool, MediaError> {
+    /// QP moyen de la dernière image : plus il est bas, plus l'image est fidèle.
+    pub fn last_qp(&self) -> u32 {
+        self.last_qp
+    }
+
+    fn read_bitstream(&mut self, out: &mut Vec<u8>) -> Result<bool, MediaError> {
         let mut lock = NV_ENC_LOCK_BITSTREAM {
             version: struct_version_ext(1),
             outputBitstream: self.bitstream,
@@ -386,6 +393,7 @@ impl Encoder {
         let unlock = self.api.functions.nvEncUnlockBitstream.expect(LOADED);
         // SAFETY: verrouillé ci-dessus ; `data` n'est plus utilisé.
         self.check(unsafe { unlock(self.session, self.bitstream) }, "nvEncUnlockBitstream")?;
+        self.last_qp = lock.frameAvgQP;
         Ok(lock.pictureType == NV_ENC_PIC_TYPE_IDR)
     }
 

@@ -1,6 +1,6 @@
 //! Le flux vidéo de Windows : duplication DXGI → conversion YUV (D3D11) → copie CUDA → NVENC, sans quitter la carte.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use miroar_protocol::now_us;
 use miroar_protocol::video::{BitDepth, Codec, Resolution, VideoFormat};
@@ -23,6 +23,47 @@ pub struct WindowsVideo {
     format: VideoFormat,
     buffer: Vec<u8>,
     has_image: bool,
+    quality: QualityLog,
+}
+
+/// Bilan de l'encodeur dans le journal, à intervalle régulier : la qualité réelle du flux.
+struct QualityLog {
+    since: Instant,
+    frames: u32,
+    qp_sum: u64,
+    qp_max: u32,
+    keyframe_qp: Option<u32>,
+    bytes: usize,
+}
+
+const QUALITY_LOG_INTERVAL: Duration = Duration::from_secs(5);
+
+impl QualityLog {
+    fn new() -> Self {
+        Self { since: Instant::now(), frames: 0, qp_sum: 0, qp_max: 0, keyframe_qp: None, bytes: 0 }
+    }
+
+    fn add(&mut self, qp: u32, bytes: usize, is_keyframe: bool) {
+        self.frames += 1;
+        self.qp_sum += u64::from(qp);
+        self.qp_max = self.qp_max.max(qp);
+        self.bytes += bytes;
+        if is_keyframe {
+            self.keyframe_qp = Some(qp);
+        }
+        let elapsed = self.since.elapsed();
+        if elapsed >= QUALITY_LOG_INTERVAL {
+            let keyframe = self.keyframe_qp.map_or_else(String::new, |qp| format!(", image clé à QP {qp}"));
+            log::info!(
+                "encodeur : QP moyen {} (max {}){keyframe}, {} Ko par image, {:.0} Mbit/s",
+                self.qp_sum / u64::from(self.frames),
+                self.qp_max,
+                self.bytes / self.frames as usize / 1000,
+                self.bytes as f64 * 8.0 / elapsed.as_secs_f64() / 1e6,
+            );
+            *self = Self::new();
+        }
+    }
 }
 
 impl WindowsVideo {
@@ -67,14 +108,25 @@ impl WindowsVideo {
             ..*requested
         };
         log::info!("vidéo : {format:?}");
-        Ok(Self { encoder, cuda, converter, capture, format, buffer: Vec::new(), has_image: false })
+        Ok(Self {
+            encoder,
+            cuda,
+            converter,
+            capture,
+            format,
+            buffer: Vec::new(),
+            has_image: false,
+            quality: QualityLog::new(),
+        })
     }
 
     fn encode(&mut self, force_keyframe: bool) -> Result<bool, MediaError> {
         let desktop = self.capture.desktop_view().expect("encodé seulement après une première image").clone();
         self.converter.convert(&desktop, self.capture.pointer())?;
         self.cuda.copy_texture()?;
-        self.encoder.encode(force_keyframe, &mut self.buffer)
+        let is_keyframe = self.encoder.encode(force_keyframe, &mut self.buffer)?;
+        self.quality.add(self.encoder.last_qp(), self.buffer.len(), is_keyframe);
+        Ok(is_keyframe)
     }
 }
 

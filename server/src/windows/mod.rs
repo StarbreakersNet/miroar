@@ -9,6 +9,7 @@ mod cursor;
 mod d3d;
 mod display;
 mod dll;
+pub mod dpapi;
 mod nvenc;
 #[allow(
     clippy::all,

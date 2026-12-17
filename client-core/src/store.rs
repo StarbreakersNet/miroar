@@ -1,10 +1,10 @@
 //! Known hosts, pairings and identity of this client, in the app's data folder.
 //!
-//! The pairing secret is stored in plain text there, readable by the client's user
-//! only: the Keychain would be safer, it is a planned
-//! improvement.
+//! The pairing secret is stored in plain text there, in a file readable by its owner
+//! only: the Keychain would be safer, it is a planned improvement.
 
 use std::fs;
+use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
@@ -196,14 +196,28 @@ impl ClientStore {
         let Some(path) = &self.path else {
             return;
         };
-        let written = path
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(path, serde_json::to_vec_pretty(&self.state).unwrap_or_default()));
-        if let Err(error) = written {
+        if let Err(error) = write_private(path, &serde_json::to_vec_pretty(&self.state).unwrap_or_default()) {
             log::error!("Cannot save {path:?}: {error}");
         }
     }
+}
+
+/// Written aside then renamed, so a crash never leaves half a file; readable by this user only.
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let temp = path.with_extension("json.tmp");
+    let mut file = fs::File::create(&temp)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&temp, path)
 }
 
 fn read_state(path: &Path) -> Option<StoredState> {
@@ -281,6 +295,11 @@ mod tests {
         assert_eq!(reopened.hosts().len(), 1);
         assert_eq!(reopened.settings().window.mode, WindowMode::Fullscreen);
         assert_eq!(reopened.settings().format.fps, 120);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         fs::remove_file(path).unwrap();
     }
 

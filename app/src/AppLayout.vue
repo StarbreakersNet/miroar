@@ -2,7 +2,7 @@
 import { computed, h, onMounted, type Component } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import { useMessage, type MenuOption } from "naive-ui";
-import { IconDeviceDesktop, IconSettings } from "@tabler/icons-vue";
+import { IconDeviceDesktop, IconLogs, IconSettings } from "@tabler/icons-vue";
 import { useI18n } from "vue-i18n";
 import HButton from "@/components/c/hButton.vue";
 import HFlex from "@/components/c/hFlex.vue";
@@ -35,6 +35,7 @@ const { t } = useI18n();
 const menuOptions = computed<MenuOption[]>(() => [
   { key: "hosts", label: t("nav.hosts"), icon: renderIcon(IconDeviceDesktop) },
   { key: "settings", label: t("nav.settings"), icon: renderIcon(IconSettings) },
+  { key: "logs", label: t("nav.logs"), icon: renderIcon(IconLogs) },
 ]);
 
 // Vide tant que le routeur n'a pas résolu la première page

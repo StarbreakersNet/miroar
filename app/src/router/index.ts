@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from "vue-router";
 import HostsView from "@/views/HostsView.vue";
+import LogsView from "@/views/LogsView.vue";
 import SettingsView from "@/views/SettingsView.vue";
 
 declare module "vue-router" {
@@ -20,6 +21,7 @@ export const router = createRouter({
       component: SettingsView,
       meta: { title: "nav.settings" },
     },
+    { path: "/logs", name: "logs", component: LogsView, meta: { title: "nav.logs" } },
     { path: "/:rest(.*)*", redirect: { name: "hosts" } },
   ],
 });

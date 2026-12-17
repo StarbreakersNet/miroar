@@ -6,6 +6,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { AppInfo, CommandError } from "@/types/App";
 import type { HostEntry } from "@/types/Host";
+import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
 import type { UpdateInfo, UpdateState } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
@@ -32,6 +33,7 @@ const APP_INFO: AppInfo = {
     hdr: false,
     bitrateKbps: 500000,
   },
+  logDir: "~/Library/Logs/Miroar",
 };
 
 let hosts: HostEntry[] = [
@@ -146,6 +148,56 @@ async function connect(address: string): Promise<ConnectedInfo> {
   return { address, serverName: host.name, format: settings.format, hasAudio: settings.audio };
 }
 
+const MOCK_LOG_MESSAGES: Omit<LogEntry, "time">[] = [
+  { level: "info", target: "session", message: "UDP receive buffer: 7168 KB" },
+  { level: "info", target: "audio", message: "Audio output opened, output latency 9.2 ms" },
+  {
+    level: "warn",
+    target: "decoder",
+    message: "VideoToolbox session invalidated by the system, recreating it",
+  },
+  { level: "debug", target: "macos", message: "Hardware HEVC decoder: true" },
+  {
+    level: "error",
+    target: "session",
+    message: "Connection to 192.168.1.20:47300 failed: cannot connect",
+  },
+];
+
+function pad(value: number, length = 2) {
+  return String(value).padStart(length, "0");
+}
+
+// Fake log files: one line per second, numbered so that pages line up
+function mockLogLine(index: number): LogEntry {
+  const time = new Date(Date.now() - (MOCK_LOG_LINES - index) * 1000);
+  const stamp = `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}.${pad(time.getMilliseconds(), 3)}`;
+  return { time: stamp, ...MOCK_LOG_MESSAGES[index % MOCK_LOG_MESSAGES.length] };
+}
+
+const MOCK_LOG_LINES = 1200;
+const MOCK_LOG_PAGE = 300;
+
+function readLogs({ side, query }: { side: LogSide; query: LogQuery }): LogPage {
+  if (side === "host" && !statsTimer) {
+    const error: CommandError = { kind: "notConnected", message: "" };
+    throw error;
+  }
+  const end = MOCK_LOG_LINES;
+  if (query.type === "after") {
+    return { entries: [], older: null, newer: query.cursor };
+  }
+  const before = query.cursor?.offset ?? end;
+  const start = Math.max(0, before - MOCK_LOG_PAGE);
+  const entries = Array.from({ length: before - start }, (_, index) => mockLogLine(start + index));
+  const file = `${side}-mock.log`;
+  return {
+    entries,
+    older: start > 0 ? { file, offset: start } : null,
+    newer: query.cursor ? null : { file, offset: end },
+  };
+}
+
 function setUpdate(state: UpdateState) {
   update = { ...update, ...state, checkedAt: Date.now() } as UpdateInfo;
   void emit("update-state", update);
@@ -195,6 +247,8 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "disconnect":
       stopSession();
       return null;
+    case "read_logs":
+      return readLogs(args as { side: LogSide; query: LogQuery });
     case "update_info":
       return update;
     case "update_check":

@@ -5,6 +5,7 @@ export interface AppInfo {
   os: string;
   capabilities: DecoderCapabilities;
   defaultFormat: VideoFormat;
+  logDir: string | null;
 }
 
 export type CommandErrorKind =
@@ -22,6 +23,8 @@ export type CommandErrorKind =
   | "protocol"
   | "output"
   | "updateFailed"
+  | "notConnected"
+  | "hostLogsUnavailable"
   | "unknown";
 
 export interface CommandError {

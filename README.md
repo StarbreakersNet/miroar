@@ -96,7 +96,7 @@ To publish a version:
 1. ✅ **Foundations**: repository, workspace, Tauri + Vue 3 + Naive UI app, CI.
 2. ✅ **Picture**: DXGI capture + NVENC HEVC 4:4:4 → UDP with FEC → VideoToolbox decode, Metal render, window with or without title bar, fullscreen.
 3. ✅ **Sound and security**: WASAPI → CoreAudio audio, PIN pairing and encryption, statistics overlay.
-4. **Next**: ✅ HDR, ✅ logs in the app, ✅ automatic updates, ✅ pairing secrets sealed with DPAPI on the host; to do: virtual display matching the client, mDNS discovery, adaptive bitrate, Opus for remote access, pairing secrets in the macOS Keychain (a file readable by its owner only today), one app per system (host and client in the same Windows app).
+4. **Next**: ✅ HDR, ✅ logs in the app, ✅ automatic updates; to do: virtual display matching the client, mDNS discovery, adaptive bitrate, Opus for remote access, pairing secrets in the macOS Keychain and Windows DPAPI (plain files readable by the user only today), one app per system (host and client in the same Windows app).
 
 Ideas noted for later:
 - **Losses over Wi-Fi or VPN**: when a frame is lost, invalidate its references in NVENC (`nvEncInvalidateRefFrames`) rather than ask for a full keyframe. With no loss on a wired network, this is not useful yet.

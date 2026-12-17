@@ -9,7 +9,7 @@ use miroar_protocol::fec::CompleteFrame;
 use miroar_protocol::video::{SourceColor, VideoFormat};
 use serde::{Deserialize, Serialize};
 
-use crate::stats::StreamStats;
+use crate::stats::{AudioStats, StreamStats};
 
 /// Présentation de la fenêtre du flux. `Borderless` sert à poser un flux ultra-large
 /// (3840 × 1080) sur une partie de l'écran sans barre de titre : seul le flux est visible.
@@ -78,8 +78,13 @@ pub trait VideoOutput: Send {
 }
 
 pub trait AudioOutput: Send {
-    /// Échantillons entrelacés, `capture_time_us` sur l'horloge du serveur.
-    fn push(&mut self, samples: &[i16], capture_time_us: u64);
+    /// Échantillons entrelacés, `capture_time_us` sur l'horloge du serveur ; `follows_loss`
+    /// quand des paquets manquent juste avant celui-ci.
+    fn push(&mut self, samples: &[i16], capture_time_us: u64, follows_loss: bool);
+
+    fn stats(&self) -> Option<AudioStats> {
+        None
+    }
 }
 
 pub trait Platform: Send + Sync {
@@ -123,7 +128,7 @@ impl VideoOutput for NullVideo {
 struct NullAudio(NullPlatform);
 
 impl AudioOutput for NullAudio {
-    fn push(&mut self, samples: &[i16], _capture_time_us: u64) {
+    fn push(&mut self, samples: &[i16], _capture_time_us: u64, _follows_loss: bool) {
         self.0.audio_samples.fetch_add(samples.len(), Ordering::Relaxed);
     }
 }

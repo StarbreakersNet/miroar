@@ -23,6 +23,30 @@ pub struct StreamStats {
     /// QP moyen et maximal de l'encodeur du PC sur la dernière seconde : plus bas, plus fidèle.
     pub encoder_qp: Option<u16>,
     pub encoder_qp_max: Option<u16>,
+    pub audio: Option<AudioStats>,
+}
+
+/// État du son côté Mac ; les compteurs courent depuis le début du flux.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioStats {
+    /// Son en attente, lissé sur une seconde.
+    pub buffer_ms: f64,
+    pub target_ms: f64,
+    /// Écart de vitesse de lecture qui compense la dérive entre les horloges du PC et du Mac.
+    pub drift_ppm: f64,
+    /// Tampon vide en pleine lecture : le son a manqué.
+    pub underruns: u64,
+    /// Tampon trop plein : le plus ancien a été jeté.
+    pub overflows: u64,
+    pub packets_lost: u64,
+}
+
+impl AudioStats {
+    /// Coupures audibles possibles : manques, trop-pleins et paquets perdus.
+    pub fn glitches(&self) -> u64 {
+        self.underruns + self.overflows + self.packets_lost
+    }
 }
 
 /// Images, octets et latences reçus sur une fenêtre d'une seconde.
@@ -81,6 +105,9 @@ pub fn overlay_text(stats: &StreamStats) -> String {
         parts.push(format!("QP {average} (max {max})"));
     }
     parts.push(format!("pertes {}", stats.frames_lost));
+    if let Some(audio) = &stats.audio {
+        parts.push(format!("son {:.0} ms · coupures {}", audio.buffer_ms, audio.glitches()));
+    }
     parts.join(" · ")
 }
 
@@ -162,5 +189,12 @@ mod tests {
             "HDR10 PQ BT.2020 4:4:4 10 bits · PC en HDR, capture HDR, blanc SDR 240 nits · crête 1000 nits"
         );
         assert_eq!(color_text(&VideoFormat::default(), None), "SDR sRGB BT.709 4:4:4 10 bits");
+    }
+
+    #[test]
+    fn overlay_shows_audio_buffer_and_glitches() {
+        let audio = AudioStats { buffer_ms: 25.4, underruns: 1, packets_lost: 2, ..Default::default() };
+        let stats = StreamStats { fps: 60.0, audio: Some(audio), ..Default::default() };
+        assert_eq!(overlay_text(&stats), "60 i/s · 0 Mbit/s · pertes 0 · son 25 ms · coupures 3");
     }
 }

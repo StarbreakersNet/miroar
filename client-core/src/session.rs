@@ -28,7 +28,7 @@ use serde::Serialize;
 use crate::capabilities;
 use crate::clock::ClockSync;
 use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
-use crate::stats::{StatsWindow, StreamStats};
+use crate::stats::{AudioStats, StatsWindow, StreamStats};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Sans message du serveur pendant ce temps (il répond à un ping par seconde), la session est perdue.
@@ -39,6 +39,10 @@ const UDP_POLL: Duration = Duration::from_millis(50);
 const KEYFRAME_REQUEST_INTERVAL: Duration = Duration::from_millis(250);
 /// Tampon de réception : une image clé de plusieurs Mo arrive d'un bloc.
 const UDP_BUFFER: usize = 2048;
+/// File du socket UDP, essayée de la plus grande à la plus petite. macOS donne 768 Ko par
+/// défaut, 12 ms à 500 Mbit/s : un décodage un peu long suffit à perdre des paquets, son compris.
+/// Au-delà de `kern.ipc.maxsockbuf` (8 Mo par défaut), il refuse.
+const SOCKET_BUFFER_SIZES: [usize; 4] = [7 << 20, 4 << 20, 2 << 20, 1 << 20];
 
 pub struct SessionConfig {
     pub address: SocketAddr,
@@ -229,6 +233,9 @@ impl Session {
             video,
             audio: audio_output,
             samples: Vec::new(),
+            last_audio_index: None,
+            audio_packets_lost: 0,
+            audio_glitches_logged: 0,
             last_keyframe_request: None,
             frames_lost_seen: 0,
             is_waiting_keyframe: true,
@@ -271,7 +278,18 @@ fn bind_udp(server: IpAddr) -> io::Result<UdpSocket> {
     };
     let socket = UdpSocket::bind((any, 0))?;
     socket.set_read_timeout(Some(UDP_POLL))?;
+    enlarge_receive_buffer(&socket);
     Ok(socket)
+}
+
+fn enlarge_receive_buffer(socket: &UdpSocket) {
+    let socket = socket2::SockRef::from(socket);
+    if !SOCKET_BUFFER_SIZES.iter().any(|&size| socket.set_recv_buffer_size(size).is_ok()) {
+        log::warn!("réception UDP : file agrandie refusée, taille par défaut");
+    }
+    if let Ok(size) = socket.recv_buffer_size() {
+        log::info!("réception UDP : file de {} Ko", size / 1024);
+    }
 }
 
 fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream>) -> JoinHandle<()> {
@@ -329,6 +347,9 @@ struct MediaReceiver {
     video: Box<dyn VideoOutput>,
     audio: Option<Box<dyn AudioOutput>>,
     samples: Vec<i16>,
+    last_audio_index: Option<u32>,
+    audio_packets_lost: u64,
+    audio_glitches_logged: u64,
     last_keyframe_request: Option<Instant>,
     frames_lost_seen: u64,
     /// Rien n'est décodable avant la première image clé.
@@ -395,11 +416,32 @@ impl MediaReceiver {
     }
 
     fn play(&mut self, frame: &CompleteFrame) {
+        let missing = self.last_audio_index.map_or(0, |last| frame.frame_index.wrapping_sub(last).wrapping_sub(1));
+        self.last_audio_index = Some(frame.frame_index);
+        self.audio_packets_lost += u64::from(missing);
         if let Some(audio) = &mut self.audio {
             self.samples.clear();
             self.samples.extend(decode_pcm(&frame.data));
-            audio.push(&self.samples, frame.capture_time_us);
+            audio.push(&self.samples, frame.capture_time_us, missing > 0);
         }
+    }
+
+    fn audio_stats(&mut self) -> Option<AudioStats> {
+        let mut stats = self.audio.as_ref()?.stats()?;
+        stats.packets_lost = self.audio_packets_lost;
+        if stats.glitches() > self.audio_glitches_logged {
+            self.audio_glitches_logged = stats.glitches();
+            log::info!(
+                "son : {} manques, {} trop-pleins, {} paquets perdus ; tampon {:.1} ms (cible {:.1}), dérive {:+.0} ppm",
+                stats.underruns,
+                stats.overflows,
+                stats.packets_lost,
+                stats.buffer_ms,
+                stats.target_ms,
+                stats.drift_ppm
+            );
+        }
+        Some(stats)
     }
 
     fn request_keyframe_after_loss(&mut self) {
@@ -428,6 +470,7 @@ impl MediaReceiver {
         if let Some((average, max)) = *self.shared.encoder_qp.lock().unwrap_or_else(|e| e.into_inner()) {
             (stats.encoder_qp, stats.encoder_qp_max) = (Some(average), Some(max));
         }
+        stats.audio = self.audio_stats();
         self.video.show_stats(&stats);
         (self.shared.on_event)(SessionEvent::Stats { stats });
     }

@@ -2044,6 +2044,7 @@ dependencies = [
  "objc2-video-toolbox",
  "serde",
  "serde_json",
+ "socket2",
 ]
 
 [[package]]

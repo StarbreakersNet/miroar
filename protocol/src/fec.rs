@@ -53,9 +53,13 @@ pub fn shard_layout(frame_len: usize) -> (usize, usize) {
     (data_shards, shard_len)
 }
 
-/// Fragments de parité pour `percent` % de pertes réparables, au moins un dès que `percent` > 0.
+/// Au moins deux fragments de parité dès que la FEC est active : avec un seul, une petite image
+/// est perdue dès le deuxième paquet manquant, et la redemander coûte une image clé.
+const MIN_PARITY_SHARDS: usize = 2;
+
+/// Fragments de parité pour `percent` % de pertes réparables, au moins `MIN_PARITY_SHARDS` dès que `percent` > 0.
 pub fn parity_count(data_shards: usize, percent: u8) -> usize {
-    if percent == 0 { 0 } else { (data_shards * usize::from(percent)).div_ceil(100).max(1) }
+    if percent == 0 { 0 } else { (data_shards * usize::from(percent)).div_ceil(100).max(MIN_PARITY_SHARDS) }
 }
 
 #[derive(Default)]
@@ -335,9 +339,9 @@ mod tests {
     #[test]
     fn parity_rounds_up() {
         assert_eq!(parity_count(10, 0), 0);
-        assert_eq!(parity_count(1, 10), 1);
-        assert_eq!(parity_count(10, 10), 1);
-        assert_eq!(parity_count(11, 10), 2);
+        assert_eq!(parity_count(1, 10), 2);
+        assert_eq!(parity_count(10, 10), 2);
+        assert_eq!(parity_count(31, 10), 4);
     }
 
     #[test]
@@ -411,7 +415,7 @@ mod tests {
         let big = sample_data(50_000);
         assert!(encoder.encode(frame(0), &big, 10).unwrap().len() > 30);
         let small = encoder.encode(frame(1), b"abc", 10).unwrap();
-        assert_eq!(small.len(), 2);
+        assert_eq!(small.len(), 3);
         assert!(small.shards().all(|(_, shard)| shard.len() == 4));
     }
 }

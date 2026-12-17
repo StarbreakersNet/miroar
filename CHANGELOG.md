@@ -16,6 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Statistics over the stream and in the app: frame rates, bitrate, latency, losses, encode and decode times
 - Pairing with a 6-digit code shown by the host, then an encrypted connection for the control, the picture and the sound
 - Logs of the client and of the host on the Logs page, one file per day
-- Automatic updates of the client and of the server, with the release notes in the settings
+- Automatic updates of the app, with the release notes in the settings; the host installs them as soon as no client is watching
 - French and English interface, language chosen in the settings
-- Server: settings in `miroar-server.toml`, `--check` to test the capture, NVENC and the sound without a client, `--test-pattern` to try without an NVIDIA card
+- Windows host app in the notification area: status, address to type on the client, pairing code in a window, paired clients (with Forget), settings changed without restarting, logs, hardware check (capture, NVENC, HDR, sound), start at sign-in

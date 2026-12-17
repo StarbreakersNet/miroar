@@ -19,7 +19,7 @@ Miroar is for **watching**, not for controlling: no keyboard, mouse or gamepad i
 ## Architecture
 
 ```
-Windows host (miroar-server)                        macOS client (Miroar app)
+Windows host (Miroar app, host mode)                macOS client (Miroar app)
 ┌──────────────────────────────────┐               ┌──────────────────────────────────────────┐
 │ DXGI capture  ──► NVENC HEVC     │   UDP + FEC   │ Receive   ──► Reassembly  ──► Decode     │
 │ (GPU texture)     4:4:4 10 bits  │ ────────────► │ (encrypted)   + FEC            VideoToolbox│
@@ -37,10 +37,10 @@ One repository, one Cargo workspace:
 |---|---|---|
 | `protocol/` | `miroar-protocol` | What the server and the client share: video format and negotiation, packet header, frame splitting, FEC, encryption, control messages. No dependency on a system. |
 | `logging/` | `miroar-logging` | The logs, shared by the server and the client: readable lines (local time, level, module), one file per day, history read back for the Logs page. |
-| `update/` | `miroar-update` | The updates, shared by the server and the client: GitHub Releases, SHA-256 checksums, program replacement. |
-| `server/` | `miroar-server` | The server, on the Windows host: screen capture, NVENC encoding, audio, UDP send, control channel. |
+| `update/` | `miroar-update` | The app updates, on every system: GitHub Releases, SHA-256 checksums, program replacement. |
+| `server/` | `miroar-server` | The server, on the Windows host: screen capture, NVENC encoding, audio, UDP send, control channel, and the host service the app runs (settings changed while running, status). |
 | `client-core/` | `miroar-client-core` | The client core: connection, receive, VideoToolbox decode, Metal render in a native window, audio, statistics. It does not know Tauri: a native UI (SwiftUI) could reuse it. |
-| `app/` | `miroar` (in `app/src-tauri/`) | The client app: Tauri 2, Vue 3, TypeScript, Naive UI. Host list and pairing, stream settings, statistics, client and host logs, updates and release notes, French or English. |
+| `app/` | `miroar` (in `app/src-tauri/`) | The app, one per system: Tauri 2, Vue 3, TypeScript, Naive UI, French or English. **Host mode** (Windows): runs the server from the notification area, with its status, the pairing code, its settings, its logs and a hardware check. **Client mode** (macOS): host list and pairing, stream settings, statistics, client and host logs. Updates and release notes in both. |
 | `locales/` | | UI text, in French and English. |
 
 Choices that matter:
@@ -72,10 +72,10 @@ The top target is 4K at 165 fps in 4:4:4 10 bits; a less powerful client gets a 
 
 ## Updates
 
-Like Baskul: the server and the client look for a new version among the repository's [Releases](https://github.com/StarbreakersNet/miroar/releases) 30 seconds after they start, then every six hours. The archive for their system (`Miroar-Server-Windows.zip`, `Miroar-macOS.zip`) is downloaded in the background with `curl` and checked: size, then SHA-256 checksum from the `SHA256SUMS` file published by `release`. The GitHub API is called without an account: the repository must stay public.
+Like Baskul: the app looks for a new version among the repository's [Releases](https://github.com/StarbreakersNet/miroar/releases) 30 seconds after it starts, then every six hours. The archive for its system (`Miroar-Windows.zip`, `Miroar-macOS.zip`) is downloaded in the background with `curl` and checked: size, then SHA-256 checksum from the `SHA256SUMS` file published by `release`. The GitHub API is called without an account: the repository must stay public.
 
 - **Client**: the ready version installs with "Restart to install" (Settings, or the button under the menu), otherwise when Miroar closes. On macOS, `Miroar.app` is replaced in place. The Updates card shows the release notes of the coming version, otherwise those of the installed one (from the `CHANGELOG.md` built into the app).
-- **Server**: the ready version installs as soon as no client is watching; the server then restarts with the same arguments. A client that arrives during the install is refused as if the host were busy. Only `miroar-server.exe` is replaced, `miroar-server.toml` is kept. `auto_update = false` in that file turns updates off.
+- **Host**: the ready version installs on its own as soon as no client is watching (unless "Install updates automatically" is off in the settings), and Miroar restarts in the notification area. A client that arrives during the install is refused as if the host were busy. Only `miroar.exe` is replaced; the settings are in `%APPDATA%\Miroar`.
 - **Development builds** (`cargo run`, `yarn tauri dev`): never updated.
 
 ## Releases
@@ -89,14 +89,14 @@ To publish a version:
 1. A PR to `main` bumps `version` in `Cargo.toml` (and `Cargo.lock`), and renames `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD`, with a new empty `## [Unreleased]` above it.
 2. Once it is merged, run `release` (Actions tab → release → Run workflow on `main`), or push an `x.y.z` tag.
 
-`release` first reads the `## [x.y.z]` section of `CHANGELOG.md`: nothing is built if it is missing. It then runs `checks`, `build` with full optimizations, and publishes a GitHub Release with the two archives, `SHA256SUMS`, and that section as release notes. The client shows these notes before installing the update.
+`release` first reads the `## [x.y.z]` section of `CHANGELOG.md`: nothing is built if it is missing. It then runs `checks`, `build` with full optimizations, and publishes a GitHub Release with the two archives, `SHA256SUMS`, and that section as release notes. The app shows these notes before installing the update.
 
 ## Plan
 
 1. ✅ **Foundations**: repository, workspace, Tauri + Vue 3 + Naive UI app, CI.
 2. ✅ **Picture**: DXGI capture + NVENC HEVC 4:4:4 → UDP with FEC → VideoToolbox decode, Metal render, window with or without title bar, fullscreen.
 3. ✅ **Sound and security**: WASAPI → CoreAudio audio, PIN pairing and encryption, statistics overlay.
-4. **Next**: ✅ HDR, ✅ logs in the app, ✅ automatic updates; to do: virtual display matching the client, mDNS discovery, adaptive bitrate, Opus for remote access, pairing secrets in the macOS Keychain and Windows DPAPI (plain files readable by the user only today), one app per system (host and client in the same Windows app).
+4. **Next**: ✅ HDR, ✅ logs in the app, ✅ automatic updates; to do: virtual display matching the client, mDNS discovery, adaptive bitrate, Opus for remote access, pairing secrets in the macOS Keychain and Windows DPAPI (plain files readable by the user only today), client mode in the Windows app.
 
 Ideas noted for later:
 - **Losses over Wi-Fi or VPN**: when a frame is lost, invalidate its references in NVENC (`nvEncInvalidateRefFrames`) rather than ask for a full keyframe. With no loss on a wired network, this is not useful yet.
@@ -109,7 +109,7 @@ Ideas noted for later:
 - [Rust](https://rustup.rs) stable (2024 edition).
 - [Node.js](https://nodejs.org) LTS (26) and Corepack, which provides the Yarn version pinned in `app/package.json`: `npm install --global corepack` then `corepack enable` (Node 25 and later no longer ship it).
 - **macOS client**: Xcode Command Line Tools.
-- **Windows host** (server): an NVIDIA card with NVENC and a recent driver.
+- **Windows host**: an NVIDIA card with NVENC and a recent driver, WebView2 (included in Windows 11).
 - **Linux** (development only): WebKitGTK to build the Tauri app (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev`).
 
 ### Client (macOS)
@@ -122,15 +122,21 @@ yarn dev:mock           # the front end alone in a browser, with a fake Rust cor
 yarn tauri build --bundles app
 ```
 
-### Server (Windows)
+### Host (Windows)
 
 ```bash
-cargo run --release -p miroar-server
+cd app
+yarn tauri dev                  # the app in host mode, on Windows
+MIROAR_MODE=host yarn tauri dev # host mode on another system, with the test pattern
+yarn dev:mock-host              # the host pages alone in a browser, with a fake Rust core
+yarn tauri build --no-bundle    # target/release/miroar.exe, the front end inside
 ```
 
-The published archive holds `miroar-server.exe` and `miroar-server.toml`, its settings (port, name shown to the client, captured display, bitrate cap, sound, automatic updates), read next to the program. Options:
+The published archive holds `miroar.exe` alone: unzip it in a folder the user can write to (for example `%LOCALAPPDATA%\Programs\Miroar`) so that updates can replace it. The app lives in the notification area; closing its window keeps the host running, Quit in the icon's menu stops it. It starts at sign-in by default (Settings), hidden in the notification area. Its settings (name shown to clients, port, captured display, bitrate cap, sound, automatic updates, test pattern) are in `%APPDATA%\Miroar\host.toml`, the paired clients in `%APPDATA%\Miroar\server.json`. A `miroar-server.toml` left next to the executable by the former console server is imported on the first start. The Status page shows the address to type on the client, who is watching, the paired clients (with Forget) and a hardware check (capture, NVENC encoding, HDR, sound, for a few seconds without a client).
 
-- `--check`: captures, encodes and records the sound for a few seconds without a client, then reports what works (capture, NVENC encoding, HDR, sound).
+The console server stays, for development and headless use (not published): `cargo run --release -p miroar-server`, with the same settings file. Options:
+
+- `--check`: the hardware check, in the console.
 - `--test-pattern`: a test pattern instead of the display and NVENC, to try the network, pairing and sound without an NVIDIA card (the client window stays black, the statistics move).
 - `--config <file.toml>`: another settings file.
 
@@ -153,7 +159,7 @@ The repository is public: Actions minutes are free. The Windows and macOS builds
 | Workflow | When | What |
 |---|---|---|
 | `checks` | PR ready for review (never a draft or a push), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, commit messages. The Rust and front-end jobs only run if their files changed. |
-| `build` | By hand | Windows server and macOS client, with the native tests (VideoToolbox included), in the run's artifacts. |
+| `build` | By hand | Windows app (host) and macOS app (client), with the native tests (VideoToolbox included), in the run's artifacts. |
 | `release` | Tag pushed, or by hand | `checks`, `build` with full optimizations, then a GitHub Release. |
 
 ## Conventions

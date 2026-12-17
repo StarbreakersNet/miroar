@@ -16,6 +16,11 @@ max_bitrate_kbps = 1000000
 # Son de l'ordinateur (ce qui sort des haut-parleurs par défaut).
 audio = true
 
+# Mises à jour automatiques : une nouvelle version est téléchargée en
+# arrière-plan, puis installée (et le serveur relancé) quand aucun client ne
+# regarde. Les réglages de ce fichier sont conservés.
+auto_update = true
+
 # Mire de test à la place de l'écran et de NVENC : pour essayer le réseau,
 # l'appairage et le client sans carte NVIDIA. Le client ne peut pas la décoder
 # (ce n'est pas du HEVC) : la fenêtre reste noire, mais les statistiques bougent.

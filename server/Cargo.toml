@@ -5,6 +5,7 @@ name = "miroar-server"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Serveur Windows de Miroar : capture de l'écran, encodage NVENC, son, envoi UDP, appairage"
 
 [lints]
@@ -23,6 +24,7 @@ dirs = "7.0.0"
 env_logger.workspace = true
 log.workspace = true
 miroar-protocol.workspace = true
+miroar-update.workspace = true
 quinn-udp = { version = "0.6.3", default-features = false, features = ["log"] }
 serde.workspace = true
 serde_json.workspace = true

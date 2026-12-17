@@ -72,6 +72,16 @@ impl Server {
         self.is_busy.store(false, Ordering::Release);
     }
 
+    /// Réserve l'hôte pour installer une mise à jour : aucun client ne regarde, et un client qui
+    /// arrive pendant l'installation est refusé comme si l'hôte était occupé.
+    pub fn reserve_for_update(&self) -> bool {
+        self.is_busy.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    }
+
+    pub fn end_update_reservation(&self) {
+        self.is_busy.store(false, Ordering::Release);
+    }
+
     /// Le client précédent peut être en train de partir (reconnexion juste après un arrêt) :
     /// sa place se libère quand ses threads de capture ont fini, on lui laisse ce délai.
     fn take_slot(&self) -> bool {

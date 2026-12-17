@@ -1,6 +1,7 @@
 use std::net::{Ipv4Addr, TcpListener};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use miroar_protocol::video::VideoFormat;
 use miroar_server::check;
@@ -9,6 +10,11 @@ use miroar_server::control::Server;
 use miroar_server::media::MediaBackend;
 use miroar_server::store::ServerStore;
 use miroar_server::test_pattern::TestPatternBackend;
+use miroar_server::update;
+
+/// Après une mise à jour, l'ancien serveur peut encore tenir le port quelques instants.
+const BIND_PATIENCE: Duration = Duration::from_secs(15);
+const BIND_RETRY: Duration = Duration::from_millis(500);
 
 const USAGE: &str = "miroar-server [--config <fichier.toml>] [--test-pattern] [--check]";
 
@@ -43,8 +49,8 @@ fn run() -> Result<(), String> {
         return run_check(backend.as_ref());
     }
     let store = ServerStore::open(ServerStore::default_path());
-    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, config.port))
-        .map_err(|error| format!("port {} : {error}", config.port))?;
+    let listener = bind(config.port)?;
+    let auto_update = config.auto_update && !cfg!(debug_assertions);
     log::info!(
         "Miroar serveur {} : {:?} écoute sur le port {}, {} client(s) appairé(s)",
         env!("CARGO_PKG_VERSION"),
@@ -56,7 +62,23 @@ fn run() -> Result<(), String> {
         log::warn!("Code d'appairage à taper sur le client : {pin}");
     });
     let server = Arc::new(Server::new(config, backend, store, show_pin));
+    if auto_update {
+        update::start(server.clone());
+    }
     server.serve(listener).map_err(|error| error.to_string())
+}
+
+fn bind(port: u16) -> Result<TcpListener, String> {
+    let deadline = Instant::now() + BIND_PATIENCE;
+    loop {
+        match TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)) {
+            Ok(listener) => return Ok(listener),
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse && Instant::now() < deadline => {
+                std::thread::sleep(BIND_RETRY);
+            }
+            Err(error) => return Err(format!("port {port} : {error}")),
+        }
+    }
 }
 
 /// Sans client : capture, encodage et son quelques secondes, puis un compte rendu.

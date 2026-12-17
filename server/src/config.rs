@@ -19,6 +19,8 @@ pub struct ServerConfig {
     /// Mire de test à la place de l'écran et de NVENC.
     pub test_pattern: bool,
     pub audio: bool,
+    /// Télécharge les nouvelles versions et les installe quand aucun client ne regarde.
+    pub auto_update: bool,
 }
 
 impl Default for ServerConfig {
@@ -30,6 +32,7 @@ impl Default for ServerConfig {
             max_bitrate_kbps: 1_000_000,
             test_pattern: false,
             audio: true,
+            auto_update: true,
         }
     }
 }

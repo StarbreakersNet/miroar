@@ -40,7 +40,7 @@
       "icons/icon.ico"
     ],
     "category": "Utility",
-    "shortDescription": "Regarder l'écran d'un PC Windows sur un Mac, à faible latence",
+    "shortDescription": "Regarder l'écran d'un hôte à distance, à faible latence",
     "macOS": {
       "minimumSystemVersion": "13.0"
     }

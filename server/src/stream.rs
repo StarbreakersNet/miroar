@@ -57,7 +57,7 @@ fn enlarge_send_buffer(socket: &UdpSocket) {
 /// Ce que les boucles signalent à la session : une erreur arrête le flux.
 pub type ErrorHandler = Arc<dyn Fn(MediaError) + Send + Sync>;
 
-/// Bilan du PC, une fois par seconde.
+/// Bilan de l'hôte, une fois par seconde.
 pub type StatsHandler = Box<dyn Fn(HostStats) + Send>;
 
 const STATS_INTERVAL: Duration = Duration::from_secs(1);
@@ -66,7 +66,7 @@ const STATS_INTERVAL: Duration = Duration::from_secs(1);
 /// encodée casserait les suivantes, qui la prennent pour référence.
 const SEND_QUEUE: usize = 2;
 
-/// Mesures du PC sur une fenêtre d'une seconde.
+/// Mesures de l'hôte sur une fenêtre d'une seconde.
 struct HostWindow {
     start: Instant,
     encoded: u32,

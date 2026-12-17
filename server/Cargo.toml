@@ -1,4 +1,4 @@
-# Serveur de Miroar : tourne sur le PC Windows, capture l'écran, l'encode avec
+# Serveur de Miroar : tourne sur l'hôte Windows, capture l'écran, l'encode avec
 # NVENC et l'envoie en UDP au client.
 [package]
 name = "miroar-server"

@@ -1,4 +1,4 @@
-//! Position et taille de la fenêtre du flux sur l'écran du Mac, en points, origine en bas à gauche
+//! Position et taille de la fenêtre du flux sur l'écran du client, en points, origine en bas à gauche
 //! (repère d'AppKit). Sans dépendance au système : testé sous Linux, utilisé par `macos::window`.
 //!
 //! Cas d'usage principal : un flux 3840 × 1080 posé sans bordure sur la moitié basse d'un écran

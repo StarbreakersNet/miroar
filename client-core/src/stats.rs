@@ -13,40 +13,40 @@ const WINDOW: Duration = Duration::from_secs(1);
 pub struct StreamStats {
     /// Images reçues complètes (après FEC).
     pub fps: f64,
-    /// Images sorties du décodeur, puis présentées à l'écran du Mac.
+    /// Images sorties du décodeur, puis présentées à l'écran du client.
     pub decoded_fps: Option<f64>,
     pub presented_fps: Option<f64>,
-    /// Fréquence maximale de l'écran du Mac où s'ouvre le flux.
+    /// Fréquence maximale de l'écran du client où s'ouvre le flux.
     pub display_hz: Option<u32>,
     pub bitrate_mbps: f64,
     /// Images perdues malgré la FEC, depuis le début du flux.
     pub frames_lost: u64,
     /// Images réparées par la FEC, depuis le début du flux.
     pub frames_recovered: u64,
-    /// De la capture sur le PC à l'image prête à décoder sur le Mac (horloges recalées).
+    /// De la capture sur l'hôte à l'image prête à décoder sur le client (horloges recalées).
     pub network_latency_ms: Option<f64>,
     pub decode_ms: Option<f64>,
     pub rtt_ms: Option<f64>,
-    /// Le PC sur la dernière seconde : cadence de l'écran, encodage, envoi.
+    /// L'hôte sur la dernière seconde : cadence de l'écran, encodage, envoi.
     pub host: Option<HostStats>,
     pub audio: Option<AudioStats>,
 }
 
-/// État du son côté Mac ; les compteurs courent depuis le début du flux.
+/// État du son côté client ; les compteurs courent depuis le début du flux.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioStats {
     /// Son en attente, lissé sur une seconde.
     pub buffer_ms: f64,
     pub target_ms: f64,
-    /// Écart de vitesse de lecture qui compense la dérive entre les horloges du PC et du Mac.
+    /// Écart de vitesse de lecture qui compense la dérive entre les horloges de l'hôte et du client.
     pub drift_ppm: f64,
     /// Tampon vide en pleine lecture : le son a manqué.
     pub underruns: u64,
     /// Tampon trop plein : le plus ancien a été jeté.
     pub overflows: u64,
     pub packets_lost: u64,
-    /// Latence de la sortie du Mac après le tampon : bloc de rendu, pilote et marge de sécurité.
+    /// Latence de la sortie du client après le tampon : bloc de rendu, pilote et marge de sécurité.
     pub output_ms: Option<f64>,
 }
 
@@ -104,7 +104,7 @@ fn milliseconds(us: u32) -> f64 {
     f64::from(us) / 1000.0
 }
 
-/// Lignes de la surcouche, du PC au Mac : là où la cadence baisse d'une ligne à l'autre, l'étape coince.
+/// Lignes de la surcouche, de l'hôte au client : là où la cadence baisse d'une ligne à l'autre, l'étape coince.
 pub fn overlay_text(stats: &StreamStats) -> String {
     let mut lines = Vec::new();
     if let Some(host) = &stats.host {
@@ -122,23 +122,23 @@ pub fn overlay_text(stats: &StreamStats) -> String {
         if !host.has_gpu_priority {
             parts.push("priorité GPU normale".to_owned());
         }
-        lines.push(format!("PC   {}", parts.join(" · ")));
+        lines.push(format!("Hôte   {}", parts.join(" · ")));
     }
-    let mut mac = vec![format!("reçu {:.0}", stats.fps)];
+    let mut client = vec![format!("reçu {:.0}", stats.fps)];
     if let Some(decoded) = stats.decoded_fps {
-        mac.push(format!("décodé {decoded:.0}"));
+        client.push(format!("décodé {decoded:.0}"));
     }
     if let Some(presented) = stats.presented_fps {
-        mac.push(format!("affiché {presented:.0}"));
+        client.push(format!("affiché {presented:.0}"));
     }
-    let mut mac = vec![format!("{} i/s", mac.join(" · "))];
+    let mut client = vec![format!("{} i/s", client.join(" · "))];
     if let Some(hz) = stats.display_hz {
-        mac.push(format!("écran {hz} Hz"));
+        client.push(format!("écran {hz} Hz"));
     }
     if let Some(decode) = stats.decode_ms {
-        mac.push(format!("déc. {decode:.1} ms"));
+        client.push(format!("déc. {decode:.1} ms"));
     }
-    lines.push(format!("Mac  {}", mac.join(" · ")));
+    lines.push(format!("Client {}", client.join(" · ")));
     let mut network = vec![format!("{:.0} Mbit/s", stats.bitrate_mbps)];
     if let Some(latency) = stats.network_latency_ms {
         network.push(format!("{latency:.1} ms"));
@@ -147,7 +147,7 @@ pub fn overlay_text(stats: &StreamStats) -> String {
     if let Some(audio) = &stats.audio {
         network.push(audio_text(audio));
     }
-    lines.push(format!("Lien {}", network.join(" · ")));
+    lines.push(format!("Lien   {}", network.join(" · ")));
     lines.join("\n")
 }
 
@@ -156,7 +156,7 @@ fn audio_text(audio: &AudioStats) -> String {
     format!("son {:.0} ms{output} · coupures {}", audio.buffer_ms, audio.glitches())
 }
 
-/// Dernière ligne de la surcouche : ce qui est affiché, et l'état de l'écran du PC.
+/// Dernière ligne de la surcouche : ce qui est affiché, et l'état de l'écran de l'hôte.
 pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>) -> String {
     let chroma = match format.chroma {
         ChromaSampling::Yuv444 => "4:4:4",
@@ -171,9 +171,9 @@ pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>) -> String {
     if let Some(color) = color {
         let capture = if color.is_hdr_capture { "HDR" } else { "8 bits" };
         parts.push(if color.is_hdr_display {
-            format!("PC en HDR, capture {capture}, blanc SDR {} nits", color.sdr_white_nits)
+            format!("hôte en HDR, capture {capture}, blanc SDR {} nits", color.sdr_white_nits)
         } else {
-            "PC en SDR".to_owned()
+            "hôte en SDR".to_owned()
         });
         if color.is_hdr_display && color.max_luminance_nits > 0 {
             parts.push(format!("crête {} nits", color.max_luminance_nits));
@@ -213,7 +213,7 @@ mod tests {
     fn overlay_follows_the_frames_from_pc_to_mac() {
         let stats =
             StreamStats { fps: 164.6, bitrate_mbps: 498.2, network_latency_ms: Some(4.25), ..Default::default() };
-        assert_eq!(overlay_text(&stats), "Mac  reçu 165 i/s\nLien 498 Mbit/s · 4.2 ms · pertes 0");
+        assert_eq!(overlay_text(&stats), "Client reçu 165 i/s\nLien   498 Mbit/s · 4.2 ms · pertes 0");
         let host = HostStats {
             screen_fps: Some(165),
             encoded_fps: 120,
@@ -235,9 +235,9 @@ mod tests {
         };
         assert_eq!(
             overlay_text(&full),
-            "PC   écran 165 · encodé 120 i/s · encodage 6.8 ms (max 9.1) · envoi 2.1 ms · QP 14 (max 21) · priorité GPU normale\n\
-             Mac  reçu 120 · décodé 120 · affiché 119 i/s · écran 165 Hz · déc. 2.1 ms\n\
-             Lien 498 Mbit/s · 4.2 ms · pertes 0"
+            "Hôte   écran 165 · encodé 120 i/s · encodage 6.8 ms (max 9.1) · envoi 2.1 ms · QP 14 (max 21) · priorité GPU normale\n\
+             Client reçu 120 · décodé 120 · affiché 119 i/s · écran 165 Hz · déc. 2.1 ms\n\
+             Lien   498 Mbit/s · 4.2 ms · pertes 0"
         );
     }
 
@@ -254,7 +254,7 @@ mod tests {
         let hdr = VideoFormat { hdr: true, ..VideoFormat::default() };
         assert_eq!(
             color_text(&hdr, Some(&color)),
-            "HDR10 PQ BT.2020 4:4:4 10 bits · PC en HDR, capture HDR, blanc SDR 240 nits · crête 1000 nits"
+            "HDR10 PQ BT.2020 4:4:4 10 bits · hôte en HDR, capture HDR, blanc SDR 240 nits · crête 1000 nits"
         );
         assert_eq!(color_text(&VideoFormat::default(), None), "SDR sRGB BT.709 4:4:4 10 bits");
     }
@@ -263,7 +263,7 @@ mod tests {
     fn overlay_shows_audio_buffer_and_glitches() {
         let audio = AudioStats { buffer_ms: 25.4, underruns: 1, packets_lost: 2, ..Default::default() };
         let stats = StreamStats { fps: 60.0, audio: Some(audio), ..Default::default() };
-        assert_eq!(overlay_text(&stats), "Mac  reçu 60 i/s\nLien 0 Mbit/s · pertes 0 · son 25 ms · coupures 3");
+        assert_eq!(overlay_text(&stats), "Client reçu 60 i/s\nLien   0 Mbit/s · pertes 0 · son 25 ms · coupures 3");
     }
 
     #[test]

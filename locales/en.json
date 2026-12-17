@@ -1,11 +1,11 @@
 {
   "app": {
     "nav": {
-      "hosts": "PCs",
+      "hosts": "Hosts",
       "settings": "Settings"
     },
     "hosts": {
-      "addTitle": "Add a PC",
+      "addTitle": "Add a host",
       "name": "Name",
       "namePlaceholder": "Gaming PC",
       "address": "IP address",
@@ -13,7 +13,7 @@
       "add": "Add",
       "remove": "Remove",
       "watch": "Watch",
-      "empty": "No PC yet: add the one running the Miroar server.",
+      "empty": "No host yet: add the computer running the Miroar server.",
       "watching": "Watching",
       "paired": "Paired",
       "notPaired": "Not paired yet"
@@ -28,10 +28,10 @@
       "bitDepth": "Bit depth",
       "bits": "{bits}-bit",
       "hdr": "HDR",
-      "hdrHelp": "HDR follows the PC display: turn it on in Windows (Settings > Display > Use HDR), otherwise the stream stays SDR.",
+      "hdrHelp": "HDR follows the host display: turn it on in Windows (Settings > Display > Use HDR), otherwise the stream stays SDR.",
       "bitrate": "Bitrate",
-      "decoder": "This Mac's decoder: up to {fps} fps, {chroma}, {bits}-bit.",
-      "exceedsDecoder": "Beyond what this Mac can decode: the server will lower the frame rate.",
+      "decoder": "This client's decoder: up to {fps} fps, {chroma}, {bits}-bit.",
+      "exceedsDecoder": "Beyond what this client can decode: the host will lower the frame rate.",
       "reset": "Defaults",
       "windowTitle": "Stream window",
       "windowMode": {
@@ -39,7 +39,7 @@
         "borderless": "No title bar",
         "fullscreen": "Full screen"
       },
-      "windowHelp": "Without a title bar, only the PC's picture is visible: handy to place an ultrawide stream on half of the screen.",
+      "windowHelp": "Without a title bar, only the host's picture is visible: handy to place an ultrawide stream on half of the screen.",
       "windowModeLabel": "Presentation",
       "placementLabel": "Position",
       "placement": {
@@ -48,25 +48,25 @@
         "bottomHalf": "Bottom half"
       },
       "showStats": "Stats over the stream",
-      "audio": "PC sound"
+      "audio": "Host sound"
     },
     "errors": {
       "invalidAddress": "Invalid address: \"{address}\"",
       "unknown": "Unexpected error with \"{address}\"",
       "unreachable": "Can't reach \"{address}\": is the Miroar server running?",
       "wrongPin": "Wrong code",
-      "notPaired": "This Mac is no longer paired with \"{address}\": try again to pair it",
-      "busy": "\"{address}\" is already streaming to another Mac",
+      "notPaired": "This client is no longer paired with \"{address}\": try again to pair it",
+      "busy": "\"{address}\" is already streaming to another client",
       "authFailed": "Authentication with \"{address}\" failed: try again to pair it",
       "versionMismatch": "The server on \"{address}\" runs a different version than the app",
       "captureFailed": "\"{address}\" can't capture its screen",
       "encoderFailed": "\"{address}\" can't encode the video",
       "streamEnded": "\"{address}\" stopped the stream",
       "protocol": "Unexpected answer from \"{address}\"",
-      "output": "Can't show the stream from \"{address}\" on this Mac"
+      "output": "Can't show the stream from \"{address}\" on this client"
     },
     "pairing": {
-      "title": "Pair this Mac",
+      "title": "Pair this client",
       "help": "Type the 6-digit code shown by the Miroar server on \"{name}\".",
       "cancel": "Cancel",
       "submit": "Pair"
@@ -75,10 +75,10 @@
       "waiting": "Waiting for the first frames…",
       "stop": "Stop",
       "stats": {
-        "hostFps": "PC: screen / encoded frames",
+        "hostFps": "Host: screen / encoded frames",
         "fps": "Frames received per second",
-        "macFps": "Mac: decoded / displayed",
-        "encode": "Encoding on the PC",
+        "clientFps": "Client: decoded / displayed",
+        "encode": "Encoding on the host",
         "send": "Sending one frame",
         "bitrate": "Bitrate",
         "latency": "Network latency",
@@ -86,7 +86,7 @@
         "rtt": "Round trip",
         "qp": "Encoder QP (average, max)",
         "lost": "Frames lost / repaired",
-        "audio": "Buffered sound (+ Mac output) · clock drift",
+        "audio": "Buffered sound (+ client output) · clock drift",
         "audioGlitches": "Sound dropouts: underruns / overflows / losses",
         "unknown": "—"
       },

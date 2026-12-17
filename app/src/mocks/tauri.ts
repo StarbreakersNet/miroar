@@ -1,5 +1,5 @@
 // Faux cœur Rust pour `yarn dev:mock` : le front tourne seul dans un navigateur, sans Tauri.
-// Code d'appairage des PC pas encore appairés : 123456.
+// Code d'appairage des hôtes pas encore appairés : 123456.
 // Chargé par main.ts dans ce mode seulement, jamais dans le build.
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";

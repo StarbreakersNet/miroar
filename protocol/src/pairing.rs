@@ -1,6 +1,6 @@
 //! Appairage par code PIN, avec SPAKE2 : le code ne circule jamais, même chiffré.
 //!
-//! Le serveur affiche un code à 6 chiffres ; l'utilisateur le tape sur le Mac.
+//! Le serveur affiche un code à 6 chiffres ; l'utilisateur le tape sur le client.
 //! SPAKE2 donne aux deux côtés la même clé seulement s'ils ont le même code,
 //! et un attaquant n'a droit qu'à un essai par code : le serveur en tire un
 //! nouveau à chaque tentative. Cette clé sert une fois, à transmettre le secret

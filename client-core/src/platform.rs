@@ -22,7 +22,7 @@ pub enum WindowMode {
     Fullscreen,
 }
 
-/// Où poser la fenêtre sur l'écran du Mac (hors plein écran).
+/// Où poser la fenêtre sur l'écran du client (hors plein écran).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WindowPlacement {
@@ -99,7 +99,7 @@ pub trait AudioOutput: Send {
 }
 
 pub trait Platform: Send + Sync {
-    /// `color` : l'état de l'écran du PC, s'il est connu.
+    /// `color` : l'état de l'écran de l'hôte, s'il est connu.
     fn create_video(
         &self,
         format: &VideoFormat,

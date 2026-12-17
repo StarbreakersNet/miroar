@@ -21,7 +21,7 @@ use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, Worker};
 const BUSY_GRACE: Duration = Duration::from_secs(2);
 const BUSY_POLL: Duration = Duration::from_millis(20);
 
-/// Affiche le code d'appairage à l'utilisateur du PC.
+/// Affiche le code d'appairage à l'utilisateur de l'hôte.
 pub type PinDisplay = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct Server {

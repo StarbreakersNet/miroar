@@ -53,7 +53,7 @@ fn run() -> Result<(), String> {
         store.clients().len()
     );
     let show_pin = Arc::new(|pin: &str| {
-        log::warn!("Code d'appairage à taper sur le Mac : {pin}");
+        log::warn!("Code d'appairage à taper sur le client : {pin}");
     });
     let server = Arc::new(Server::new(config, backend, store, show_pin));
     server.serve(listener).map_err(|error| error.to_string())

@@ -1,6 +1,6 @@
 # Identité visuelle
 
-Logo : **« Écran ouvert »**. Un soleil se lève dans un écran sans bord bas : l'horizon remplace le bord, et le reflet rayé passe dessous, comme l'image du PC renvoyée sur le Mac. L'interface reprend la charte de Baskul (polices système, panneaux, thème sombre si le système l'est) ; seule la palette change, pour que chaque app des Starbreakers ait sa couleur.
+Logo : **« Écran ouvert »**. Un soleil se lève dans un écran sans bord bas : l'horizon remplace le bord, et le reflet rayé passe dessous, comme l'image de l'hôte renvoyée sur le client. L'interface reprend la charte de Baskul (polices système, panneaux, thème sombre si le système l'est) ; seule la palette change, pour que chaque app des Starbreakers ait sa couleur.
 
 ## Fichiers
 

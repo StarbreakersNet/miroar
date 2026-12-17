@@ -7,7 +7,7 @@ import type { StreamSettings } from "@/types/Video";
 
 const SAVE_DELAY_MS = 400;
 
-// Réglages du flux, enregistrés par le cœur Rust avec les PC connus
+// Réglages du flux, enregistrés par le cœur Rust avec les hôtes connus
 export const useStreamStore = defineStore("stream", () => {
   const appStore = useAppStore();
 

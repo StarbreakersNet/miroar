@@ -1,6 +1,6 @@
 //! Écart entre l'horloge du serveur et celle du client, estimé par les ping/pong du canal de contrôle.
 //!
-//! La latence affichée (capture sur le PC → image décodée sur le Mac) compare
+//! La latence affichée (capture sur l'hôte → image décodée sur le client) compare
 //! deux horloges : on garde l'échange au plus court aller-retour des dernières
 //! secondes, dont l'estimation est la plus précise.
 

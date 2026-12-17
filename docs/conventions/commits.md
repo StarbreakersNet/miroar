@@ -41,7 +41,7 @@ BREAKING CHANGE: ce qui casse, et comment s'adapter.
 | `server` | `server/` : serveur Windows (capture, encodage, audio, envoi) |
 | `client` | `client-core/` : cœur du client (réception, décodage, rendu, audio) |
 | `windows`, `macos` | Code propre à un système (`server/src/windows/`, `client-core/src/macos/`) |
-| `audio` | Le son, de la capture sur le PC à la sortie sur le Mac |
+| `audio` | Le son, de la capture sur l'hôte à la sortie sur le client |
 | `app` | `app/src-tauri/` : exécutable Tauri, icône |
 | `front` | `app/src/` : fenêtre principale |
 | `i18n` | `locales/` |
@@ -53,7 +53,7 @@ Un changement qui touche plusieurs dossiers prend la portée de l'essentiel du t
 ## Exemples
 
 ```
-feat(front): liste des PC sur l'accueil
+feat(front): liste des hôtes sur l'accueil
 fix(windows): la capture reprend après un changement de définition
 perf(client): décodage sans copie vers la mémoire centrale
 build(deps): Tauri 2.13

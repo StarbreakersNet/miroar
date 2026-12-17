@@ -37,7 +37,7 @@ describe("statsRows", () => {
     expect(rows).toEqual([
       { key: "hostFps", value: "165 / 165" },
       { key: "fps", value: "165" },
-      { key: "macFps", value: "165 / 163 (165 Hz)" },
+      { key: "clientFps", value: "165 / 163 (165 Hz)" },
       { key: "encode", value: "3.1 ms (max 5.0)" },
       { key: "send", value: "0.9 ms" },
       { key: "bitrate", value: "498 Mbit/s" },

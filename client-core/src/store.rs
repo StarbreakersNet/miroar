@@ -1,6 +1,6 @@
-//! PC connus, appairages et identité de ce client, dans le dossier de données de l'app.
+//! Hôtes connus, appairages et identité de ce client, dans le dossier de données de l'app.
 //!
-//! Le secret d'appairage y est en clair, lisible par l'utilisateur du Mac
+//! Le secret d'appairage y est en clair, lisible par l'utilisateur du client
 //! seulement : le Trousseau (Keychain) serait plus sûr, c'est une amélioration
 //! prévue.
 
@@ -61,7 +61,7 @@ impl Default for StreamSettings {
     }
 }
 
-/// Un PC, tel que le montre l'app.
+/// Un hôte, tel que le montre l'app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostEntry {
@@ -104,7 +104,7 @@ impl ClientStore {
             .collect()
     }
 
-    /// Ajoute un PC, ou le renomme s'il est déjà connu à cette adresse (son appairage est gardé).
+    /// Ajoute un hôte, ou le renomme s'il est déjà connu à cette adresse (son appairage est gardé).
     pub fn add_host(&mut self, name: &str, address: SocketAddr) {
         match self.state.hosts.iter_mut().find(|host| host.address == address) {
             Some(host) => host.name = name.to_owned(),

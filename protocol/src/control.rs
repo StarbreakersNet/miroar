@@ -103,7 +103,7 @@ pub enum ServerMessage {
     },
 }
 
-/// Le PC, étape par étape, sur la dernière seconde : de quoi voir où la cadence se perd.
+/// L'hôte, étape par étape, sur la dernière seconde : de quoi voir où la cadence se perd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostStats {

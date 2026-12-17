@@ -1,7 +1,7 @@
 //! Tampon de gigue du son : absorbe l'irrégularité des arrivées et la dérive des horloges.
 //!
-//! Le réseau pousse le son au rythme de l'horloge du PC, la sortie le tire au
-//! rythme de celle du Mac : les deux ne battent jamais exactement à la même
+//! Le réseau pousse le son au rythme de l'horloge de l'hôte, la sortie le tire au
+//! rythme de celle du client : les deux ne battent jamais exactement à la même
 //! fréquence (quelques dizaines de ppm d'écart). Sans correction, le tampon se
 //! vide ou déborde au bout de quelques minutes. Le tampon vise donc un
 //! remplissage (`target`) et lit un peu plus vite ou plus lentement (au plus
@@ -412,7 +412,7 @@ mod tests {
         assert_eq!(reading_speed(-1000.0), 1.0 - MAX_DRIFT);
     }
 
-    /// Sortie 48 kHz par blocs de 256 trames, PC qui rend deux paquets toutes les 10 ms
+    /// Sortie 48 kHz par blocs de 256 trames, hôte qui rend deux paquets toutes les 10 ms
     /// sur une horloge décalée de `pc_ppm`, pendant trois minutes simulées. Rend les
     /// statistiques finales et la dérive compensée en moyenne sur la dernière minute.
     fn simulate_drift(pc_ppm: f64) -> (AudioStats, f64) {

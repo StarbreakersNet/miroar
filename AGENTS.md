@@ -2,7 +2,7 @@
 
 Consignes communes à tous les agents de code (Claude, Codex, Copilot, Gemini…), et règles valables partout dans Miroar. `CLAUDE.md` importe ce fichier.
 
-Miroar affiche l'écran d'un PC Windows sur un Mac, à faible latence : visionnage seul, sans clavier, souris ni manette. Quatre crates Rust (le protocole `protocol/`, le serveur Windows `server/`, le cœur du client `client-core/`, l'app Tauri `app/src-tauri/`) et un front Vue 3 (`app/src/` : TypeScript, Pinia, Naive UI via les wrappers `h-*`). Installation, compilation et architecture : [`README.md`](README.md).
+Miroar affiche l'écran d'un hôte (Windows aujourd'hui) sur un client (macOS pour le MVP, puis Windows, Linux, peut-être iOS et Android), à faible latence : visionnage seul, sans clavier, souris ni manette. Quatre crates Rust (le protocole `protocol/`, le serveur Windows `server/`, le cœur du client `client-core/`, l'app Tauri `app/src-tauri/`) et un front Vue 3 (`app/src/` : TypeScript, Pinia, Naive UI via les wrappers `h-*`). Installation, compilation et architecture : [`README.md`](README.md).
 
 ## Avant de modifier
 
@@ -48,6 +48,7 @@ Lire d'abord le fichier de [`docs/conventions/`](docs/conventions/README.md) qui
 
 ## Langue, textes et commentaires
 
+- On parle d'**hôte** (`host`) et de **client** (`client`), jamais de PC ni de Mac : dans l'interface, la surcouche, les journaux, les commentaires et la doc. Un système n'est nommé que pour du code qui lui est propre (`server/src/windows/`, `client-core/src/macos/`).
 - Identifiants en anglais. Commentaires et journaux en français, avec des guillemets droits : `"Retirer"`, pas `« Retirer »`. **`lint`** (front)
 - **Textes affichés** : jamais en dur dans le code. Ils sont dans `locales/fr.json` et `locales/en.json` (section `app` pour la fenêtre), avec des guillemets droits eux aussi.
 - **Par défaut, pas de commentaire.** Un commentaire n'existe que si, sans lui, quelqu'un qui lit ou modifie le code mergé se tromperait : une contrainte qui ne se voit pas dans le code, un comportement surprenant de Windows, de macOS, de Naive UI ou de Tauri, un choix de sécurité. Par exemple, dans `hRadioButton.vue` : `NRadioGroup` reconnaît ses boutons à leur nom de composant.

@@ -1,5 +1,5 @@
 //! `miroar-server --check` : essaie la capture, l'encodeur et le son sans client, pour
-//! diagnostiquer un PC sans outils de développement.
+//! diagnostiquer un hôte sans outils de développement.
 
 use std::fmt;
 use std::time::{Duration, Instant};

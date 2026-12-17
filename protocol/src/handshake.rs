@@ -162,7 +162,7 @@ pub struct ServerOutcome {
     pub keys: SessionKeys,
 }
 
-/// Côté serveur. `show_pin` affiche le code d'appairage à l'utilisateur du PC.
+/// Côté serveur. `show_pin` affiche le code d'appairage à l'utilisateur de l'hôte.
 pub fn server_handshake<S: Read + Write>(
     channel: &mut Channel<S>,
     me: &Identity,

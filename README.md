@@ -1,8 +1,10 @@
 # Miroar
 
-Regarder l'écran d'un PC Windows sur un Mac, en réseau local, à faible latence et en haute fidélité : texte net (HEVC 4:4:4), 10 bits, jusqu'à 4K à 165 images par seconde.
+Regarder l'écran d'un **hôte** depuis un **client**, en réseau local, à faible latence et en haute fidélité : texte net (HEVC 4:4:4), 10 bits, jusqu'à 4K à 165 images par seconde.
 
-Miroar sert à **voir**, pas à piloter : ni clavier, ni souris, ni manette ne passent du Mac au PC. Le cas d'usage de départ : un PC de jeu qui diffuse un bureau ultra-large de 3840 × 1080, affiché sur la moitié basse d'un Samsung Odyssey Ark 2 (4K, 165 Hz) branché à un Mac mini M4.
+L'hôte est aujourd'hui un ordinateur Windows avec une carte NVIDIA (d'autres systèmes seront étudiés plus tard). Le client est multiplateforme à terme : macOS pour le MVP, puis Windows et Linux, peut-être iOS et Android.
+
+Miroar sert à **voir**, pas à piloter : ni clavier, ni souris, ni manette ne passent du client à l'hôte. Le cas d'usage de départ : un PC de jeu (l'hôte) qui diffuse un bureau ultra-large de 3840 × 1080, affiché sur la moitié basse d'un Samsung Odyssey Ark 2 (4K, 165 Hz) branché à un Mac mini M4 (le client).
 
 ## Sommaire
 
@@ -15,7 +17,7 @@ Miroar sert à **voir**, pas à piloter : ni clavier, ni souris, ni manette ne p
 ## Architecture
 
 ```
-PC Windows (miroar-server)                          Mac (app Miroar)
+Hôte Windows (miroar-server)                        Client macOS (app Miroar)
 ┌──────────────────────────────────┐               ┌──────────────────────────────────────────┐
 │ Capture DXGI  ──► NVENC HEVC     │   UDP + FEC   │ Réception ──► Réassemblage ──► Décodage  │
 │ (texture GPU)     4:4:4 10 bits  │ ────────────► │ (chiffrée)    + FEC            VideoToolbox│
@@ -23,7 +25,7 @@ PC Windows (miroar-server)                          Mac (app Miroar)
 │ Audio WASAPI (loopback) ─────────┼──────────────►│ Audio CoreAudio        Rendu Metal ◄┘      │
 │                                  │   TCP         │                        fenêtre native      │
 │ Canal de contrôle (appairage,    │ ◄───────────► │ Cœur du client  ◄──► App Tauri + Vue 3     │
-│ format, image clé, statistiques) │               │ (miroar-client-core)   (réglages, PC, stats)│
+│ format, image clé, statistiques) │               │ (miroar-client-core)   (hôtes, stats)      │
 └──────────────────────────────────┘               └──────────────────────────────────────────┘
 ```
 
@@ -32,9 +34,9 @@ Un seul dépôt, un seul workspace Cargo :
 | Dossier | Crate | Rôle |
 |---|---|---|
 | `protocol/` | `miroar-protocol` | Ce que le serveur et le client partagent : format vidéo et négociation, en-tête des paquets, découpage des images, FEC, chiffrement, messages de contrôle. Aucune dépendance à un système. |
-| `server/` | `miroar-server` | Le serveur, sur le PC Windows : capture de l'écran, encodage NVENC, audio, envoi UDP, canal de contrôle. |
+| `server/` | `miroar-server` | Le serveur, sur l'hôte Windows : capture de l'écran, encodage NVENC, audio, envoi UDP, canal de contrôle. |
 | `client-core/` | `miroar-client-core` | Le cœur du client : connexion, réception, décodage VideoToolbox, rendu Metal dans une fenêtre native, audio, statistiques. Il ne connaît pas Tauri : une interface native (SwiftUI) pourra le reprendre. |
-| `app/` | `miroar` (dans `app/src-tauri/`) | L'app du Mac : Tauri 2, Vue 3, TypeScript, Naive UI. Liste des PC, réglages du flux, statistiques. |
+| `app/` | `miroar` (dans `app/src-tauri/`) | L'app du client : Tauri 2, Vue 3, TypeScript, Naive UI. Liste des hôtes, réglages du flux, statistiques. |
 | `locales/` | | Textes de l'interface, en français et en anglais. |
 
 Choix qui comptent :
@@ -42,7 +44,7 @@ Choix qui comptent :
 - **La vidéo ne passe jamais par la WebView.** Du socket à l'écran, tout reste en Rust natif : la WebView n'affiche que l'interface. Le flux s'affiche dans une fenêtre native à part, avec un `CAMetalLayer`.
 - **Sans copie quand le système le permet** : la texture capturée par DXGI va telle quelle à NVENC ; l'image décodée par VideoToolbox (une `IOSurface`) va telle quelle à Metal.
 - **UDP avec correction d'erreurs (FEC)** plutôt que des renvois : une perte se répare sans attendre un aller-retour. Si elle ne se répare pas, le client demande une image clé.
-- **Fenêtre du flux** en trois modes : fenêtre classique, fenêtre sans barre de titre (seule l'image du PC est visible, pour poser un flux 3840 × 1080 sur une moitié d'écran) et plein écran.
+- **Fenêtre du flux** en trois modes : fenêtre classique, fenêtre sans barre de titre (seule l'image de l'hôte est visible, pour poser un flux 3840 × 1080 sur une moitié d'écran) et plein écran.
 - **Le réseau local d'abord.** L'accès à distance passera par un VPN (WireGuard, Tailscale…) : Miroar ne traverse pas les NAT lui-même, mais le protocole ne suppose pas un réseau local (chiffrement, pas de diffusion obligatoire).
 - **Contenu protégé (DRM)** : il apparaît noir à la capture, comme dans Sunshine ou OBS. Miroar ne le contourne pas.
 
@@ -58,7 +60,7 @@ Choix qui comptent :
 | Débit | 300 à 800 Mbit/s (quasi sans perte) | réglable de 20 à 1000 Mbit/s |
 | HDR | après le MVP | SDR |
 
-La cible maximale est 4K à 165 i/s en 4:4:4 10 bits ; un Mac moins puissant reçoit un flux qu'il peut décoder. Le client annonce les capacités de son décodeur, et le serveur ramène le format demandé dans ces limites (`protocol/src/capabilities.rs`).
+La cible maximale est 4K à 165 i/s en 4:4:4 10 bits ; un client moins puissant reçoit un flux qu'il peut décoder. Le client annonce les capacités de son décodeur, et le serveur ramène le format demandé dans ces limites (`protocol/src/capabilities.rs`).
 
 ## Plan
 
@@ -73,11 +75,11 @@ La cible maximale est 4K à 165 i/s en 4:4:4 10 bits ; un Mac moins puissant re�
 
 - [Rust](https://rustup.rs) stable (édition 2024).
 - [Node.js](https://nodejs.org) LTS (26) et Corepack, qui fournit la version de Yarn fixée dans `app/package.json` : `npm install --global corepack` puis `corepack enable` (Node 25 et suivants ne le livrent plus).
-- **Mac** : Xcode Command Line Tools.
-- **PC Windows** (serveur) : une carte NVIDIA avec NVENC et un pilote récent.
+- **Client macOS** : Xcode Command Line Tools.
+- **Hôte Windows** (serveur) : une carte NVIDIA avec NVENC et un pilote récent.
 - **Linux** (développement seul) : WebKitGTK pour compiler l'app Tauri (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev`).
 
-### Client (Mac)
+### Client (macOS)
 
 ```bash
 cd app

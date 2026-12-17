@@ -4,7 +4,7 @@ import type { VideoFormat } from "@/types/Video";
 export type StatsKey =
   | "hostFps"
   | "fps"
-  | "macFps"
+  | "clientFps"
   | "encode"
   | "send"
   | "bitrate"
@@ -33,7 +33,7 @@ function hostFps(host: HostStats | null) {
   return `${screen} / ${host.encodedFps}`;
 }
 
-function macFps(stats: StreamStats) {
+function clientFps(stats: StreamStats) {
   if (stats.decodedFps === null || stats.presentedFps === null) {
     return null;
   }
@@ -73,7 +73,7 @@ export function statsRows(stats: StreamStats): StatsRow[] {
   return [
     { key: "hostFps", value: hostFps(host) },
     { key: "fps", value: stats.fps.toFixed(0) },
-    { key: "macFps", value: macFps(stats) },
+    { key: "clientFps", value: clientFps(stats) },
     { key: "encode", value: encodeTime(host) },
     { key: "send", value: host === null ? null : milliseconds(host.sendUs / 1000) },
     { key: "bitrate", value: `${stats.bitrateMbps.toFixed(0)} Mbit/s` },

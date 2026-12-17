@@ -1,4 +1,4 @@
-//! Regarder un PC depuis l'app. La connexion bloque (réseau, saisie du PIN, ouverture de la
+//! Regarder un hôte depuis l'app. La connexion bloque (réseau, saisie du PIN, ouverture de la
 //! fenêtre du flux) : elle tourne dans le pool bloquant de Tauri, jamais sur le thread
 //! principal, qui fait tourner la boucle des fenêtres dont la fenêtre du flux a besoin.
 
@@ -80,7 +80,7 @@ fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInf
     let (host_name, me, secret, settings) = {
         let store = store.lock();
         let host_name = store.host_name(address).unwrap_or_else(|| address.to_string());
-        (host_name, store.identity(&mac_name()), store.secret(address), store.settings())
+        (host_name, store.identity(&client_name()), store.secret(address), store.settings())
     };
     let config = SessionConfig {
         address,
@@ -148,7 +148,7 @@ fn native_platform() -> Result<Box<dyn Platform>, miroar_client_core::platform::
     Ok(Box::new(miroar_client_core::platform::NullPlatform::default()))
 }
 
-/// Nom de ce Mac, montré par le serveur pendant l'appairage.
-fn mac_name() -> String {
-    std::env::var("HOSTNAME").ok().filter(|name| !name.is_empty()).unwrap_or_else(|| "Mac".to_owned())
+/// Nom de ce client, montré par le serveur pendant l'appairage.
+fn client_name() -> String {
+    std::env::var("HOSTNAME").ok().filter(|name| !name.is_empty()).unwrap_or_else(|| "Client".to_owned())
 }

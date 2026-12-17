@@ -58,7 +58,7 @@ pub struct VideoFormat {
     pub bitrate_kbps: u32,
 }
 
-/// État couleur de l'écran capturé sur le PC, annoncé au début du flux : le client s'en sert
+/// État couleur de l'écran capturé sur l'hôte, annoncé au début du flux : le client s'en sert
 /// pour caler le blanc du bureau sur le sien en HDR, et l'affiche dans ses statistiques.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

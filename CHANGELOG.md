@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Picture scaling to choose in the settings: fit with black bars, fill, stretch, integer scaling for sharp pixels, or 1:1
 - Choice of the watched host display when the host has several, remembered per host; the stream restarts on the new display right away
 - French and English interface, language chosen in the settings
+- AMD (AMF) and Intel (Quick Sync) graphics cards on the host, experimental: HEVC 4:2:0 on AMD, HEVC 4:4:4 on Intel Arc
+- Automatic fallback when the host's GPU or the client's decoder cannot do the requested format (4:4:4 to 4:2:0, 10-bit to 8-bit, HDR to SDR), explained in the logs, in `--check` and in the app
 - Server: settings in `miroar-server.toml`, `--check` to test the capture, NVENC and the sound without a client, `--test-pattern` to try without an NVIDIA card
 
 ### Security

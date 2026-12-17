@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use miroar_client_core::hosts;
 use miroar_client_core::platform::Platform;
-use miroar_client_core::protocol::video::VideoFormat;
+use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, VideoFormat};
 use miroar_client_core::session::{EventHandler, Session, SessionConfig, SessionError, SessionEvent};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -39,6 +39,8 @@ pub struct ConnectedInfo {
     format: VideoFormat,
     has_audio: bool,
     display: Option<String>,
+    encoder: Option<EncoderInfo>,
+    limits: Vec<FormatLimit>,
 }
 
 #[derive(Clone, Serialize)]
@@ -181,6 +183,8 @@ fn connect_to(saved: SocketAddr, target: SocketAddr, app: &AppHandle) -> Result<
         format: connected.format,
         has_audio: connected.audio.is_some(),
         display: connected.display,
+        encoder: connected.encoder,
+        limits: connected.limits,
     })
 }
 

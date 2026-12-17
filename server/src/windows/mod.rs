@@ -1,5 +1,6 @@
-//! DXGI capture, NVENC encoding and WASAPI audio, on Windows.
+//! DXGI capture, NVENC (AMF and Quick Sync: experimental) encoding and WASAPI audio, on Windows.
 
+mod amf;
 mod audio;
 mod capture;
 mod color;
@@ -23,7 +24,19 @@ mod nvenc;
 )]
 #[allow(clippy::undocumented_unsafe_blocks, reason = "liaisons produites par bindgen")]
 mod nvenc_sys;
+mod qsv;
 mod video;
+#[allow(
+    clippy::all,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unsafe_op_in_unsafe_fn,
+    dead_code,
+    unused_imports
+)]
+#[allow(clippy::undocumented_unsafe_blocks, reason = "bindgen output")]
+mod vpl_sys;
 
 use miroar_protocol::video::{HostDisplay, VideoFormat};
 

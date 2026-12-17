@@ -112,6 +112,20 @@
     "session": {
       "waiting": "Waiting for the first frames…",
       "stop": "Stop",
+      "encoder": "Host encoder",
+      "experimental": "Experimental",
+      "limits": {
+        "title": "Format lowered:",
+        "decoderChroma": "4:2:0 instead of 4:4:4: the client's decoder cannot decode HEVC 4:4:4",
+        "decoderBitDepth": "8-bit instead of 10-bit: the client's decoder cannot decode 10-bit HEVC",
+        "decoderHdr": "SDR instead of HDR: the client cannot show HDR",
+        "decoderResolution": "Resolution lowered to what the client's decoder accepts",
+        "decoderFps": "Frame rate lowered to what the client's decoder sustains",
+        "encoderChroma": "4:2:0 instead of 4:4:4: the host's graphics card cannot encode HEVC 4:4:4",
+        "encoderBitDepth": "8-bit instead of 10-bit: the host's graphics card cannot encode 10-bit HEVC",
+        "hostDisplaySdr": "SDR instead of HDR: HDR is not enabled in Windows for this display",
+        "hdrCaptureUnavailable": "SDR instead of HDR: the HDR desktop could not be captured"
+      },
       "stats": {
         "hostFps": "Host: screen / encoded frames",
         "fps": "Frames received per second",

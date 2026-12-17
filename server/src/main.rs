@@ -97,7 +97,10 @@ fn run_check(backend: &dyn MediaBackend) -> Result<(), String> {
     log::info!("Checking video, requested format: {requested:?}");
     let video = check::check_video(backend, &requested);
     match &video {
-        Ok(report) => log::info!("Video check passed: {report}"),
+        Ok(report) => {
+            log::info!("Video check passed: {report}");
+            miroar_server::control::log_limits(&report.limits);
+        }
         Err(error) => log::error!("Video check failed: {error}"),
     }
     match check::check_audio(backend) {

@@ -1,4 +1,4 @@
-import type { AudioStats, HostStats, StreamStats } from "@/types/Session";
+import type { AudioStats, EncoderInfo, HostStats, StreamStats } from "@/types/Session";
 import type { VideoFormat } from "@/types/Video";
 
 export type StatsKey =
@@ -92,4 +92,21 @@ export function formatSummary(format: VideoFormat) {
   const { width, height } = format.resolution;
   const signal = format.hdr ? " HDR10" : "";
   return `${width} × ${height} · ${format.fps} i/s · ${chroma} ${format.bitDepth} bits${signal}`;
+}
+
+const ENCODER_NAMES: Record<EncoderInfo["kind"], string> = {
+  nvenc: "NVENC",
+  amf: "AMF",
+  qsv: "Quick Sync",
+  testPattern: "—",
+};
+
+/** AMD and Intel encoders are written without the hardware to test them. */
+export function isExperimental(encoder: EncoderInfo) {
+  return encoder.kind === "amf" || encoder.kind === "qsv";
+}
+
+export function formatEncoder(encoder: EncoderInfo) {
+  const name = ENCODER_NAMES[encoder.kind];
+  return encoder.gpu === "" ? name : `${name} · ${encoder.gpu}`;
 }

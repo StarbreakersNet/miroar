@@ -9,7 +9,7 @@ Rules marked **`lint`** are checked by `cargo clippy` or `cargo fmt`. The shared
 | `miroar-protocol` | `protocol/` | Video format and negotiation, packet header, splitting and FEC, encryption, control messages, pairing | No system, no UI |
 | `miroar-logging` | `logging/` | Host and client logs: line format, files per day and per size, pruning of the oldest, history read back by pages | `miroar-protocol` |
 | `miroar-update` | `update/` | Server and client updates: latest GitHub Release, download with `curl`, SHA-256 checksum, replacement of the executable (Windows) or the app (macOS), restart | No other Miroar crate, no Tauri |
-| `miroar-server` | `server/` | Windows server: capture (DXGI), encoding (NVENC), audio (WASAPI), UDP send, control channel. The Windows code is in `server/src/windows/` | `miroar-protocol`, `miroar-logging`, `miroar-update` |
+| `miroar-server` | `server/` | Windows server: capture (DXGI), encoding (NVENC; AMF and Quick Sync, experimental), audio (WASAPI), UDP send, control channel. The Windows code is in `server/src/windows/` | `miroar-protocol`, `miroar-logging`, `miroar-update` |
 | `miroar-client-core` | `client-core/` | Client core: connection, receive, reassembly, decode (VideoToolbox), render (Metal), stream window, audio, statistics. The macOS code is in `client-core/src/macos/` | `miroar-protocol` |
 | `miroar` | `app/src-tauri/` | The Tauri executable: relays the client core to the Vue window | `miroar-client-core`, `miroar-logging`, `miroar-update`, Tauri |
 

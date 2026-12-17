@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::video::{BitDepth, ChromaSampling, Resolution, VideoFormat};
+use crate::video::{BitDepth, ChromaSampling, FormatLimit, Resolution, VideoFormat};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +35,18 @@ pub fn negotiate(requested: &VideoFormat, caps: &DecoderCapabilities) -> VideoFo
         hdr: requested.hdr && caps.hdr && bit_depth == BitDepth::Ten,
         ..*requested
     }
+}
+
+/// What [`negotiate`] lowered in `requested` because of the client's decoder.
+pub fn decoder_limits(requested: &VideoFormat, negotiated: &VideoFormat) -> Vec<FormatLimit> {
+    let lowered = [
+        (negotiated.chroma < requested.chroma, FormatLimit::DecoderChroma),
+        (negotiated.bit_depth < requested.bit_depth, FormatLimit::DecoderBitDepth),
+        (requested.hdr && !negotiated.hdr, FormatLimit::DecoderHdr),
+        (negotiated.resolution != requested.resolution, FormatLimit::DecoderResolution),
+        (negotiated.fps < requested.fps, FormatLimit::DecoderFps),
+    ];
+    lowered.into_iter().filter_map(|(is_lowered, limit)| is_lowered.then_some(limit)).collect()
 }
 
 /// Scaled down keeping the aspect ratio, to even dimensions when chroma is subsampled.
@@ -91,6 +103,16 @@ mod tests {
         assert_eq!(format.chroma, ChromaSampling::Yuv420);
         assert_eq!(format.bit_depth, BitDepth::Eight);
         assert!(!format.hdr);
+        assert_eq!(
+            decoder_limits(&VideoFormat::MAX_TARGET, &format),
+            [FormatLimit::DecoderChroma, FormatLimit::DecoderBitDepth, FormatLimit::DecoderHdr]
+        );
+    }
+
+    #[test]
+    fn no_limit_within_capabilities() {
+        let requested = VideoFormat::MAX_TARGET;
+        assert!(decoder_limits(&requested, &negotiate(&requested, &unlimited())).is_empty());
     }
 
     #[test]
@@ -99,6 +121,7 @@ mod tests {
         let format = negotiate(&VideoFormat::MAX_TARGET, &caps);
         assert_eq!(format.resolution, Resolution::UHD);
         assert_eq!(format.fps, 120);
+        assert_eq!(decoder_limits(&VideoFormat::MAX_TARGET, &format), [FormatLimit::DecoderFps]);
     }
 
     #[test]

@@ -223,6 +223,8 @@ async function connect(address: string): Promise<ConnectedInfo> {
     format: settings.format,
     hasAudio: settings.audio,
     display: host.display,
+    encoder: { kind: "nvenc", gpu: "NVIDIA GeForce RTX 4080" },
+    limits: [],
   };
 }
 

@@ -4,7 +4,7 @@ use std::fmt;
 use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
-use miroar_protocol::video::{HostDisplay, SourceColor, VideoFormat};
+use miroar_protocol::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaError {
@@ -61,6 +61,15 @@ pub trait VideoStream: Send {
     /// Capture and encoding go ahead of other programs on the GPU.
     fn has_gpu_priority(&self) -> bool {
         false
+    }
+
+    fn encoder(&self) -> Option<EncoderInfo> {
+        None
+    }
+
+    /// What the host lowered in the requested format (encoder, display), and why.
+    fn limits(&self) -> Vec<FormatLimit> {
+        Vec::new()
     }
 }
 

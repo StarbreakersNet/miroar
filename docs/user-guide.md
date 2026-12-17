@@ -10,6 +10,7 @@ Miroar shows the screen of a **host** (a Windows computer) on a **client** (a Ma
 - [Requirements](#requirements)
 - [Install the host](#install-the-host)
 - [Install the client](#install-the-client)
+- [Add the host on the client](#add-the-host-on-the-client)
 - [Pair the client with the host](#pair-the-client-with-the-host)
 - [Watch the host](#watch-the-host)
 - [Client settings](#client-settings)
@@ -33,8 +34,10 @@ Miroar is for **watching** a screen, not for controlling a computer:
 ### Host
 
 - Windows 11 (64-bit).
-- An NVIDIA graphics card with a recent driver. A GeForce GTX 16 series, RTX 20 series or newer encodes the best format (HEVC 4:4:4, 10-bit); an older card falls back to what it can encode.
-- The display you want to show connected and turned on: Miroar captures a real display, at its resolution and refresh rate.
+- A graphics card with a recent driver:
+  - **NVIDIA** (recommended): a GeForce GTX 16 series, RTX 20 series or newer encodes the best format (HEVC 4:4:4, 10-bit); an older card falls back to what it can encode.
+  - **AMD** or **Intel** (Iris Xe, Arc), **experimental**: not tried on real hardware yet. AMD cards encode HEVC 4:2:0 only (colored text a little less sharp); Intel Arc cards also encode 4:4:4.
+- The display you want to show connected and turned on: Miroar captures a real display, at its refresh rate. With several displays, you choose which one on the client.
 - For HDR: an HDR display, with **Use HDR** turned on in Windows (Settings > System > Display).
 
 ### Client
@@ -45,31 +48,33 @@ Miroar is for **watching** a screen, not for controlling a computer:
 ### Network
 
 - A **wired** (Ethernet) connection on both sides is strongly recommended: the stream uses 300 to 800 Mbit/s by default. Over Wi-Fi, lower the bitrate (see [Client settings](#client-settings)).
-- The host's IP address on your network (for example `192.168.1.20`). On the host: Settings > Network & internet > Ethernet (or Wi-Fi) > **IPv4 address**. Giving the host a fixed address in your router avoids typing a new one later.
+- On the same local network, the client finds the host on its own. Through a VPN or from another subnet, you type the host's IP address: the host's **Status** page shows it.
 
 ## Install the host
 
-1. Download `Miroar-Server-Windows.zip` from the latest [release](https://github.com/StarbreakersNet/miroar/releases/latest).
-2. Extract it to a folder of your own that you keep, for example `C:\Users\<you>\Miroar`. Avoid `C:\Program Files`: Miroar updates itself and needs to write to its folder.
-3. Start `miroar-server.exe`. A console window opens and shows what the server does; leave it open while you want to be watched.
+On Windows, Miroar is an app that runs in the **notification area** (the icons next to the clock).
+
+1. Download `Miroar-Windows.zip` from the latest [release](https://github.com/StarbreakersNet/miroar/releases/latest).
+2. Extract `miroar.exe` to a folder of your own, for example `%LOCALAPPDATA%\Programs\Miroar` (type it in the File Explorer address bar, and create the `Miroar` folder). Avoid `C:\Program Files`: Miroar updates itself and needs to write to its folder.
+3. Start `miroar.exe`. The Miroar window opens on its **Status** page, and its icon appears in the notification area.
+
+Miroar starts by itself when you sign in to Windows, hidden in the notification area (**Start at sign-in** in the settings). Closing the window keeps the host running: clients can still watch it. To open the window again, click the icon (or start `miroar.exe` again); to stop the host, choose **Quit** in the icon's menu. The menu also says whether the host is ready or who is watching it.
 
 ### First launch on Windows
 
 - **"Windows protected your PC"** (SmartScreen): Miroar is not known to SmartScreen. Click **More info**, then **Run anyway**. Windows only asks for the file you downloaded: automatic updates start without this step.
-- **Windows Firewall** asks whether `miroar-server` may communicate on networks: allow it on **Private networks**. The client connects to the host on TCP port **47300**.
+- **Windows Firewall** asks whether Miroar may communicate on networks: allow it on **Private networks**. The client connects to the host on TCP port **47300**, and finds it on the local network through mDNS (UDP port 5353).
 - Your network must be set as **private** in Windows (Settings > Network & internet > Ethernet or Wi-Fi > **Network profile type** > Private). On a public network, the firewall blocks the client.
 
-If you dismissed the firewall prompt, allow the app afterwards: Windows Security > Firewall & network protection > **Allow an app through firewall** > Change settings > tick `miroar-server` for **Private**.
+If you dismissed the firewall prompt, allow the app afterwards: Windows Security > Firewall & network protection > **Allow an app through firewall** > Change settings > tick `miroar` for **Private**.
 
-### Check the host
+### The Status page
 
-Before the first connection, you can check that the host can capture and encode without a client. Open a terminal in the Miroar folder (in File Explorer, right-click the folder background > **Open in Terminal**) and run:
-
-```
-.\miroar-server.exe --check
-```
-
-For a few seconds, it captures the display, encodes it with NVENC and records the sound, then reports what works: capture, encoding format (4:4:4 or 4:2:0, 8 or 10-bit), HDR and sound. A line in red says what failed; see [Troubleshooting](#troubleshooting).
+- **Address to type on the client**: the host's IP address, for a client that does not find it on its own.
+- Whether the host is **Ready**. If it says **Not listening**, another program uses the port: close it, or change the **Port** in the settings, then click **Try again**.
+- **Stream**: who is watching, with the host's side of the statistics.
+- **Paired clients**: the clients allowed to watch. **Forget** removes one; it will have to pair again with a code.
+- **Hardware check**: before the first connection, click **Check**. For a few seconds, Miroar captures the display, encodes it and records the sound without a client, then shows what works: the encoder and graphics card, the format it can send (4:4:4 or 4:2:0, 8 or 10-bit, and why it was lowered), HDR and sound. The details are also in the logs.
 
 ## Install the client
 
@@ -91,16 +96,22 @@ Two more questions from macOS, the first time Miroar connects:
 - **"Miroar would like to find and connect to devices on your local network"**: click **Allow**. Without it, the client cannot reach the host. To change your answer later: System Settings > Privacy & Security > **Local Network** > Miroar.
 - If the macOS firewall is on (System Settings > Network > Firewall), it asks whether Miroar may accept incoming connections: click **Allow**. The picture and the sound come in over UDP.
 
+## Add the host on the client
+
+In the Miroar app on the client, the **Hosts** page lists, under **On the local network**, the Miroar hosts it hears that are not added yet. Click **Add** next to yours.
+
+If the host does not show there (through a VPN, on another subnet, or with **Visible on the local network** turned off on the host), fill in **Add a host by its address** instead: a **Name** of your choice and the **Address to type on the client** shown on the host's Status page, then click **Add**.
+
+A host added from the local network that later changes address (a new address from the router, another network card) is found again on its own.
+
 ## Pair the client with the host
 
 Pairing happens once per client: it proves to the host that this client is yours, and gives both a shared key that encrypts everything that follows (control, picture and sound).
 
-1. Start the server on the host.
-2. In the Miroar app on the client, under **Hosts**, fill in **Add a host**: a **Name** of your choice and the host's **IP address**, then click **Add**.
-3. Click **Watch** on the new host. The client asks for a **6-digit code**.
-4. On the host, the console shows `Pairing code to enter on the client: 123456`. Type it on the client and click **Pair**.
+1. On the client, click **Watch** on the host. The client asks for a **6-digit code**.
+2. On the host, a **Pair a client** window opens by itself, even if Miroar was hidden, and shows the code. Type it on the client and click **Pair**.
 
-The host is then marked **Paired**, and the next connections go straight to the picture. A wrong code is refused: click **Watch** again for a new code.
+The host is then marked **Paired** on the client and listed under **Paired clients** on the host; the next connections go straight to the picture. A code is only valid for one request: after a wrong code, click **Watch** again for a new one. After 5 wrong codes in a row, the host refuses pairing for 10 minutes.
 
 ## Watch the host
 
@@ -108,6 +119,8 @@ Click **Watch** on a paired host. A separate stream window opens with the host's
 
 - **Stop** in the app, or close the stream window, ends the stream.
 - In fullscreen, **Esc** leaves fullscreen. No other key does anything: keys are not sent to the host.
+- **Display**: when the host has several displays, a **Display** menu shows on the host's card (after a first connection). Pick the display to watch; while watching, the stream switches to it right away. The choice is remembered for each host.
+- While watching, a card on the Hosts page shows the format received, the statistics and the **Host encoder**. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.
 - **Stats over the stream** (see below) shows the frame rates, bitrate, latency and losses on top of the picture.
 
 ## Client settings
@@ -118,7 +131,7 @@ The **Settings** page applies to the next stream: stop and watch again to use ne
 
 | Setting | What it does |
 |---|---|
-| **Resolution** | The stream size asked of the host. Today the host sends its display at its own resolution. |
+| **Maximum resolution** | **Native** (default): the host display's resolution. A smaller size (2560 × 1440, 1920 × 1080…): a larger host display is reduced by the host before sending, keeping its proportions. Less bitrate and less work for the client, softer picture. Never enlarged: the client scales it with **Picture scaling**. |
 | **Frames per second** | Up to 165. The host cannot send more frames than its display shows: set the host display to 165 Hz for 165 fps. |
 | **Color** | **4:4:4** keeps text and thin lines sharp (recommended). **4:2:0** is lighter for the network and the decoder, with blurrier colored text. |
 | **Bit depth** | **10-bit** (recommended: smoother gradients, required for HDR) or 8-bit. |
@@ -133,7 +146,8 @@ The line under these settings tells what this client's decoder can handle. If a 
 | Setting | What it does |
 |---|---|
 | **Presentation** | **Window**: a normal window with a title bar. **No title bar**: only the host's picture is visible, handy to place a wide stream (3840 × 1080 for instance) on half of a large screen. **Full screen**: the picture fills the screen. |
-| **Position** | **Last position** (default): the window opens where you left it, remembered separately for each presentation. **Center**, **Top half**, **Bottom half**: the window is placed there on the screen, at the stream's aspect ratio. |
+| **Position** | **Last position** (default): the window opens where you left it, remembered separately for each presentation. **Center**, **Top half**, **Bottom half**: the window is placed there on the screen. |
+| **Picture scaling** | **Fit** (default): the whole picture, as large as possible, with black bars if the proportions differ; the window keeps the stream's proportions. **Fill**: the picture covers the whole window, the edges that overflow are cut off. **Stretch**: the picture covers the whole window, deformed. **Integer**: each host pixel becomes 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2), black bars around. **1:1**: one host pixel per screen pixel, edges cut off if the picture is larger than the window. |
 | **Stats over the stream** | Shows the statistics on top of the picture. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 
@@ -143,30 +157,33 @@ The line under these settings tells what this client's decoder can handle. If a 
 
 ## Host settings
 
-The host's settings are in `miroar-server.toml`, next to `miroar-server.exe`. Open it with Notepad, change a value, save, then restart the server. A missing line keeps its default value.
+On the host, the **Settings** page of Miroar. Click **Save** to apply them: the port and the visibility change at once, the bitrate and the sound apply to the next stream.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `port` | `47300` | TCP port the client connects to. If you change it, allow the new port in the firewall. |
-| `name` | the computer's name | Name the host gives itself in its logs. |
-| `display` | `0` | Display to capture: `0` for the first one, `1` for the second, in Windows order. |
-| `max_bitrate_kbps` | `1000000` | Highest bitrate a client may ask for, in kbit/s (1,000,000 = 1000 Mbit/s). |
-| `audio` | `true` | Sends the computer's sound (what plays on the default output). |
-| `auto_update` | `true` | Installs new versions on its own (see [Updates](#updates)). |
-| `test_pattern` | `false` | Sends a test pattern instead of the display (see [Troubleshooting](#troubleshooting)). |
+| **Name shown to clients** | the computer's name | Name under which clients find the host on the local network. |
+| **Port** | `47300` | TCP port clients connect to. If you change it, allow the new port in the firewall, and add `:port` after the address on a client that types it. |
+| **Visible on the local network** | on | Clients find the host without typing its address. |
+| **Maximum bitrate** | 1000 Mbit/s | Highest bitrate a client may ask for. |
+| **Computer sound** | on | Sends the computer's sound (what plays on the default output). |
+| **Start at sign-in** | on | Starts Miroar, hidden in the notification area, when you sign in to Windows. |
+| **Install updates automatically** | on | Installs new versions on their own (see [Updates](#updates)). |
+| **Test pattern (no capture)** | off | Sends a test pattern instead of the display (see [Troubleshooting](#troubleshooting)). |
+
+The settings page also holds the **Language** and the **Updates** card. The display to watch is chosen on the client.
 
 ## Updates
 
 Both sides look for a new version 30 seconds after they start, then every six hours, among the [releases](https://github.com/StarbreakersNet/miroar/releases) of this repository. A new version is downloaded in the background and checked before it is installed.
 
 - **Client**: when a version is ready, a button appears under the menu, and the **Updates** card of the settings says so. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed: the notes of the coming version, otherwise those of the installed one. **Check now** looks for a version right away.
-- **Host**: the update installs as soon as no client is watching, and the server restarts by itself. Your `miroar-server.toml` is kept. Set `auto_update = false` to update by hand instead.
+- **Host**: the update installs as soon as no client is watching, and Miroar restarts in the notification area. Your settings and paired clients are kept. Turn off **Install updates automatically** to install by hand instead, with **Restart to install** on the host's Updates card (refused while a client is watching).
 
 The client and the host should run the same version. If one updated before the other, the app says the server runs a different version: wait for the host to update (it does so as soon as nobody watches), or update it by hand from the releases page.
 
 ## Logs
 
-The **Logs** page of the app shows what Miroar recorded, in two tabs:
+The **Logs** page of the app shows what Miroar recorded. On the host, it shows the host's own logs. On the client, it has two tabs:
 
 - **Client**: this Mac's logs.
 - **Host**: the logs of the host you are watching, read from the host on demand. Watch a host to see them.
@@ -184,28 +201,23 @@ The log files are kept one per day:
 
 "Can't reach … is the Miroar server running?":
 
-1. Check that the server's console is open on the host and shows `listening on port 47300`.
-2. Check the IP address you typed against the host's (see [Requirements](#network)).
-3. Check that the network is **private** in Windows and that the firewall allows `miroar-server` (see [First launch on Windows](#first-launch-on-windows)).
+1. Check that Miroar runs on the host (its icon in the notification area) and that its Status page says **Ready**.
+2. If you typed the address, compare it with **Address to type on the client** on the host's Status page.
+3. Check that the network is **private** in Windows and that the firewall allows `miroar` (see [First launch on Windows](#first-launch-on-windows)).
 4. On the client, check System Settings > Privacy & Security > **Local Network**: Miroar must be on.
 5. Over a VPN: the host and the client must see each other's addresses (the VPN must route between them).
 
 ### The window stays black
 
 - **Protected content** (DRM) is black by design: see [What Miroar does, and does not do](#what-miroar-does-and-does-not-do).
-- The **statistics** tell where it stops: if frames are received but none are decoded, look at the client logs; if the host shows 0 encoded frames, run `--check` on the host.
+- The **statistics** tell where it stops: if frames are received but none are decoded, look at the client logs; if the host shows 0 encoded frames, run the **Hardware check** on the host's Status page.
+- The host's card on the client says **graphics card not supported** next to a display: that display is connected to a card Miroar cannot encode with. Pick another display, or plug it into the main card.
 - The **Windows lock screen** and administrator prompts (User Account Control) cannot be captured: the picture freezes, then comes back once you are on the desktop again.
 - A game in **exclusive fullscreen** can stop the capture: choose **borderless** (or "windowed fullscreen") in the game's display settings.
 
 ### Test without capture
 
-To check the network, pairing and sound without the display or the NVIDIA card, start the server with a test pattern:
-
-```
-.\miroar-server.exe --test-pattern
-```
-
-The stream window stays black (the test pattern is not a video the Mac can decode), but the statistics move and the sound plays. If this works and the real stream does not, the problem is on the host's capture or encoding side: run `--check`.
+To check the network, pairing and sound without the display or the graphics card, turn on **Test pattern (no capture)** in the host's settings, then watch the host. The stream window stays black (the test pattern is not a video the Mac can decode), but the statistics move and the sound plays. If this works and the real stream does not, the problem is on the host's capture or encoding side: run the **Hardware check**. Turn the test pattern off afterwards.
 
 ### The stream stops on its own
 
@@ -220,14 +232,16 @@ Changing the host display's **resolution**, or turning **HDR** on or off in Wind
 ### Pairing
 
 - "This client is no longer paired" or "Authentication … failed": the host forgot this client (or the reverse). Click **Watch** again and type the new code.
-- "… is already streaming to another client": stop the other client first.
+- "… is not accepting pairing right now": too many wrong codes, or another pairing in progress. Wait a few minutes.
+- "… is already streaming to another client": stop the other client first. A client that vanished without stopping (network cut, Mac asleep) frees the host after 15 seconds.
+- A host found on the local network shows "Version … is not compatible": update the host or the client so that both run the same version.
 
 ### Reporting a problem
 
-Open an [issue](https://github.com/StarbreakersNet/miroar/issues) with the version of both sides (Settings > Updates on the client, the line `Miroar host … started` in the host's console), what you did, and the lines copied from the Logs page (both tabs).
+Open an [issue](https://github.com/StarbreakersNet/miroar/issues) with the version of both sides (Settings > Updates, on the client and on the host), what you did, and the lines copied from the Logs page (both tabs).
 
 ## Remove Miroar
 
 - **Client**: quit Miroar and move `Miroar.app` to the Trash. Its settings and paired hosts are in `~/Library/Application Support/Miroar`, its logs in `~/Library/Logs/Miroar`.
-- **Host**: close the server and delete its folder. Its paired clients are in `%APPDATA%\Miroar`, its logs in `%LOCALAPPDATA%\Miroar\logs`.
-- To forget a client without uninstalling: on the client, **Remove** the host from the list; the next connection asks for a new code.
+- **Host**: turn off **Start at sign-in** in the settings, choose **Quit** in the icon's menu, then delete `miroar.exe` and its folder. Its settings and paired clients are in `%APPDATA%\Miroar`, its logs in `%LOCALAPPDATA%\Miroar\logs`.
+- To stop a client from watching without uninstalling anything: on the host, **Forget** it on the Status page. On the client, **Remove** takes the host off the list.

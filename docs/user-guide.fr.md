@@ -10,6 +10,7 @@ Miroar affiche l'écran d'un **hôte** (un ordinateur sous Windows) sur un **cli
 - [Prérequis](#prérequis)
 - [Installer l'hôte](#installer-lhôte)
 - [Installer le client](#installer-le-client)
+- [Ajouter l'hôte sur le client](#ajouter-lhôte-sur-le-client)
 - [Appairer le client avec l'hôte](#appairer-le-client-avec-lhôte)
 - [Regarder l'hôte](#regarder-lhôte)
 - [Réglages du client](#réglages-du-client)
@@ -33,8 +34,10 @@ Miroar sert à **regarder** un écran, pas à piloter un ordinateur :
 ### Hôte
 
 - Windows 11 (64 bits).
-- Une carte graphique NVIDIA avec un pilote récent. Une GeForce GTX série 16, RTX série 20 ou plus récente encode le meilleur format (HEVC 4:4:4, 10 bits) ; une carte plus ancienne se replie sur ce qu'elle sait encoder.
-- L'écran à montrer branché et allumé : Miroar capture un vrai écran, à sa définition et à sa fréquence.
+- Une carte graphique avec un pilote récent :
+  - **NVIDIA** (conseillée) : une GeForce GTX série 16, RTX série 20 ou plus récente encode le meilleur format (HEVC 4:4:4, 10 bits) ; une carte plus ancienne se replie sur ce qu'elle sait encoder.
+  - **AMD** ou **Intel** (Iris Xe, Arc), **expérimentales** : pas encore essayées sur du vrai matériel. Les cartes AMD n'encodent que le HEVC 4:2:0 (texte coloré un peu moins net) ; les cartes Intel Arc encodent aussi le 4:4:4.
+- L'écran à montrer branché et allumé : Miroar capture un vrai écran, à sa fréquence. Avec plusieurs écrans, vous choisissez lequel sur le client.
 - Pour le HDR : un écran HDR, avec **Utiliser le HDR** activé dans Windows (Paramètres > Système > Affichage).
 
 ### Client
@@ -45,31 +48,33 @@ Miroar sert à **regarder** un écran, pas à piloter un ordinateur :
 ### Réseau
 
 - Une connexion **filaire** (Ethernet) des deux côtés est fortement conseillée : le flux utilise de 300 à 800 Mbit/s par défaut. En Wi-Fi, baissez le débit (voir [Réglages du client](#réglages-du-client)).
-- L'adresse IP de l'hôte sur votre réseau (par exemple `192.168.1.20`). Sur l'hôte : Paramètres > Réseau et Internet > Ethernet (ou Wi-Fi) > **Adresse IPv4**. Donner à l'hôte une adresse fixe dans votre box évite d'en retaper une nouvelle plus tard.
+- Sur le même réseau local, le client trouve l'hôte tout seul. Par un VPN ou depuis un autre sous-réseau, vous tapez l'adresse IP de l'hôte : la page **État** de l'hôte l'affiche.
 
 ## Installer l'hôte
 
-1. Téléchargez `Miroar-Server-Windows.zip` depuis la dernière [version publiée](https://github.com/StarbreakersNet/miroar/releases/latest).
-2. Extrayez-le dans un dossier à vous, que vous gardez, par exemple `C:\Users\<vous>\Miroar`. Évitez `C:\Program Files` : Miroar se met à jour tout seul et doit pouvoir écrire dans son dossier.
-3. Lancez `miroar-server.exe`. Une fenêtre de console s'ouvre et montre ce que fait le serveur ; laissez-la ouverte tant que vous voulez être regardé.
+Sous Windows, Miroar est une app qui tourne dans la **zone de notification** (les icônes à côté de l'horloge).
+
+1. Téléchargez `Miroar-Windows.zip` depuis la dernière [version publiée](https://github.com/StarbreakersNet/miroar/releases/latest).
+2. Extrayez `miroar.exe` dans un dossier à vous, par exemple `%LOCALAPPDATA%\Programs\Miroar` (à taper dans la barre d'adresse de l'Explorateur de fichiers, en créant le dossier `Miroar`). Évitez `C:\Program Files` : Miroar se met à jour tout seul et doit pouvoir écrire dans son dossier.
+3. Lancez `miroar.exe`. La fenêtre de Miroar s'ouvre sur sa page **État**, et son icône apparaît dans la zone de notification.
+
+Miroar démarre tout seul à l'ouverture de votre session Windows, caché dans la zone de notification (**Démarrer à l'ouverture de session** dans les réglages). Fermer la fenêtre laisse l'hôte en marche : les clients peuvent toujours le regarder. Pour rouvrir la fenêtre, cliquez sur l'icône (ou relancez `miroar.exe`) ; pour arrêter l'hôte, choisissez **Quitter** dans le menu de l'icône. Le menu indique aussi si l'hôte est prêt ou qui le regarde.
 
 ### Premier lancement sous Windows
 
 - **"Windows a protégé votre ordinateur"** (SmartScreen) : Miroar n'est pas connu de SmartScreen. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Windows ne pose la question que pour le fichier téléchargé : les mises à jour automatiques démarrent sans cette étape.
-- **Le pare-feu Windows** demande si `miroar-server` peut communiquer sur les réseaux : autorisez-le sur les **réseaux privés**. Le client se connecte à l'hôte sur le port TCP **47300**.
+- **Le pare-feu Windows** demande si Miroar peut communiquer sur les réseaux : autorisez-le sur les **réseaux privés**. Le client se connecte à l'hôte sur le port TCP **47300**, et le trouve sur le réseau local par mDNS (port UDP 5353).
 - Votre réseau doit être **privé** dans Windows (Paramètres > Réseau et Internet > Ethernet ou Wi-Fi > **Type de profil réseau** > Privé). Sur un réseau public, le pare-feu bloque le client.
 
-Si vous avez fermé la demande du pare-feu, autorisez l'application après coup : Sécurité Windows > Pare-feu et protection du réseau > **Autoriser une application via le pare-feu** > Modifier les paramètres > cochez `miroar-server` pour **Privé**.
+Si vous avez fermé la demande du pare-feu, autorisez l'application après coup : Sécurité Windows > Pare-feu et protection du réseau > **Autoriser une application via le pare-feu** > Modifier les paramètres > cochez `miroar` pour **Privé**.
 
-### Vérifier l'hôte
+### La page État
 
-Avant la première connexion, vous pouvez vérifier que l'hôte sait capturer et encoder, sans client. Ouvrez un terminal dans le dossier de Miroar (dans l'Explorateur de fichiers, clic droit sur le fond du dossier > **Ouvrir dans le Terminal**) et lancez :
-
-```
-.\miroar-server.exe --check
-```
-
-Pendant quelques secondes, il capture l'écran, l'encode avec NVENC et enregistre le son, puis indique ce qui marche : capture, format d'encodage (4:4:4 ou 4:2:0, 8 ou 10 bits), HDR et son. Une ligne en rouge dit ce qui a échoué ; voir [Dépannage](#dépannage).
+- **Adresse à saisir sur le client** : l'adresse IP de l'hôte, pour un client qui ne le trouve pas tout seul.
+- Si l'hôte est **Prêt**. S'il indique **N'écoute pas**, un autre programme utilise le port : fermez-le, ou changez le **Port** dans les réglages, puis cliquez sur **Réessayer**.
+- **Diffusion** : qui regarde, avec les statistiques côté hôte.
+- **Clients appairés** : les clients autorisés à regarder. **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
+- **Vérification du matériel** : avant la première connexion, cliquez sur **Vérifier**. Pendant quelques secondes, Miroar capture l'écran, l'encode et enregistre le son sans client, puis montre ce qui marche : l'encodeur et la carte graphique, le format qu'il peut envoyer (4:4:4 ou 4:2:0, 8 ou 10 bits, et pourquoi il a été abaissé), le HDR et le son. Le détail est aussi dans les journaux.
 
 ## Installer le client
 
@@ -91,16 +96,22 @@ Deux autres questions de macOS, la première fois que Miroar se connecte :
 - **"Miroar souhaite rechercher des appareils sur vos réseaux locaux et s'y connecter"** : cliquez sur **Autoriser**. Sans cela, le client ne peut pas joindre l'hôte. Pour changer d'avis plus tard : Réglages Système > Confidentialité et sécurité > **Réseau local** > Miroar.
 - Si le coupe-feu de macOS est activé (Réglages Système > Réseau > Coupe-feu), il demande si Miroar peut accepter les connexions entrantes : cliquez sur **Autoriser**. L'image et le son arrivent en UDP.
 
+## Ajouter l'hôte sur le client
+
+Dans l'app Miroar du client, la page **Hôtes** liste, sous **Sur le réseau local**, les hôtes Miroar qu'elle entend et qui ne sont pas encore ajoutés. Cliquez sur **Ajouter** à côté du vôtre.
+
+Si l'hôte n'y apparaît pas (par un VPN, sur un autre sous-réseau, ou avec **Visible sur le réseau local** désactivé sur l'hôte), remplissez plutôt **Ajouter un hôte par son adresse** : un **Nom** de votre choix et l'**Adresse à saisir sur le client** affichée sur la page État de l'hôte, puis cliquez sur **Ajouter**.
+
+Un hôte ajouté depuis le réseau local qui change d'adresse plus tard (nouvelle adresse donnée par la box, autre carte réseau) est retrouvé tout seul.
+
 ## Appairer le client avec l'hôte
 
 L'appairage se fait une fois par client : il prouve à l'hôte que ce client est bien le vôtre, et leur donne une clé commune qui chiffre tout ce qui suit (contrôle, image et son).
 
-1. Lancez le serveur sur l'hôte.
-2. Dans l'app Miroar du client, sous **Hôtes**, remplissez **Ajouter un hôte** : un **Nom** de votre choix et l'**Adresse IP** de l'hôte, puis cliquez sur **Ajouter**.
-3. Cliquez sur **Regarder** sur le nouvel hôte. Le client demande un **code à 6 chiffres**.
-4. Sur l'hôte, la console affiche `Pairing code to enter on the client: 123456`. Tapez-le sur le client et cliquez sur **Appairer**.
+1. Sur le client, cliquez sur **Regarder** sur l'hôte. Le client demande un **code à 6 chiffres**.
+2. Sur l'hôte, une fenêtre **Appairer un client** s'ouvre d'elle-même, même si Miroar était caché, et affiche le code. Tapez-le sur le client et cliquez sur **Appairer**.
 
-L'hôte est alors marqué **Appairé**, et les connexions suivantes passent directement à l'image. Un mauvais code est refusé : cliquez à nouveau sur **Regarder** pour obtenir un nouveau code.
+L'hôte est alors marqué **Appairé** sur le client et listé dans **Clients appairés** sur l'hôte ; les connexions suivantes passent directement à l'image. Un code n'est valable que pour une demande : après un code incorrect, cliquez à nouveau sur **Regarder** pour en obtenir un nouveau. Après 5 codes incorrects d'affilée, l'hôte refuse l'appairage pendant 10 minutes.
 
 ## Regarder l'hôte
 
@@ -108,6 +119,8 @@ Cliquez sur **Regarder** sur un hôte appairé. Une fenêtre de flux séparée s
 
 - **Arrêter** dans l'app, ou la fermeture de la fenêtre du flux, met fin au flux.
 - En plein écran, **Échap** quitte le plein écran. Aucune autre touche ne fait rien : les touches ne sont pas envoyées à l'hôte.
+- **Écran** : quand l'hôte a plusieurs écrans, un menu **Écran** apparaît sur la carte de l'hôte (après une première connexion). Choisissez l'écran à regarder ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
+- Pendant le visionnage, une carte de la page Hôtes montre le format reçu, les statistiques et l'**Encodeur de l'hôte**. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.
 - **Statistiques sur le flux** (voir plus bas) affiche les cadences, le débit, la latence et les pertes par-dessus l'image.
 
 ## Réglages du client
@@ -118,7 +131,7 @@ La page **Réglages** s'applique au flux suivant : arrêtez puis regardez à nou
 
 | Réglage | Ce qu'il fait |
 |---|---|
-| **Définition** | La taille du flux demandée à l'hôte. Aujourd'hui, l'hôte envoie son écran à sa propre définition. |
+| **Définition maximale** | **Native** (par défaut) : la définition de l'écran de l'hôte. Une taille plus petite (2560 × 1440, 1920 × 1080…) : un écran de l'hôte plus grand est réduit par l'hôte avant l'envoi, en gardant ses proportions. Moins de débit et de travail pour le client, image plus douce. Jamais agrandi : le client l'adapte avec **Adaptation de l'image**. |
 | **Images par seconde** | Jusqu'à 165. L'hôte ne peut pas envoyer plus d'images que son écran n'en affiche : réglez l'écran de l'hôte à 165 Hz pour avoir 165 i/s. |
 | **Couleur** | **4:4:4** garde le texte et les traits fins nets (conseillé). **4:2:0** est plus léger pour le réseau et le décodeur, avec un texte coloré plus flou. |
 | **Profondeur** | **10 bits** (conseillé : dégradés plus doux, indispensable pour le HDR) ou 8 bits. |
@@ -133,7 +146,8 @@ La ligne sous ces réglages indique ce que le décodeur de ce client sait traite
 | Réglage | Ce qu'il fait |
 |---|---|
 | **Présentation** | **Fenêtre** : une fenêtre normale, avec barre de titre. **Sans barre de titre** : seule l'image de l'hôte est visible, pratique pour poser un flux large (3840 × 1080 par exemple) sur une moitié d'un grand écran. **Plein écran** : l'image remplit l'écran. |
-| **Position** | **Dernière position** (par défaut) : la fenêtre s'ouvre là où vous l'avez laissée, retenue séparément pour chaque présentation. **Centre**, **Moitié haute**, **Moitié basse** : la fenêtre est placée là sur l'écran, aux proportions du flux. |
+| **Position** | **Dernière position** (par défaut) : la fenêtre s'ouvre là où vous l'avez laissée, retenue séparément pour chaque présentation. **Centre**, **Moitié haute**, **Moitié basse** : la fenêtre est placée là sur l'écran. |
+| **Adaptation de l'image** | **Ajuster** (par défaut) : l'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent ; la fenêtre garde les proportions du flux. **Remplir** : l'image couvre toute la fenêtre, les bords qui dépassent sont coupés. **Étirer** : l'image couvre toute la fenêtre en se déformant. **Échelle entière** : chaque pixel de l'hôte devient 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2), bandes noires autour. **1:1** : un pixel de l'hôte pour un pixel de l'écran, bords coupés si l'image est plus grande que la fenêtre. |
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
 | **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
 
@@ -143,30 +157,33 @@ La ligne sous ces réglages indique ce que le décodeur de ce client sait traite
 
 ## Réglages de l'hôte
 
-Les réglages de l'hôte sont dans `miroar-server.toml`, à côté de `miroar-server.exe`. Ouvrez-le avec le Bloc-notes, changez une valeur, enregistrez, puis relancez le serveur. Une ligne absente garde sa valeur par défaut.
+Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour les appliquer : le port et la visibilité changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion.
 
 | Réglage | Par défaut | Ce qu'il fait |
 |---|---|---|
-| `port` | `47300` | Port TCP auquel le client se connecte. Si vous le changez, autorisez le nouveau port dans le pare-feu. |
-| `name` | le nom de l'ordinateur | Nom que l'hôte se donne dans ses journaux. |
-| `display` | `0` | Écran à capturer : `0` pour le premier, `1` pour le deuxième, dans l'ordre de Windows. |
-| `max_bitrate_kbps` | `1000000` | Débit le plus haut qu'un client peut demander, en kbit/s (1 000 000 = 1000 Mbit/s). |
-| `audio` | `true` | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
-| `auto_update` | `true` | Installe les nouvelles versions tout seul (voir [Mises à jour](#mises-à-jour)). |
-| `test_pattern` | `false` | Envoie une mire à la place de l'écran (voir [Dépannage](#dépannage)). |
+| **Nom montré aux clients** | le nom de l'ordinateur | Nom sous lequel les clients trouvent l'hôte sur le réseau local. |
+| **Port** | `47300` | Port TCP auquel les clients se connectent. Si vous le changez, autorisez le nouveau port dans le pare-feu, et ajoutez `:port` après l'adresse sur un client qui la tape. |
+| **Visible sur le réseau local** | activé | Les clients trouvent l'hôte sans taper son adresse. |
+| **Débit maximum** | 1000 Mbit/s | Débit le plus haut qu'un client peut demander. |
+| **Son de l'ordinateur** | activé | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
+| **Démarrer à l'ouverture de session** | activé | Lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. |
+| **Installer les mises à jour automatiquement** | activé | Installe les nouvelles versions toutes seules (voir [Mises à jour](#mises-à-jour)). |
+| **Mire de test (sans capture)** | désactivé | Envoie une mire à la place de l'écran (voir [Dépannage](#dépannage)). |
+
+La page des réglages contient aussi la **Langue** et la carte **Mises à jour**. L'écran à regarder se choisit sur le client.
 
 ## Mises à jour
 
 Les deux côtés cherchent une nouvelle version 30 secondes après leur démarrage, puis toutes les six heures, parmi les [versions publiées](https://github.com/StarbreakersNet/miroar/releases) de ce dépôt. Une nouvelle version est téléchargée en arrière-plan et vérifiée avant d'être installée.
 
 - **Client** : quand une version est prête, un bouton apparaît sous le menu, et la carte **Mises à jour** des réglages l'indique. Cliquez sur **Redémarrer pour installer**, sinon la mise à jour s'installe quand vous quittez Miroar. La carte montre aussi ce qui change : les nouveautés de la version à venir, sinon celles de la version installée. **Rechercher maintenant** cherche une version tout de suite.
-- **Hôte** : la mise à jour s'installe dès qu'aucun client ne regarde, et le serveur redémarre tout seul. Votre `miroar-server.toml` est conservé. Mettez `auto_update = false` pour mettre à jour à la main.
+- **Hôte** : la mise à jour s'installe dès qu'aucun client ne regarde, et Miroar redémarre dans la zone de notification. Vos réglages et vos clients appairés sont conservés. Désactivez **Installer les mises à jour automatiquement** pour installer à la main, avec **Redémarrer pour installer** sur la carte Mises à jour de l'hôte (refusé pendant qu'un client regarde).
 
 Le client et l'hôte doivent avoir la même version. Si l'un s'est mis à jour avant l'autre, l'app indique que le serveur n'a pas la même version : attendez que l'hôte se mette à jour (il le fait dès que personne ne regarde), ou mettez-le à jour à la main depuis la page des versions publiées.
 
 ## Journaux
 
-La page **Journaux** de l'app montre ce que Miroar a enregistré, en deux onglets :
+La page **Journaux** de l'app montre ce que Miroar a enregistré. Sur l'hôte, elle montre les journaux de l'hôte lui-même. Sur le client, elle a deux onglets :
 
 - **Client** : les journaux de ce Mac.
 - **Hôte** : les journaux de l'hôte que vous regardez, lus sur l'hôte à la demande. Regardez un hôte pour les voir.
@@ -184,28 +201,23 @@ Les fichiers de journaux sont gardés, un par jour :
 
 "Impossible de joindre … le serveur Miroar tourne-t-il ?" :
 
-1. Vérifiez que la console du serveur est ouverte sur l'hôte et affiche `listening on port 47300`.
-2. Comparez l'adresse IP tapée avec celle de l'hôte (voir [Prérequis](#réseau)).
-3. Vérifiez que le réseau est **privé** dans Windows et que le pare-feu autorise `miroar-server` (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
+1. Vérifiez que Miroar tourne sur l'hôte (son icône dans la zone de notification) et que sa page État indique **Prêt**.
+2. Si vous avez tapé l'adresse, comparez-la avec l'**Adresse à saisir sur le client** de la page État de l'hôte.
+3. Vérifiez que le réseau est **privé** dans Windows et que le pare-feu autorise `miroar` (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
 4. Sur le client, vérifiez Réglages Système > Confidentialité et sécurité > **Réseau local** : Miroar doit être activée.
 5. Par un VPN : l'hôte et le client doivent voir l'adresse l'un de l'autre (le VPN doit router entre eux).
 
 ### La fenêtre reste noire
 
 - Le **contenu protégé** (DRM) est noir, c'est voulu : voir [Ce que fait Miroar, et ce qu'il ne fait pas](#ce-que-fait-miroar-et-ce-quil-ne-fait-pas).
-- Les **statistiques** disent où ça bloque : si des images arrivent mais qu'aucune n'est décodée, regardez les journaux du client ; si l'hôte affiche 0 image encodée, lancez `--check` sur l'hôte.
+- Les **statistiques** disent où ça bloque : si des images arrivent mais qu'aucune n'est décodée, regardez les journaux du client ; si l'hôte affiche 0 image encodée, lancez la **Vérification du matériel** sur la page État de l'hôte.
+- La carte de l'hôte sur le client indique **carte graphique non prise en charge** à côté d'un écran : cet écran est branché sur une carte avec laquelle Miroar ne sait pas encoder. Choisissez un autre écran, ou branchez-le sur la carte principale.
 - **L'écran de verrouillage de Windows** et les demandes d'administrateur (contrôle de compte d'utilisateur) ne peuvent pas être capturés : l'image se fige, puis revient une fois de retour sur le bureau.
 - Un jeu en **plein écran exclusif** peut arrêter la capture : choisissez **fenêtré sans bordure** (ou "plein écran fenêtré") dans les options d'affichage du jeu.
 
 ### Tester sans capture
 
-Pour vérifier le réseau, l'appairage et le son sans l'écran ni la carte NVIDIA, lancez le serveur avec une mire :
-
-```
-.\miroar-server.exe --test-pattern
-```
-
-La fenêtre du flux reste noire (la mire n'est pas une vidéo que le Mac sait décoder), mais les statistiques bougent et le son est joué. Si cela marche et que le vrai flux ne marche pas, le problème est du côté de la capture ou de l'encodage sur l'hôte : lancez `--check`.
+Pour vérifier le réseau, l'appairage et le son sans l'écran ni la carte graphique, activez **Mire de test (sans capture)** dans les réglages de l'hôte, puis regardez l'hôte. La fenêtre du flux reste noire (la mire n'est pas une vidéo que le Mac sait décoder), mais les statistiques bougent et le son est joué. Si cela marche et que le vrai flux ne marche pas, le problème est du côté de la capture ou de l'encodage sur l'hôte : lancez la **Vérification du matériel**. Désactivez la mire ensuite.
 
 ### Le flux s'arrête tout seul
 
@@ -220,14 +232,16 @@ Changer la **définition** de l'écran de l'hôte, ou activer ou désactiver le 
 ### Appairage
 
 - "Ce client n'est plus appairé" ou "Échec de l'authentification" : l'hôte a oublié ce client (ou l'inverse). Cliquez à nouveau sur **Regarder** et tapez le nouveau code.
-- "… diffuse déjà vers un autre client" : arrêtez d'abord l'autre client.
+- "… refuse l'appairage pour l'instant" : trop de codes incorrects, ou un autre appairage en cours. Attendez quelques minutes.
+- "… diffuse déjà vers un autre client" : arrêtez d'abord l'autre client. Un client disparu sans s'arrêter (réseau coupé, Mac en veille) libère l'hôte au bout de 15 secondes.
+- Un hôte trouvé sur le réseau local affiche "Version … incompatible" : mettez à jour l'hôte ou le client pour que les deux aient la même version.
 
 ### Signaler un problème
 
-Ouvrez une [issue](https://github.com/StarbreakersNet/miroar/issues) avec la version des deux côtés (Réglages > Mises à jour sur le client, la ligne `Miroar host … started` dans la console de l'hôte), ce que vous avez fait, et les lignes copiées depuis la page Journaux (les deux onglets).
+Ouvrez une [issue](https://github.com/StarbreakersNet/miroar/issues) avec la version des deux côtés (Réglages > Mises à jour, sur le client et sur l'hôte), ce que vous avez fait, et les lignes copiées depuis la page Journaux (les deux onglets).
 
 ## Désinstaller Miroar
 
 - **Client** : quittez Miroar et mettez `Miroar.app` à la corbeille. Ses réglages et ses hôtes appairés sont dans `~/Library/Application Support/Miroar`, ses journaux dans `~/Library/Logs/Miroar`.
-- **Hôte** : fermez le serveur et supprimez son dossier. Ses clients appairés sont dans `%APPDATA%\Miroar`, ses journaux dans `%LOCALAPPDATA%\Miroar\logs`.
-- Pour oublier un client sans désinstaller : sur le client, **Retirez** l'hôte de la liste ; la connexion suivante demande un nouveau code.
+- **Hôte** : désactivez **Démarrer à l'ouverture de session** dans les réglages, choisissez **Quitter** dans le menu de l'icône, puis supprimez `miroar.exe` et son dossier. Ses réglages et ses clients appairés sont dans `%APPDATA%\Miroar`, ses journaux dans `%LOCALAPPDATA%\Miroar\logs`.
+- Pour empêcher un client de regarder sans rien désinstaller : sur l'hôte, **Oubliez**-le sur la page État. Sur le client, **Retirer** enlève l'hôte de la liste.

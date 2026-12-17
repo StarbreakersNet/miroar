@@ -1,12 +1,13 @@
-//! NVENC input frame: planar limited-range ("video") YUV, computed by the conversion shader.
+//! Encoder input frame: limited-range ("video") YUV, computed by the conversion shader.
 //!
 //! In SDR, the frame is the desktop's (sRGB) with the BT.709 matrix. In HDR, it is HDR10:
 //! PQ curve, BT.2020 primaries and matrix. The client decodes with the same matrix and range
 //! (it asks VideoToolbox for "VideoRange" buffers); they are also written to the VUI
 //! of the HEVC stream. At 10-bit, limited range keeps 876 luma levels, more than the 256
-//! of an 8-bit desktop: nothing is lost. Planes follow each other in a single texture, as NVENC expects them
-//! in a CUDA buffer: Y, then U and V (4:4:4), or Y then interleaved UV (4:2:0, NV12 or P010).
-//! At 10-bit, each sample takes 16 bits, the value in the 10 most significant bits.
+//! of an 8-bit desktop: nothing is lost. For NVENC, planes follow each other in a single texture, as it
+//! expects them in a CUDA buffer: Y, then U and V (4:4:4), or Y then interleaved UV (4:2:0, NV12 or P010).
+//! At 10-bit, each sample takes 16 bits, the value in the 10 most significant bits. Other encoders
+//! read a texture of a video format ([`VideoSurface`]).
 
 use miroar_protocol::video::{BitDepth, ChromaSampling};
 
@@ -40,6 +41,34 @@ impl Colorimetry {
             Self::Sdr => (0.2126, 0.0722),
             Self::Hdr10 => (0.2627, 0.0593),
         }
+    }
+}
+
+/// The texture formats AMD and Intel encoders read as they are, filled by the conversion shader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoSurface {
+    /// 4:2:0 8-bit: Y plane, then interleaved UV at half resolution.
+    Nv12,
+    /// 4:2:0 10-bit, as NV12 with 16-bit samples, the value in the 10 most significant bits.
+    P010,
+    /// 4:4:4 8-bit, packed: V, U, Y, A in one 32-bit word.
+    Ayuv,
+    /// 4:4:4 10-bit, packed: U, Y, V on 10 bits, A on 2.
+    Y410,
+}
+
+impl VideoSurface {
+    pub const fn of(chroma: ChromaSampling, bit_depth: BitDepth) -> Self {
+        match (chroma, bit_depth) {
+            (ChromaSampling::Yuv420, BitDepth::Eight) => Self::Nv12,
+            (ChromaSampling::Yuv420, BitDepth::Ten) => Self::P010,
+            (ChromaSampling::Yuv444, BitDepth::Eight) => Self::Ayuv,
+            (ChromaSampling::Yuv444, BitDepth::Ten) => Self::Y410,
+        }
+    }
+
+    pub const fn is_packed(self) -> bool {
+        matches!(self, Self::Ayuv | Self::Y410)
     }
 }
 
@@ -95,6 +124,12 @@ impl PlaneLayout {
             ChromaSampling::Yuv444 => self.height * 3,
             ChromaSampling::Yuv420 => self.height + self.height / 2,
         }
+    }
+
+    /// The layout of `surface`'s samples: packed formats keep each value in its own bits, unshifted.
+    pub fn video_coefficients(self, colorimetry: Colorimetry, surface: VideoSurface) -> Coefficients {
+        let coefficients = self.coefficients(colorimetry);
+        if surface.is_packed() { Coefficients { shift: 0, ..coefficients } } else { coefficients }
     }
 
     pub const fn row_bytes(self) -> u32 {
@@ -182,6 +217,15 @@ mod tests {
         assert_eq!((yuv444.texture_height(), yuv444.row_bytes()), (3240, 7680));
         let yuv420 = PlaneLayout::new(3840, 1080, ChromaSampling::Yuv420, BitDepth::Eight).unwrap();
         assert_eq!((yuv420.texture_height(), yuv420.row_bytes()), (1620, 3840));
+    }
+
+    #[test]
+    fn packed_samples_are_not_shifted() {
+        let ten = PlaneLayout::new(3840, 1080, ChromaSampling::Yuv444, BitDepth::Ten).unwrap();
+        assert_eq!(VideoSurface::of(ten.chroma, ten.bit_depth), VideoSurface::Y410);
+        assert_eq!(ten.video_coefficients(Colorimetry::Sdr, VideoSurface::Y410).shift, 0);
+        let p010 = PlaneLayout::new(3840, 1080, ChromaSampling::Yuv420, BitDepth::Ten).unwrap();
+        assert_eq!(p010.video_coefficients(Colorimetry::Sdr, VideoSurface::P010).shift, 6);
     }
 
     #[test]

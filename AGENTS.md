@@ -2,7 +2,7 @@
 
 Consignes communes à tous les agents de code (Claude, Codex, Copilot, Gemini…), et règles valables partout dans Miroar. `CLAUDE.md` importe ce fichier.
 
-Miroar affiche l'écran d'un hôte (Windows aujourd'hui) sur un client (macOS pour le MVP, puis Windows, Linux, peut-être iOS et Android), à faible latence : visionnage seul, sans clavier, souris ni manette. Quatre crates Rust (le protocole `protocol/`, le serveur Windows `server/`, le cœur du client `client-core/`, l'app Tauri `app/src-tauri/`) et un front Vue 3 (`app/src/` : TypeScript, Pinia, Naive UI via les wrappers `h-*`). Installation, compilation et architecture : [`README.md`](README.md).
+Miroar affiche l'écran d'un hôte (Windows aujourd'hui) sur un client (macOS pour le MVP, puis Windows, Linux, peut-être iOS et Android), à faible latence : visionnage seul, sans clavier, souris ni manette. Cinq crates Rust (le protocole `protocol/`, les mises à jour `update/`, le serveur Windows `server/`, le cœur du client `client-core/`, l'app Tauri `app/src-tauri/`) et un front Vue 3 (`app/src/` : TypeScript, Pinia, Naive UI via les wrappers `h-*`). Installation, compilation et architecture : [`README.md`](README.md).
 
 ## Avant de modifier
 

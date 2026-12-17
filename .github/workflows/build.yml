@@ -1,8 +1,8 @@
 name: build
 
 # Programmes de Windows (serveur) et de macOS (client), dans les "artifacts"
-# de l'exécution. Jamais automatique : les runners Windows (×2) et macOS (×10)
-# coûtent cher en quota d'Actions sur un dépôt privé.
+# de l'exécution. Jamais automatique : un build par lot de changements, lancé
+# à la main.
 #
 # À la main (onglet Actions → build → Run workflow) : build de test, rapide,
 # un système au choix, optimisations allégées (sans LTO). Les tests natifs

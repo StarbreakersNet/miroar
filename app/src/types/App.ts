@@ -13,6 +13,7 @@ export type CommandErrorKind =
   | "unreachable"
   | "cancelled"
   | "wrongPin"
+  | "pairingLocked"
   | "notPaired"
   | "busy"
   | "authFailed"

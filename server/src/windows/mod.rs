@@ -10,6 +10,7 @@ mod d3d;
 mod display;
 mod displays;
 mod dll;
+pub mod dpapi;
 mod nvenc;
 #[allow(
     clippy::all,

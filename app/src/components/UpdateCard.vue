@@ -5,6 +5,7 @@ import HButton from "@/components/c/hButton.vue";
 import HCard from "@/components/c/hCard.vue";
 import HFlex from "@/components/c/hFlex.vue";
 import HText from "@/components/c/hText.vue";
+import ReleaseNotes from "@/components/ReleaseNotes.vue";
 import { useLoader } from "@/composables/useLoader";
 import { useUpdateStore } from "@/stores/update";
 import { isUpdateBusy, updateStatus } from "@/utils/updateStatus";
@@ -39,6 +40,13 @@ async function install() {
       <h-text v-if="checkedAt" depth="3">
         {{ t("update.checkedAt", { date: checkedAt }) }}
       </h-text>
+      <transition mode="out-in" name="fade">
+        <release-notes
+          v-if="updateStore.releaseNotes"
+          :key="`${updateStore.releaseNotes.kind}-${updateStore.releaseNotes.version}`"
+          class="update-notes"
+          :notes="updateStore.releaseNotes" />
+      </transition>
     </h-flex>
     <template #action>
       <h-flex justify="end">
@@ -60,5 +68,9 @@ async function install() {
 <style scoped lang="scss">
 .update-url {
   user-select: text;
+}
+
+.update-notes {
+  margin-top: 12px;
 }
 </style>

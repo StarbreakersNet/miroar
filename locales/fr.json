@@ -131,6 +131,19 @@
         "checksumMismatch": "La mise à jour téléchargée est abîmée (empreinte incorrecte) : elle a été écartée.",
         "installFailed": "L'installation de la mise à jour a échoué.",
         "nothingToInstall": "Aucune mise à jour prête."
+      },
+      "notes": {
+        "pending": "Nouveautés de la version {version}",
+        "current": "Nouveautés de la version installée ({version})",
+        "unreleased": "Changements pas encore publiés",
+        "sections": {
+          "added": "Nouveautés",
+          "changed": "Changements",
+          "deprecated": "Bientôt retiré",
+          "removed": "Retiré",
+          "fixed": "Corrections",
+          "security": "Sécurité"
+        }
       }
     },
     "common": {

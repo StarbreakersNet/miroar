@@ -131,6 +131,19 @@
         "checksumMismatch": "The downloaded update is corrupted (wrong checksum): it was discarded.",
         "installFailed": "Installing the update failed.",
         "nothingToInstall": "No update ready."
+      },
+      "notes": {
+        "pending": "What's new in version {version}",
+        "current": "What's new in the installed version ({version})",
+        "unreleased": "Changes not released yet",
+        "sections": {
+          "added": "Added",
+          "changed": "Changed",
+          "deprecated": "Deprecated",
+          "removed": "Removed",
+          "fixed": "Fixed",
+          "security": "Security"
+        }
       }
     },
     "common": {

@@ -5,6 +5,7 @@ name = "miroar-client-core"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Cœur du client Miroar : réception UDP, réassemblage, décodage VideoToolbox, rendu natif, statistiques"
 
 [lints]

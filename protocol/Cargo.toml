@@ -3,6 +3,7 @@ name = "miroar-protocol"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Protocole de Miroar, commun au serveur et au client : format vidéo, paquets, FEC, chiffrement, appairage, contrôle"
 
 [lints]

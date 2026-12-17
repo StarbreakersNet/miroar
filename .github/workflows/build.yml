@@ -57,8 +57,8 @@ jobs:
       - run: cargo test -p miroar-protocol -p miroar-server
       - run: cargo build --release -p miroar-server
       # Signed with Miroar's self-signed certificate, the same as the macOS client
-      # (secrets CODE_SIGNING_CERTIFICATE and CODE_SIGNING_PASSWORD, see README >
-      # Signing certificate): the same publisher on every version. SmartScreen
+      # (secrets CODE_SIGNING_CERTIFICATE and CODE_SIGNING_PASSWORD): the same
+      # publisher on every version. SmartScreen
       # still warns, it only trusts certificates from a recognized authority.
       # Without these secrets: unsigned.
       - name: Signature
@@ -112,7 +112,7 @@ jobs:
       - run: yarn install --immutable
         working-directory: app
       # Signed with Miroar's certificate (secrets CODE_SIGNING_CERTIFICATE and
-      # CODE_SIGNING_PASSWORD, see README > Signing certificate): the
+      # CODE_SIGNING_PASSWORD): the
       # app keeps the same identity from one version to the next, so macOS keeps
       # its permissions (local network, incoming connections, keychain) after an
       # update. Without these secrets (fork…), ad hoc signature: they are asked

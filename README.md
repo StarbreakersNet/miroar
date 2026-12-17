@@ -133,25 +133,6 @@ The repository is public: Actions minutes are free. The Windows and macOS builds
 | `build` | By hand | Windows server and macOS client, with the native tests (VideoToolbox included), in the run's artifacts. |
 | `release` | Tag pushed, or by hand | `checks`, `build` with full optimizations, then a GitHub Release. |
 
-#### Signing certificate
-
-Every version of the client and of the server is signed with **the same certificate**: one free self-signed code signing certificate, created once and used on both systems. It does not remove the first-launch warnings (macOS Gatekeeper, Windows SmartScreen): that takes a certificate from a recognized authority (Apple Developer account and notarization; SignPath Foundation, free for open source projects, or Azure Trusted Signing on Windows). Without the secrets below, `build` still works: ad hoc signature on macOS, no signature on Windows, with a warning in the run.
-
-- **macOS (client)**: macOS ties some permissions to the app's signature: local network access, incoming connections when the firewall is on, and later the keychain. With the same certificate, the client keeps them after an update.
-- **Windows (server)**: every version shows the same publisher (`Miroar`). Windows ties no permission to it (the firewall rule follows the program's path, which updates keep), and updates are downloaded by `curl`, without the "downloaded from the Internet" mark, so SmartScreen only shows up for the first download from a browser.
-
-To create it, on a Mac:
-
-1. Open *Keychain Access → Certificate Assistant → Create a Certificate*. Name: `Miroar`; identity type: *Self-Signed Root*; certificate type: *Code Signing*.
-2. In *My Certificates*, right-click **Miroar** → *Export* as `.p12`, with a password.
-3. Copy the file as base64:
-   ```bash
-   base64 -i Miroar.p12 | pbcopy
-   ```
-4. In the repository's *Settings → Secrets and variables → Actions*, create `CODE_SIGNING_CERTIFICATE` (the copied text) and `CODE_SIGNING_PASSWORD` (the password).
-
-Baskul's certificate can be reused instead: the macOS signature also names the app's identifier (`net.starbreakers.miroar`), so the two apps keep separate permissions; Windows then shows Baskul's certificate name as the publisher. Keep the certificate in your keychain and in these secrets only: it can sign a program that would pass for Miroar. If it is lost or replaced, the next version is seen as another app once.
-
 ## Conventions
 
 The code conventions are those of the other Starbreakers projects, taken from Baskul: [`AGENTS.md`](AGENTS.md) and [`docs/conventions/`](docs/conventions/README.md). Visual identity: [`docs/identity.md`](docs/identity.md).

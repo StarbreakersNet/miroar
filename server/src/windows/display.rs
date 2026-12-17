@@ -24,30 +24,16 @@ pub struct DisplayColor {
     pub is_hdr: bool,
     /// Luminance given to the white of SDR apps (Windows "SDR content brightness" setting).
     pub sdr_white_nits: f32,
-    /// Luminances reported by the display (or by Windows HDR calibration); 0 when unknown.
-    pub max_luminance_nits: f32,
-    pub max_full_frame_nits: f32,
-    pub min_luminance_nits: f32,
 }
 
 impl DisplayColor {
-    const UNKNOWN: Self = Self {
-        is_hdr: false,
-        sdr_white_nits: DEFAULT_SDR_WHITE_NITS,
-        max_luminance_nits: 0.0,
-        max_full_frame_nits: 0.0,
-        min_luminance_nits: 0.0,
-    };
+    const UNKNOWN: Self = Self { is_hdr: false, sdr_white_nits: DEFAULT_SDR_WHITE_NITS };
 
     pub fn to_source(self, is_hdr_capture: bool) -> SourceColor {
-        let nits = |value: f32| value.round().clamp(0.0, f32::from(u16::MAX)) as u16;
         SourceColor {
             is_hdr_display: self.is_hdr,
             is_hdr_capture,
-            sdr_white_nits: nits(self.sdr_white_nits),
-            max_luminance_nits: nits(self.max_luminance_nits),
-            max_full_frame_nits: nits(self.max_full_frame_nits),
-            min_luminance_millinits: (self.min_luminance_nits * 1000.0).round().max(0.0) as u32,
+            sdr_white_nits: self.sdr_white_nits.round().clamp(0.0, f32::from(u16::MAX)) as u16,
         }
     }
 }
@@ -67,13 +53,7 @@ pub fn query(output: &IDXGIOutput1) -> DisplayColor {
         }
         DEFAULT_SDR_WHITE_NITS
     });
-    DisplayColor {
-        is_hdr,
-        sdr_white_nits,
-        max_luminance_nits: desc.MaxLuminance,
-        max_full_frame_nits: desc.MaxFullFrameLuminance,
-        min_luminance_nits: desc.MinLuminance,
-    }
+    DisplayColor { is_hdr, sdr_white_nits }
 }
 
 /// Finds the display by its GDI name (`\\.\DISPLAY1`) among Windows' active paths.

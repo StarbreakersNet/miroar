@@ -30,6 +30,8 @@
       "bits": "{bits} bits",
       "hdr": "HDR",
       "hdrHelp": "Le HDR suit l'écran de l'hôte : il faut l'activer dans Windows (Paramètres > Affichage > Utiliser le HDR), sinon le flux reste en SDR.",
+      "hdrPeak": "Crête HDR annoncée",
+      "hdrPeakHelp": "La crête annoncée au système du client (1000 nits par défaut) : jusqu'à la crête de l'écran du client, les hautes lumières sont affichées telles quelles et écrêtées à la crête de l'écran ; au-delà, le système les compresse pour garder des nuances.",
       "bitrate": "Débit",
       "decoder": "Décodeur de ce client : {fps} i/s au plus, {chroma}, {bits} bits.",
       "exceedsDecoder": "Au-delà de ce que ce client décode : l'hôte baissera la cadence.",

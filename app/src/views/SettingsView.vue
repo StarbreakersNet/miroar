@@ -17,6 +17,8 @@ import {
   BITRATE_MAX_MBPS,
   BITRATE_MIN_MBPS,
   FPS_PRESETS,
+  HDR_PEAK_MAX_NITS,
+  HDR_PEAK_MIN_NITS,
   RESOLUTION_PRESETS,
 } from "@/models/VideoPreset";
 import { useAppStore } from "@/stores/app";
@@ -68,6 +70,15 @@ const bitrateMbps = computed({
   },
 });
 
+const hdrPeakNits = computed({
+  get: () => streamStore.settings?.window.hdrPeakNits ?? null,
+  set: (value: number | null) => {
+    if (value !== null && streamStore.settings) {
+      streamStore.settings.window.hdrPeakNits = Math.round(value);
+    }
+  },
+});
+
 const canUseHdr = computed(
   () => appStore.info?.capabilities.hdr === true && streamStore.settings?.format.bitDepth === "10"
 );
@@ -115,6 +126,17 @@ const decoderSummary = computed(() => {
         <h-form-item :label="t('settings.hdr')">
           <h-switch v-model:value="streamStore.settings.format.hdr" :disabled="!canUseHdr" />
         </h-form-item>
+        <h-form-item :label="t('settings.hdrPeak')">
+          <h-input-number
+            v-model:value="hdrPeakNits"
+            class="settings-field"
+            :disabled="!streamStore.settings.format.hdr"
+            :max="HDR_PEAK_MAX_NITS"
+            :min="HDR_PEAK_MIN_NITS"
+            :step="100">
+            <template #suffix>nits</template>
+          </h-input-number>
+        </h-form-item>
         <h-form-item :label="t('settings.bitrate')">
           <h-input-number
             v-model:value="bitrateMbps"
@@ -130,7 +152,7 @@ const decoderSummary = computed(() => {
         <h-text depth="3">{{ decoderSummary }}</h-text>
         <transition name="fade">
           <h-text v-if="streamStore.settings?.format.hdr" depth="3">
-            {{ t("settings.hdrHelp") }}
+            {{ t("settings.hdrHelp") }} {{ t("settings.hdrPeakHelp") }}
           </h-text>
         </transition>
         <transition name="fade">

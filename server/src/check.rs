@@ -99,11 +99,10 @@ impl fmt::Display for VideoReport {
         if let Some(color) = &self.color {
             write!(
                 f,
-                "; display {}, capture {}, SDR white {} nits, peak {} nits",
+                "; display {}, capture {}, SDR white {} nits",
                 if color.is_hdr_display { "HDR" } else { "SDR" },
                 if color.is_hdr_capture { "HDR (FP16)" } else { "8-bit" },
                 color.sdr_white_nits,
-                color.max_luminance_nits,
             )?;
         }
         Ok(())

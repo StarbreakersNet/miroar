@@ -12,3 +12,6 @@ export const FPS_PRESETS = [60, 120, 144, 165];
 
 export const BITRATE_MIN_MBPS = 20;
 export const BITRATE_MAX_MBPS = 1000;
+
+export const HDR_PEAK_MIN_NITS = 100;
+export const HDR_PEAK_MAX_NITS = 10000;

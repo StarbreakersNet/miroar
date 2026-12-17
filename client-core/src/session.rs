@@ -1,0 +1,418 @@
+//! Une session avec un serveur : connexion, poignée de main, flux, statistiques, arrêt.
+//!
+//! Trois threads après [`Session::connect`] : réception UDP (déchiffrement,
+//! FEC, décodage, son), lecture du canal de contrôle (pong, erreurs), ping
+//! chaque seconde (recalage des horloges, présence). Le premier qui voit la
+//! fin de la session l'annonce une seule fois par [`SessionEvent::Ended`].
+
+use std::fmt;
+use std::io;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpStream, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use miroar_protocol::audio::{AudioFormat, decode_pcm};
+use miroar_protocol::control::{
+    Channel, ChannelReader, ChannelWriter, ClientMessage, ErrorKind, ServerMessage, StreamRequest,
+};
+use miroar_protocol::crypto::{Key, PacketCipher};
+use miroar_protocol::fec::{CompleteFrame, FrameAssembler};
+use miroar_protocol::handshake::{self, HandshakeError, Identity};
+use miroar_protocol::now_us;
+use miroar_protocol::packet::PacketKind;
+use miroar_protocol::video::VideoFormat;
+use serde::Serialize;
+
+use crate::capabilities;
+use crate::clock::ClockSync;
+use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
+use crate::stats::{StatsWindow, StreamStats};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Sans message du serveur pendant ce temps (il répond à un ping par seconde), la session est perdue.
+const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
+const PING_INTERVAL: Duration = Duration::from_secs(1);
+const UDP_POLL: Duration = Duration::from_millis(50);
+/// Au plus une demande d'image clé par intervalle : l'encodeur met une image à la produire.
+const KEYFRAME_REQUEST_INTERVAL: Duration = Duration::from_millis(250);
+/// Tampon de réception : une image clé de plusieurs Mo arrive d'un bloc.
+const UDP_BUFFER: usize = 2048;
+
+pub struct SessionConfig {
+    pub address: SocketAddr,
+    pub me: Identity,
+    /// Secret d'un appairage précédent avec ce serveur.
+    pub secret: Option<Key>,
+    pub format: VideoFormat,
+    pub parity_percent: u8,
+    pub audio: bool,
+    pub window: WindowOptions,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "reason", rename_all = "camelCase")]
+pub enum EndReason {
+    Stopped,
+    ServerClosed,
+    #[serde(rename_all = "camelCase")]
+    ServerError {
+        kind: ErrorKind,
+    },
+    WindowClosed,
+    #[serde(rename_all = "camelCase")]
+    NetworkError {
+        detail: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SessionEvent {
+    Stats { stats: StreamStats },
+    Ended { end: EndReason },
+}
+
+pub type EventHandler = Arc<dyn Fn(SessionEvent) + Send + Sync>;
+
+#[derive(Debug)]
+pub enum SessionError {
+    Connect(io::Error),
+    Handshake(HandshakeError),
+    Refused(ErrorKind),
+    Output(OutputError),
+}
+
+impl SessionError {
+    /// Code stable pour l'interface, qui le traduit.
+    pub fn code(&self) -> String {
+        match self {
+            Self::Connect(_) => "unreachable".to_owned(),
+            Self::Handshake(HandshakeError::Cancelled) => "cancelled".to_owned(),
+            Self::Handshake(HandshakeError::Refused(kind)) | Self::Refused(kind) => {
+                serde_json::to_value(kind).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default()
+            }
+            Self::Handshake(_) => "protocol".to_owned(),
+            Self::Output(_) => "output".to_owned(),
+        }
+    }
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Connect(error) => write!(f, "connexion impossible : {error}"),
+            Self::Handshake(error) => error.fmt(f),
+            Self::Refused(kind) => write!(f, "refusé par le serveur : {kind:?}"),
+            Self::Output(error) => write!(f, "affichage : {error}"),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+/// Ce que la connexion a établi ; `secret` est à garder s'il a changé (nouvel appairage).
+#[derive(Debug, Clone)]
+pub struct Connected {
+    pub server: Identity,
+    pub secret: Key,
+    pub format: VideoFormat,
+    pub audio: Option<AudioFormat>,
+}
+
+type Writer = Arc<Mutex<ChannelWriter<TcpStream>>>;
+
+struct Shared {
+    stop: AtomicBool,
+    has_ended: AtomicBool,
+    on_event: EventHandler,
+    writer: Writer,
+    control: TcpStream,
+    clock: Mutex<ClockSync>,
+}
+
+impl Shared {
+    fn send(&self, message: &ClientMessage) -> io::Result<()> {
+        self.writer.lock().unwrap_or_else(|e| e.into_inner()).send(message)
+    }
+
+    /// Arrête la session ; seul le premier appel est annoncé.
+    fn end(&self, reason: EndReason) {
+        self.stop.store(true, Ordering::Relaxed);
+        if !self.has_ended.swap(true, Ordering::AcqRel) {
+            if reason != EndReason::ServerClosed {
+                let _ = self.send(&ClientMessage::Stop);
+            }
+            let _ = self.control.shutdown(Shutdown::Both);
+            (self.on_event)(SessionEvent::Ended { end: reason });
+        }
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+}
+
+pub struct Session {
+    shared: Arc<Shared>,
+    threads: Vec<JoinHandle<()>>,
+}
+
+impl Session {
+    /// Se connecte, s'authentifie (ou s'appaire : `ask_pin` est alors appelée), démarre le flux.
+    pub fn connect(
+        config: SessionConfig,
+        platform: &dyn Platform,
+        ask_pin: &mut dyn FnMut() -> Option<String>,
+        on_event: EventHandler,
+    ) -> Result<(Self, Connected), SessionError> {
+        let stream = TcpStream::connect_timeout(&config.address, CONNECT_TIMEOUT).map_err(SessionError::Connect)?;
+        stream.set_read_timeout(Some(CONTROL_TIMEOUT)).map_err(SessionError::Connect)?;
+        let control = stream.try_clone().map_err(SessionError::Connect)?;
+        let mut channel = Channel::from_tcp(stream).map_err(SessionError::Connect)?;
+        let outcome = handshake::client_handshake(&mut channel, &config.me, config.secret, &mut *ask_pin)
+            .map_err(SessionError::Handshake)?;
+
+        let socket = bind_udp(config.address.ip()).map_err(SessionError::Connect)?;
+        let udp_port = socket.local_addr().map_err(SessionError::Connect)?.port();
+        let request = StreamRequest {
+            format: config.format,
+            capabilities: capabilities::detect(),
+            udp_port,
+            audio: config.audio,
+            parity_percent: config.parity_percent,
+        };
+        channel.send(&ClientMessage::StartStream { request }).map_err(SessionError::Connect)?;
+        let (format, parity_percent, audio) = match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
+            ServerMessage::StreamStarted { format, parity_percent, audio } => (format, parity_percent, audio),
+            ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
+            _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
+        };
+        log::info!("flux de {:?} : {format:?}, parité {parity_percent} %, son {audio:?}", outcome.server.name);
+
+        let video = platform.create_video(&format, &config.window).map_err(SessionError::Output)?;
+        let audio_output = match audio.map(|format| platform.create_audio(&format)) {
+            Some(Ok(output)) => Some(output),
+            Some(Err(error)) => {
+                log::warn!("son indisponible : {error}");
+                None
+            }
+            None => None,
+        };
+
+        let (reader, writer) = channel.split();
+        let shared = Arc::new(Shared {
+            stop: AtomicBool::new(false),
+            has_ended: AtomicBool::new(false),
+            on_event,
+            writer: Arc::new(Mutex::new(writer)),
+            control,
+            clock: Mutex::new(ClockSync::default()),
+        });
+        let receiver = MediaReceiver {
+            shared: shared.clone(),
+            socket,
+            cipher: PacketCipher::new(&outcome.keys.media),
+            assembler: FrameAssembler::default(),
+            audio_assembler: FrameAssembler::default(),
+            video,
+            audio: audio_output,
+            samples: Vec::new(),
+            last_keyframe_request: None,
+            frames_lost_seen: 0,
+            is_waiting_keyframe: true,
+        };
+        let threads = vec![
+            spawn("miroar-reception", move || receiver.run()),
+            spawn_control_reader(shared.clone(), reader),
+            spawn_pinger(shared.clone()),
+        ];
+        let connected = Connected { server: outcome.server, secret: outcome.secret, format, audio };
+        Ok((Self { shared, threads }, connected))
+    }
+
+    pub fn request_keyframe(&self) {
+        let _ = self.shared.send(&ClientMessage::RequestKeyframe);
+    }
+
+    pub fn stop(self) {
+        drop(self);
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.shared.end(EndReason::Stopped);
+        for handle in self.threads.drain(..) {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> JoinHandle<()> {
+    thread::Builder::new().name(name.to_owned()).spawn(run).expect("thread de session")
+}
+
+fn bind_udp(server: IpAddr) -> io::Result<UdpSocket> {
+    let any = match server {
+        IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+    };
+    let socket = UdpSocket::bind((any, 0))?;
+    socket.set_read_timeout(Some(UDP_POLL))?;
+    Ok(socket)
+}
+
+fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream>) -> JoinHandle<()> {
+    spawn("miroar-controle", move || {
+        while !shared.is_stopped() {
+            match reader.recv::<ServerMessage>() {
+                Ok(ServerMessage::Pong { client_time_us, server_time_us }) => {
+                    shared.clock.lock().unwrap_or_else(|e| e.into_inner()).record(
+                        client_time_us,
+                        server_time_us,
+                        now_us(),
+                    );
+                }
+                Ok(ServerMessage::Error { kind }) => return shared.end(EndReason::ServerError { kind }),
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
+                    return shared.end(EndReason::ServerClosed);
+                }
+                Err(error) => {
+                    if !shared.is_stopped() {
+                        shared.end(EndReason::NetworkError { detail: error.to_string() });
+                    }
+                    return;
+                }
+            }
+        }
+    })
+}
+
+fn spawn_pinger(shared: Arc<Shared>) -> JoinHandle<()> {
+    spawn("miroar-ping", move || {
+        let mut next = Instant::now();
+        while !shared.is_stopped() {
+            if Instant::now() >= next {
+                if let Err(error) = shared.send(&ClientMessage::Ping { client_time_us: now_us() }) {
+                    return shared.end(EndReason::NetworkError { detail: error.to_string() });
+                }
+                next += PING_INTERVAL;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    })
+}
+
+struct MediaReceiver {
+    shared: Arc<Shared>,
+    socket: UdpSocket,
+    cipher: PacketCipher,
+    /// Un réassembleur par type : la vidéo et le son ont chacun leur numérotation.
+    assembler: FrameAssembler,
+    audio_assembler: FrameAssembler,
+    video: Box<dyn VideoOutput>,
+    audio: Option<Box<dyn AudioOutput>>,
+    samples: Vec<i16>,
+    last_keyframe_request: Option<Instant>,
+    frames_lost_seen: u64,
+    /// Rien n'est décodable avant la première image clé.
+    is_waiting_keyframe: bool,
+}
+
+impl MediaReceiver {
+    fn run(mut self) {
+        let mut buffer = [0u8; UDP_BUFFER];
+        let mut window = StatsWindow::new(Instant::now());
+        while !self.shared.is_stopped() {
+            if self.video.is_closed() {
+                return self.shared.end(EndReason::WindowClosed);
+            }
+            match self.socket.recv(&mut buffer) {
+                Ok(len) => self.handle_datagram(&mut buffer[..len], &mut window),
+                Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+                Err(error) => return self.shared.end(EndReason::NetworkError { detail: error.to_string() }),
+            }
+            if let Some(stats) = window.take(Instant::now()) {
+                self.publish(stats);
+            }
+        }
+    }
+
+    fn handle_datagram(&mut self, datagram: &mut [u8], window: &mut StatsWindow) {
+        let Ok((header, payload)) = self.cipher.open_datagram(datagram) else {
+            return;
+        };
+        match header.kind {
+            PacketKind::Video => {
+                if let Some(frame) = self.assembler.push(&header, payload) {
+                    let age = self.capture_age_us(frame.capture_time_us);
+                    window.record_frame(frame.data.len(), age);
+                    self.show(&frame);
+                }
+                self.request_keyframe_after_loss();
+            }
+            PacketKind::Audio => {
+                if let Some(frame) = self.audio_assembler.push(&header, payload) {
+                    self.play(&frame);
+                }
+            }
+        }
+    }
+
+    fn capture_age_us(&self, capture_time_us: u64) -> Option<i64> {
+        self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).age_us(capture_time_us, now_us())
+    }
+
+    fn show(&mut self, frame: &CompleteFrame) {
+        if self.is_waiting_keyframe && !frame.is_keyframe {
+            return self.request_keyframe();
+        }
+        self.is_waiting_keyframe = false;
+        match self.video.submit(frame) {
+            Ok(()) => {}
+            Err(OutputError::NeedKeyframe) => {
+                self.is_waiting_keyframe = true;
+                self.request_keyframe();
+            }
+            Err(OutputError::Failed(detail)) => log::warn!("image {} : {detail}", frame.frame_index),
+        }
+    }
+
+    fn play(&mut self, frame: &CompleteFrame) {
+        if let Some(audio) = &mut self.audio {
+            self.samples.clear();
+            self.samples.extend(decode_pcm(&frame.data));
+            audio.push(&self.samples, frame.capture_time_us);
+        }
+    }
+
+    fn request_keyframe_after_loss(&mut self) {
+        let lost = self.assembler.frames_lost();
+        if lost > self.frames_lost_seen {
+            self.frames_lost_seen = lost;
+            self.is_waiting_keyframe = true;
+            self.request_keyframe();
+        }
+    }
+
+    fn request_keyframe(&mut self) {
+        let is_due = self.last_keyframe_request.is_none_or(|last| last.elapsed() >= KEYFRAME_REQUEST_INTERVAL);
+        if is_due {
+            self.last_keyframe_request = Some(Instant::now());
+            let _ = self.shared.send(&ClientMessage::RequestKeyframe);
+        }
+    }
+
+    fn publish(&mut self, mut stats: StreamStats) {
+        stats.frames_lost = self.assembler.frames_lost();
+        stats.frames_recovered = self.assembler.frames_recovered();
+        stats.decode_ms = self.video.take_decode_time_ms();
+        stats.rtt_ms =
+            self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).rtt_us().map(|rtt| rtt as f64 / 1000.0);
+        self.video.show_stats(&stats);
+        (self.shared.on_event)(SessionEvent::Stats { stats });
+    }
+}

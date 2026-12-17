@@ -1,17 +1,9 @@
-//! Serveurs connus du client.
+//! Adresses des serveurs.
 
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 
 use miroar_protocol::DEFAULT_PORT;
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HostEntry {
-    pub name: String,
-    pub address: SocketAddr,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidAddress(pub String);

@@ -6,7 +6,7 @@ use miroar_client_core::capabilities;
 use miroar_client_core::hosts;
 use miroar_client_core::protocol::capabilities::DecoderCapabilities;
 use miroar_client_core::protocol::video::VideoFormat;
-use miroar_client_core::store::{ClientStore, HostEntry};
+use miroar_client_core::store::{ClientStore, HostEntry, StreamSettings};
 use serde::Serialize;
 use tauri::State;
 
@@ -26,6 +26,12 @@ pub struct CommandError {
     message: String,
 }
 
+impl CommandError {
+    pub fn new(kind: impl Into<String>, message: impl ToString) -> Self {
+        Self { kind: kind.into(), message: message.to_string() }
+    }
+}
+
 pub struct Store(Mutex<ClientStore>);
 
 impl Store {
@@ -33,7 +39,7 @@ impl Store {
         Self(Mutex::new(ClientStore::open(ClientStore::default_path())))
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, ClientStore> {
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, ClientStore> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -55,8 +61,7 @@ pub fn list_hosts(store: State<'_, Store>) -> Vec<HostEntry> {
 
 #[tauri::command]
 pub fn add_host(name: String, address: String, store: State<'_, Store>) -> Result<Vec<HostEntry>, CommandError> {
-    let address = hosts::parse_address(&address)
-        .map_err(|error| CommandError { kind: "invalidAddress".to_owned(), message: error.to_string() })?;
+    let address = hosts::parse_address(&address).map_err(|error| CommandError::new("invalidAddress", error))?;
     let mut store = store.lock();
     store.add_host(name.trim(), address);
     Ok(store.hosts())
@@ -69,4 +74,14 @@ pub fn remove_host(address: String, store: State<'_, Store>) -> Vec<HostEntry> {
         store.remove_host(address);
     }
     store.hosts()
+}
+
+#[tauri::command]
+pub fn stream_settings(store: State<'_, Store>) -> StreamSettings {
+    store.lock().settings()
+}
+
+#[tauri::command]
+pub fn save_stream_settings(settings: StreamSettings, store: State<'_, Store>) {
+    store.lock().save_settings(settings);
 }

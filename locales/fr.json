@@ -13,8 +13,10 @@
       "add": "Ajouter",
       "remove": "Retirer",
       "watch": "Regarder",
-      "comingSoon": "Connexion pas encore disponible",
-      "empty": "Aucun PC pour l'instant : ajoutez celui qui fait tourner le serveur Miroar."
+      "empty": "Aucun PC pour l'instant : ajoutez celui qui fait tourner le serveur Miroar.",
+      "watching": "En cours",
+      "paired": "Appairé",
+      "notPaired": "Pas encore appairé"
     },
     "settings": {
       "formatTitle": "Flux vidéo",
@@ -36,11 +38,54 @@
         "borderless": "Sans barre de titre",
         "fullscreen": "Plein écran"
       },
-      "windowHelp": "Sans barre de titre, seule l'image du PC est visible : pratique pour poser un flux ultra-large sur une moitié d'écran."
+      "windowHelp": "Sans barre de titre, seule l'image du PC est visible : pratique pour poser un flux ultra-large sur une moitié d'écran.",
+      "windowModeLabel": "Présentation",
+      "placementLabel": "Position",
+      "placement": {
+        "center": "Centre",
+        "topHalf": "Moitié haute",
+        "bottomHalf": "Moitié basse"
+      },
+      "showStats": "Statistiques sur le flux",
+      "audio": "Son du PC"
     },
     "errors": {
       "invalidAddress": "Adresse invalide : \"{address}\"",
-      "unknown": "Erreur inattendue avec \"{address}\""
+      "unknown": "Erreur inattendue avec \"{address}\"",
+      "unreachable": "Impossible de joindre \"{address}\" : le serveur Miroar tourne-t-il ?",
+      "wrongPin": "Code incorrect",
+      "notPaired": "Ce Mac n'est plus appairé avec \"{address}\" : relancez pour l'appairer à nouveau",
+      "busy": "\"{address}\" diffuse déjà vers un autre Mac",
+      "authFailed": "Échec de l'authentification avec \"{address}\" : relancez pour l'appairer à nouveau",
+      "versionMismatch": "Le serveur de \"{address}\" n'a pas la même version que l'app",
+      "captureFailed": "\"{address}\" n'arrive pas à capturer l'écran",
+      "encoderFailed": "\"{address}\" n'arrive pas à encoder la vidéo",
+      "streamEnded": "\"{address}\" a arrêté le flux",
+      "protocol": "Réponse inattendue de \"{address}\"",
+      "output": "Impossible d'afficher le flux de \"{address}\" sur ce Mac"
+    },
+    "pairing": {
+      "title": "Appairer ce Mac",
+      "help": "Tapez le code à 6 chiffres affiché par le serveur Miroar de \"{name}\".",
+      "cancel": "Annuler",
+      "submit": "Appairer"
+    },
+    "session": {
+      "waiting": "En attente des premières images…",
+      "stop": "Arrêter",
+      "stats": {
+        "fps": "Images par seconde",
+        "bitrate": "Débit",
+        "latency": "Latence réseau",
+        "decode": "Décodage",
+        "rtt": "Aller-retour",
+        "lost": "Images perdues / réparées",
+        "unknown": "—"
+      },
+      "ended": {
+        "serverClosed": "\"{name}\" a arrêté le flux",
+        "networkError": "Connexion perdue avec \"{name}\""
+      }
     }
   }
 }

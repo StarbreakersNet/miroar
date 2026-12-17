@@ -21,13 +21,14 @@ import {
 import { useAppStore } from "@/stores/app";
 import { useStreamStore } from "@/stores/stream";
 import { resolutionLabel } from "@/utils/videoFormat";
-import type { WindowMode } from "@/types/Video";
+import type { WindowMode, WindowPlacement } from "@/types/Video";
 
 const appStore = useAppStore();
 const streamStore = useStreamStore();
 const { t } = useI18n();
 
 const WINDOW_MODES: WindowMode[] = ["windowed", "borderless", "fullscreen"];
+const WINDOW_PLACEMENTS: WindowPlacement[] = ["center", "topHalf", "bottomHalf"];
 
 const resolutionOptions = RESOLUTION_PRESETS.map(resolution => ({
   label: resolutionLabel(resolution),
@@ -37,22 +38,22 @@ const fpsOptions = FPS_PRESETS.map(fps => ({ label: `${fps} i/s`, value: fps }))
 
 const resolutionKey = computed({
   get: () => {
-    const resolution = streamStore.format?.resolution;
+    const resolution = streamStore.settings?.format.resolution;
     return resolution ? `${resolution.width}x${resolution.height}` : null;
   },
   set: (key: string | null) => {
-    if (key && streamStore.format) {
+    if (key && streamStore.settings) {
       const [width, height] = key.split("x").map(Number);
-      streamStore.format.resolution = { width, height };
+      streamStore.settings.format.resolution = { width, height };
     }
   },
 });
 
 const bitrateMbps = computed({
-  get: () => (streamStore.format ? streamStore.format.bitrateKbps / 1000 : null),
+  get: () => (streamStore.settings ? streamStore.settings.format.bitrateKbps / 1000 : null),
   set: (value: number | null) => {
-    if (value !== null && streamStore.format) {
-      streamStore.format.bitrateKbps = Math.round(value * 1000);
+    if (value !== null && streamStore.settings) {
+      streamStore.settings.format.bitrateKbps = Math.round(value * 1000);
     }
   },
 });
@@ -72,7 +73,7 @@ const decoderSummary = computed(() => {
 <template>
   <h-flex vertical :size="16">
     <h-card size="small" :title="t('settings.formatTitle')">
-      <h-form v-if="streamStore.format" label-placement="left" label-width="auto">
+      <h-form v-if="streamStore.settings" label-placement="left" label-width="auto">
         <h-form-item :label="t('settings.resolution')">
           <h-select
             v-model:value="resolutionKey"
@@ -81,24 +82,24 @@ const decoderSummary = computed(() => {
         </h-form-item>
         <h-form-item :label="t('settings.fps')">
           <h-select
-            v-model:value="streamStore.format.fps"
+            v-model:value="streamStore.settings.format.fps"
             class="settings-field"
             :options="fpsOptions" />
         </h-form-item>
         <h-form-item :label="t('settings.chroma')">
-          <h-radio-group v-model:value="streamStore.format.chroma">
+          <h-radio-group v-model:value="streamStore.settings.format.chroma">
             <h-radio-button value="yuv444">{{ t("settings.chroma444") }}</h-radio-button>
             <h-radio-button value="yuv420">{{ t("settings.chroma420") }}</h-radio-button>
           </h-radio-group>
         </h-form-item>
         <h-form-item :label="t('settings.bitDepth')">
-          <h-radio-group v-model:value="streamStore.format.bitDepth">
+          <h-radio-group v-model:value="streamStore.settings.format.bitDepth">
             <h-radio-button value="10">{{ t("settings.bits", { bits: 10 }) }}</h-radio-button>
             <h-radio-button value="8">{{ t("settings.bits", { bits: 8 }) }}</h-radio-button>
           </h-radio-group>
         </h-form-item>
         <h-form-item :label="t('settings.hdr')">
-          <h-switch v-model:value="streamStore.format.hdr" disabled />
+          <h-switch v-model:value="streamStore.settings.format.hdr" disabled />
         </h-form-item>
         <h-form-item :label="t('settings.bitrate')">
           <h-input-number
@@ -123,12 +124,34 @@ const decoderSummary = computed(() => {
         <h-button @click="streamStore.resetFormat()">{{ t("settings.reset") }}</h-button>
       </template>
     </h-card>
-    <h-card size="small" :title="t('settings.windowTitle')">
-      <h-radio-group v-model:value="streamStore.windowMode">
-        <h-radio-button v-for="mode in WINDOW_MODES" :key="mode" :value="mode">
-          {{ t(`settings.windowMode.${mode}`) }}
-        </h-radio-button>
-      </h-radio-group>
+    <h-card v-if="streamStore.settings" size="small" :title="t('settings.windowTitle')">
+      <h-form label-placement="left" label-width="auto">
+        <h-form-item :label="t('settings.windowModeLabel')">
+          <h-radio-group v-model:value="streamStore.settings.window.mode">
+            <h-radio-button v-for="mode in WINDOW_MODES" :key="mode" :value="mode">
+              {{ t(`settings.windowMode.${mode}`) }}
+            </h-radio-button>
+          </h-radio-group>
+        </h-form-item>
+        <h-form-item :label="t('settings.placementLabel')">
+          <h-radio-group
+            v-model:value="streamStore.settings.window.placement"
+            :disabled="streamStore.settings.window.mode === 'fullscreen'">
+            <h-radio-button
+              v-for="placement in WINDOW_PLACEMENTS"
+              :key="placement"
+              :value="placement">
+              {{ t(`settings.placement.${placement}`) }}
+            </h-radio-button>
+          </h-radio-group>
+        </h-form-item>
+        <h-form-item :label="t('settings.showStats')">
+          <h-switch v-model:value="streamStore.settings.window.showStats" />
+        </h-form-item>
+        <h-form-item :label="t('settings.audio')">
+          <h-switch v-model:value="streamStore.settings.audio" />
+        </h-form-item>
+      </h-form>
       <p class="help-text">{{ t("settings.windowHelp") }}</p>
     </h-card>
   </h-flex>

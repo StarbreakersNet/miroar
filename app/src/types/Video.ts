@@ -27,3 +27,18 @@ export interface DecoderCapabilities {
 }
 
 export type WindowMode = "windowed" | "borderless" | "fullscreen";
+
+export type WindowPlacement = "center" | "topHalf" | "bottomHalf";
+
+export interface WindowOptions {
+  mode: WindowMode;
+  placement: WindowPlacement;
+  showStats: boolean;
+}
+
+export interface StreamSettings {
+  format: VideoFormat;
+  window: WindowOptions;
+  audio: boolean;
+  parityPercent: number;
+}

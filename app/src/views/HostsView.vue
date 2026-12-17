@@ -5,14 +5,20 @@ import HEmpty from "@/components/c/hEmpty.vue";
 import HFlex from "@/components/c/hFlex.vue";
 import AddHostForm from "@/components/AddHostForm.vue";
 import HostCard from "@/components/HostCard.vue";
+import SessionPanel from "@/components/SessionPanel.vue";
 import { useHostsStore } from "@/stores/hosts";
+import { useSessionStore } from "@/stores/session";
 
 const hostsStore = useHostsStore();
+const sessionStore = useSessionStore();
 const { t } = useI18n();
 </script>
 
 <template>
   <h-flex vertical :size="16">
+    <transition name="fade">
+      <session-panel v-if="sessionStore.connected" />
+    </transition>
     <h-card size="small" :title="t('hosts.addTitle')">
       <add-host-form />
     </h-card>

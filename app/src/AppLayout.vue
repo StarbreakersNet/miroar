@@ -11,10 +11,12 @@ import HLayoutContent from "@/components/c/hLayoutContent.vue";
 import HLayoutSider from "@/components/c/hLayoutSider.vue";
 import HMenu from "@/components/c/hMenu.vue";
 import HText from "@/components/c/hText.vue";
+import PinDialog from "@/components/PinDialog.vue";
 import logo from "@/assets/logo.svg";
 import { registerMessageApi } from "@/composables/useAppMessage";
 import { useAppStore } from "@/stores/app";
 import { useHostsStore } from "@/stores/hosts";
+import { useSessionStore } from "@/stores/session";
 import { useStreamStore } from "@/stores/stream";
 
 registerMessageApi(useMessage());
@@ -22,6 +24,7 @@ registerMessageApi(useMessage());
 const appStore = useAppStore();
 const hostsStore = useHostsStore();
 const streamStore = useStreamStore();
+const sessionStore = useSessionStore();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
@@ -30,6 +33,9 @@ const menuOptions = computed<MenuOption[]>(() => [
   { key: "hosts", label: t("nav.hosts"), icon: renderIcon(IconDeviceDesktop) },
   { key: "settings", label: t("nav.settings"), icon: renderIcon(IconSettings) },
 ]);
+
+// Vide tant que le routeur n'a pas résolu la première page
+const title = computed(() => (route.meta.title ? t(route.meta.title) : ""));
 
 function renderIcon(icon: Component) {
   return () => h(HIcon, null, { default: () => h(icon, { stroke: 1.75 }) });
@@ -40,9 +46,12 @@ function navigate(name: string) {
 }
 
 onMounted(async () => {
-  await appStore.init();
-  streamStore.resetFormat();
-  await hostsStore.load();
+  await Promise.all([
+    appStore.init(),
+    streamStore.load(),
+    hostsStore.load(),
+    sessionStore.listen(),
+  ]);
 });
 </script>
 
@@ -56,13 +65,14 @@ onMounted(async () => {
       <h-menu :options="menuOptions" :value="String(route.name)" @update:value="navigate($event)" />
     </h-layout-sider>
     <h-layout-content content-class="layout-content">
-      <h1 class="layout-title">{{ t(route.meta.title) }}</h1>
+      <h1 class="layout-title">{{ title }}</h1>
       <router-view v-slot="{ Component: page }">
         <transition mode="out-in" name="fade">
           <component :is="page" />
         </transition>
       </router-view>
     </h-layout-content>
+    <pin-dialog />
   </h-layout>
 </template>
 

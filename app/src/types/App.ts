@@ -7,7 +7,21 @@ export interface AppInfo {
   defaultFormat: VideoFormat;
 }
 
-export type CommandErrorKind = "invalidAddress";
+export type CommandErrorKind =
+  | "invalidAddress"
+  | "unreachable"
+  | "cancelled"
+  | "wrongPin"
+  | "notPaired"
+  | "busy"
+  | "authFailed"
+  | "versionMismatch"
+  | "captureFailed"
+  | "encoderFailed"
+  | "streamEnded"
+  | "protocol"
+  | "output"
+  | "unknown";
 
 export interface CommandError {
   kind: CommandErrorKind;

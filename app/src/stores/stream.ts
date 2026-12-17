@@ -1,33 +1,55 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useAppStore } from "@/stores/app";
+import { clientCore } from "@/utils/clientCore";
 import { pixelRate } from "@/utils/videoFormat";
-import type { VideoFormat, WindowMode } from "@/types/Video";
+import type { StreamSettings } from "@/types/Video";
 
-// Réglages du flux demandés au serveur. Gardés en mémoire pour l'instant : l'enregistrement
-// arrivera avec la connexion (étape 2)
+const SAVE_DELAY_MS = 400;
+
+// Réglages du flux, enregistrés par le cœur Rust avec les PC connus
 export const useStreamStore = defineStore("stream", () => {
   const appStore = useAppStore();
 
-  const format = ref<VideoFormat>();
-  const windowMode = ref<WindowMode>("borderless");
+  const settings = ref<StreamSettings>();
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   const exceedsDecoder = computed(() => {
+    const format = settings.value?.format;
     const capabilities = appStore.info?.capabilities;
-    if (format.value && capabilities) {
+    if (format && capabilities) {
       return (
-        pixelRate(format.value.resolution, format.value.fps) > capabilities.maxPixelRate ||
-        format.value.fps > capabilities.maxFps
+        pixelRate(format.resolution, format.fps) > capabilities.maxPixelRate ||
+        format.fps > capabilities.maxFps
       );
     }
     return false;
   });
 
+  async function load() {
+    settings.value = await clientCore.streamSettings();
+  }
+
   function resetFormat() {
-    if (appStore.info) {
-      format.value = structuredClone(appStore.info.defaultFormat);
+    if (appStore.info && settings.value) {
+      settings.value.format = structuredClone(appStore.info.defaultFormat);
     }
   }
 
-  return { format, windowMode, exceedsDecoder, resetFormat };
+  function scheduleSave(value: StreamSettings) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void clientCore.saveStreamSettings(value), SAVE_DELAY_MS);
+  }
+
+  watch(
+    settings,
+    (value, previous) => {
+      if (value && previous) {
+        scheduleSave(value);
+      }
+    },
+    { deep: true }
+  );
+
+  return { settings, exceedsDecoder, load, resetFormat };
 });

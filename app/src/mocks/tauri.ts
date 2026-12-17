@@ -1,9 +1,13 @@
 // Faux cœur Rust pour `yarn dev:mock` : le front tourne seul dans un navigateur, sans Tauri.
+// Code d'appairage des PC pas encore appairés : 123456.
 // Chargé par main.ts dans ce mode seulement, jamais dans le build.
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { AppInfo, CommandError } from "@/types/App";
 import type { HostEntry } from "@/types/Host";
+import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
+import type { StreamSettings } from "@/types/Video";
 
 const DEFAULT_PORT = 47300;
 
@@ -33,6 +37,17 @@ let hosts: HostEntry[] = [
   { name: "PC de jeu", address: `192.168.1.20:${DEFAULT_PORT}`, isPaired: true },
 ];
 
+let settings: StreamSettings = {
+  format: structuredClone(APP_INFO.defaultFormat),
+  window: { mode: "borderless", placement: "bottomHalf", showStats: true },
+  audio: true,
+  parityPercent: 10,
+};
+
+const MOCK_PIN = "123456";
+let pendingPin: ((pin: string | null) => void) | undefined;
+let statsTimer: ReturnType<typeof setInterval> | undefined;
+
 function withPort(address: string) {
   return address.includes(":") ? address : `${address}:${DEFAULT_PORT}`;
 }
@@ -47,6 +62,57 @@ function addHost({ name, address }: { name: string; address: string }) {
   return hosts;
 }
 
+function askPin(host: HostEntry) {
+  const request: PinRequest = { address: host.address, hostName: host.name };
+  void emit("session-pin-requested", request);
+  return new Promise<string | null>(resolve => {
+    pendingPin = resolve;
+  });
+}
+
+function sendSessionEvent(event: SessionEvent) {
+  void emit("session-event", event);
+}
+
+function stopSession() {
+  if (statsTimer) {
+    clearInterval(statsTimer);
+    statsTimer = undefined;
+    sendSessionEvent({ type: "ended", end: { reason: "stopped" } });
+  }
+}
+
+async function connect(address: string): Promise<ConnectedInfo> {
+  const host = hosts.find(entry => entry.address === address);
+  if (!host) {
+    const error: CommandError = { kind: "unreachable", message: address };
+    throw error;
+  }
+  if (!host.isPaired) {
+    const pin = await askPin(host);
+    if (pin !== MOCK_PIN) {
+      const error: CommandError = { kind: pin === null ? "cancelled" : "wrongPin", message: "" };
+      throw error;
+    }
+    host.isPaired = true;
+  }
+  statsTimer = setInterval(() => {
+    sendSessionEvent({
+      type: "stats",
+      stats: {
+        fps: 164 + Math.random(),
+        bitrateMbps: 480 + Math.random() * 40,
+        framesLost: 0,
+        framesRecovered: Math.floor(Math.random() * 3),
+        networkLatencyMs: 0.8 + Math.random() * 0.4,
+        decodeMs: 2.1 + Math.random() * 0.3,
+        rttMs: 0.3 + Math.random() * 0.1,
+      },
+    });
+  }, 1000);
+  return { address, serverName: host.name, format: settings.format, hasAudio: settings.audio };
+}
+
 function handle(command: string, args: InvokeArgs | undefined) {
   const params = args as Record<string, string>;
   switch (command) {
@@ -59,6 +125,20 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "remove_host":
       hosts = hosts.filter(host => host.address !== params.address);
       return hosts;
+    case "stream_settings":
+      return settings;
+    case "save_stream_settings":
+      settings = (args as { settings: StreamSettings }).settings;
+      return null;
+    case "connect":
+      return connect(params.address);
+    case "submit_pin":
+      pendingPin?.((args as { pin: string | null }).pin);
+      pendingPin = undefined;
+      return null;
+    case "disconnect":
+      stopSession();
+      return null;
     default:
       throw new Error(`commande inconnue : ${command}`);
   }
@@ -66,5 +146,5 @@ function handle(command: string, args: InvokeArgs | undefined) {
 
 export function installTauriMock() {
   mockWindows("main");
-  mockIPC((command, args) => handle(command, args));
+  mockIPC((command, args) => handle(command, args), { shouldMockEvents: true });
 }

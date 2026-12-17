@@ -13,8 +13,10 @@
       "add": "Add",
       "remove": "Remove",
       "watch": "Watch",
-      "comingSoon": "Connection not available yet",
-      "empty": "No PC yet: add the one running the Miroar server."
+      "empty": "No PC yet: add the one running the Miroar server.",
+      "watching": "Watching",
+      "paired": "Paired",
+      "notPaired": "Not paired yet"
     },
     "settings": {
       "formatTitle": "Video stream",
@@ -36,11 +38,54 @@
         "borderless": "No title bar",
         "fullscreen": "Full screen"
       },
-      "windowHelp": "Without a title bar, only the PC's picture is visible: handy to place an ultrawide stream on half of the screen."
+      "windowHelp": "Without a title bar, only the PC's picture is visible: handy to place an ultrawide stream on half of the screen.",
+      "windowModeLabel": "Presentation",
+      "placementLabel": "Position",
+      "placement": {
+        "center": "Center",
+        "topHalf": "Top half",
+        "bottomHalf": "Bottom half"
+      },
+      "showStats": "Stats over the stream",
+      "audio": "PC sound"
     },
     "errors": {
       "invalidAddress": "Invalid address: \"{address}\"",
-      "unknown": "Unexpected error with \"{address}\""
+      "unknown": "Unexpected error with \"{address}\"",
+      "unreachable": "Can't reach \"{address}\": is the Miroar server running?",
+      "wrongPin": "Wrong code",
+      "notPaired": "This Mac is no longer paired with \"{address}\": try again to pair it",
+      "busy": "\"{address}\" is already streaming to another Mac",
+      "authFailed": "Authentication with \"{address}\" failed: try again to pair it",
+      "versionMismatch": "The server on \"{address}\" runs a different version than the app",
+      "captureFailed": "\"{address}\" can't capture its screen",
+      "encoderFailed": "\"{address}\" can't encode the video",
+      "streamEnded": "\"{address}\" stopped the stream",
+      "protocol": "Unexpected answer from \"{address}\"",
+      "output": "Can't show the stream from \"{address}\" on this Mac"
+    },
+    "pairing": {
+      "title": "Pair this Mac",
+      "help": "Type the 6-digit code shown by the Miroar server on \"{name}\".",
+      "cancel": "Cancel",
+      "submit": "Pair"
+    },
+    "session": {
+      "waiting": "Waiting for the first frames…",
+      "stop": "Stop",
+      "stats": {
+        "fps": "Frames per second",
+        "bitrate": "Bitrate",
+        "latency": "Network latency",
+        "decode": "Decoding",
+        "rtt": "Round trip",
+        "lost": "Frames lost / repaired",
+        "unknown": "—"
+      },
+      "ended": {
+        "serverClosed": "\"{name}\" stopped the stream",
+        "networkError": "Lost connection to \"{name}\""
+      }
     }
   }
 }

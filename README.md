@@ -35,10 +35,11 @@ Un seul dépôt, un seul workspace Cargo :
 | Dossier | Crate | Rôle |
 |---|---|---|
 | `protocol/` | `miroar-protocol` | Ce que le serveur et le client partagent : format vidéo et négociation, en-tête des paquets, découpage des images, FEC, chiffrement, messages de contrôle. Aucune dépendance à un système. |
+| `logging/` | `miroar-logging` | Les journaux, communs au serveur et au client : lignes lisibles (heure locale, niveau, module), un fichier par jour, relecture de l'historique pour la page Journaux. |
 | `update/` | `miroar-update` | Les mises à jour, communes au serveur et au client : Releases GitHub, empreintes SHA-256, remplacement du programme. |
 | `server/` | `miroar-server` | Le serveur, sur l'hôte Windows : capture de l'écran, encodage NVENC, audio, envoi UDP, canal de contrôle. |
 | `client-core/` | `miroar-client-core` | Le cœur du client : connexion, réception, décodage VideoToolbox, rendu Metal dans une fenêtre native, audio, statistiques. Il ne connaît pas Tauri : une interface native (SwiftUI) pourra le reprendre. |
-| `app/` | `miroar` (dans `app/src-tauri/`) | L'app du client : Tauri 2, Vue 3, TypeScript, Naive UI. Liste des hôtes, réglages du flux, statistiques. |
+| `app/` | `miroar` (dans `app/src-tauri/`) | L'app du client : Tauri 2, Vue 3, TypeScript, Naive UI. Liste des hôtes, réglages du flux, statistiques, journaux du client et de l'hôte. |
 | `locales/` | | Textes de l'interface, en français et en anglais. |
 
 Choix qui comptent :

@@ -43,6 +43,7 @@ BREAKING CHANGE: ce qui casse, et comment s'adapter.
 | `windows`, `macos` | Code propre à un système (`server/src/windows/`, `client-core/src/macos/`) |
 | `audio` | Le son, de la capture sur l'hôte à la sortie sur le client |
 | `update` | `update/` et son branchement : mises à jour du serveur et du client |
+| `logging` | `logging/` et la page Journaux : journaux de l'hôte et du client |
 | `app` | `app/src-tauri/` : exécutable Tauri, icône |
 | `front` | `app/src/` : fenêtre principale |
 | `i18n` | `locales/` |

@@ -7,10 +7,11 @@ Les règles marquées **`lint`** sont vérifiées par `cargo clippy` ou `cargo f
 | Crate | Dossier | Contenu | Dépend de |
 |---|---|---|---|
 | `miroar-protocol` | `protocol/` | Format vidéo et négociation, en-tête des paquets, découpage et FEC, chiffrement, messages de contrôle, appairage | Aucun système, aucune interface |
+| `miroar-logging` | `logging/` | Journaux de l'hôte et du client : format des lignes, fichiers par jour et par taille, effacement des plus anciens, relecture de l'historique par pages | `miroar-protocol` |
 | `miroar-update` | `update/` | Mises à jour du serveur et du client : dernière Release GitHub, téléchargement par `curl`, empreinte SHA-256, remplacement de l'exécutable (Windows) ou de l'app (macOS), relance | Aucune autre crate de Miroar, ni Tauri |
-| `miroar-server` | `server/` | Serveur Windows : capture (DXGI), encodage (NVENC), audio (WASAPI), envoi UDP, canal de contrôle. Le code Windows est dans `server/src/windows/` | `miroar-protocol`, `miroar-update` |
+| `miroar-server` | `server/` | Serveur Windows : capture (DXGI), encodage (NVENC), audio (WASAPI), envoi UDP, canal de contrôle. Le code Windows est dans `server/src/windows/` | `miroar-protocol`, `miroar-logging`, `miroar-update` |
 | `miroar-client-core` | `client-core/` | Cœur du client : connexion, réception, réassemblage, décodage (VideoToolbox), rendu (Metal), fenêtre du flux, audio, statistiques. Le code macOS est dans `client-core/src/macos/` | `miroar-protocol` |
-| `miroar` | `app/src-tauri/` | L'exécutable Tauri : relaie le cœur du client vers la fenêtre Vue | `miroar-client-core`, `miroar-update`, Tauri |
+| `miroar` | `app/src-tauri/` | L'exécutable Tauri : relaie le cœur du client vers la fenêtre Vue | `miroar-client-core`, `miroar-logging`, `miroar-update`, Tauri |
 
 - **Le protocole ne dépend de rien d'autre** : ni d'un système, ni de Tauri. Le serveur et le client appliquent les mêmes règles (négociation, découpage, FEC, chiffrement) parce qu'elles sont écrites une seule fois.
 - **Le cœur du client ne connaît pas Tauri.** Une interface native (SwiftUI) doit pouvoir le reprendre tel quel. Il signale ce qui change par des fonctions de rappel, et l'app les relaie en événements Tauri.
@@ -32,7 +33,9 @@ Les règles marquées **`lint`** sont vérifiées par `cargo clippy` ou `cargo f
 ## Textes et journaux
 
 - **Textes affichés** : le Rust n'en affiche pas ; il rend des codes d'erreur (`kind`) que le front traduit.
-- **Journaux** : `log::error!`, `warn!`, `info!`, `debug!`, en français. Une valeur citée l'est avec `{:?}`, qui l'écrit entre guillemets droits : `log::info!("connexion à {name:?}")`.
+- **Journaux** : `log::error!`, `warn!`, `info!`, `debug!`, **en anglais**, une phrase qui commence par une majuscule, sans point final : `log::info!("Connecting to {name:?}")`. Une valeur citée l'est avec `{:?}`, qui l'écrit entre guillemets droits. On dit `host` et `client`, jamais `PC`, `Mac` ni `server` dans un message.
+- **Niveaux** : `error` quand une fonction attendue échoue (flux interrompu, fichier non enregistré), `warn` pour un repli ou une dégradation (son coupé, réglage refusé), `info` pour les étapes d'une session (connexion, format négocié, fin), `debug` pour le détail utile au diagnostic. Rien par image ni par paquet au-dessus de `debug`.
+- **Format** : `miroar-logging` écrit `2026-12-17 10:45:47.123 INFO  capture    Capturing display 0` (heure locale, niveau et module alignés) dans `host-AAAA-MM-JJ.log` ou `client-AAAA-MM-JJ.log` : `%LOCALAPPDATA%\Miroar\logs` sous Windows, `~/Library/Logs/Miroar` sous macOS. `MIROAR_LOG=debug` montre le détail.
 
 ## Commentaires
 

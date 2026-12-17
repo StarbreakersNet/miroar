@@ -5,6 +5,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use miroar_protocol::capabilities::negotiate;
 use miroar_protocol::control::{Channel, ChannelWriter, ClientMessage, ErrorKind, ServerMessage, StreamRequest};
@@ -16,6 +17,9 @@ use crate::config::ServerConfig;
 use crate::media::{MediaBackend, MediaError};
 use crate::store::ServerStore;
 use crate::stream::{self, ErrorHandler, PacketSender, Worker};
+
+const BUSY_GRACE: Duration = Duration::from_secs(2);
+const BUSY_POLL: Duration = Duration::from_millis(20);
 
 /// Affiche le code d'appairage à l'utilisateur du PC.
 pub type PinDisplay = Arc<dyn Fn(&str) + Send + Sync>;
@@ -57,7 +61,7 @@ impl Server {
             Ok(channel) => channel,
             Err(error) => return log::warn!("connexion de {peer:?} : {error}"),
         };
-        if self.is_busy.swap(true, Ordering::AcqRel) {
+        if !self.take_slot() {
             let _ = channel.recv::<ClientMessage>();
             let _ = channel.send(&ServerMessage::Error { kind: ErrorKind::Busy });
             return log::info!("{peer:?} refusé : un client regarde déjà");
@@ -66,6 +70,21 @@ impl Server {
             log::info!("fin de la session de {peer:?} : {error}");
         }
         self.is_busy.store(false, Ordering::Release);
+    }
+
+    /// Le client précédent peut être en train de partir (reconnexion juste après un arrêt) :
+    /// sa place se libère quand ses threads de capture ont fini, on lui laisse ce délai.
+    fn take_slot(&self) -> bool {
+        let deadline = Instant::now() + BUSY_GRACE;
+        loop {
+            if !self.is_busy.swap(true, Ordering::AcqRel) {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            thread::sleep(BUSY_POLL);
+        }
     }
 
     fn session(&self, mut channel: Channel<TcpStream>, peer: Option<SocketAddr>) -> Result<(), String> {

@@ -2,13 +2,15 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use miroar_protocol::video::VideoFormat;
+use miroar_server::check;
 use miroar_server::config::ServerConfig;
 use miroar_server::control::Server;
 use miroar_server::media::MediaBackend;
 use miroar_server::store::ServerStore;
 use miroar_server::test_pattern::TestPatternBackend;
 
-const USAGE: &str = "miroar-server [--config <fichier.toml>] [--test-pattern]";
+const USAGE: &str = "miroar-server [--config <fichier.toml>] [--test-pattern] [--check]";
 
 fn main() -> ExitCode {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -24,17 +26,22 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let mut config_path = ServerConfig::default_path();
     let mut force_test_pattern = false;
+    let mut is_check = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => config_path = args.next().ok_or(USAGE)?.into(),
             "--test-pattern" => force_test_pattern = true,
+            "--check" => is_check = true,
             _ => return Err(format!("argument inconnu {arg:?} ; usage : {USAGE}")),
         }
     }
     let mut config = ServerConfig::load(&config_path)?;
     config.test_pattern |= force_test_pattern;
     let backend = backend(&config)?;
+    if is_check {
+        return run_check(backend.as_ref());
+    }
     let store = ServerStore::open(ServerStore::default_path());
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, config.port))
         .map_err(|error| format!("port {} : {error}", config.port))?;
@@ -50,6 +57,22 @@ fn run() -> Result<(), String> {
     });
     let server = Arc::new(Server::new(config, backend, store, show_pin));
     server.serve(listener).map_err(|error| error.to_string())
+}
+
+/// Sans client : capture, encodage et son quelques secondes, puis un compte rendu.
+fn run_check(backend: &dyn MediaBackend) -> Result<(), String> {
+    let requested = VideoFormat::default();
+    log::info!("vérification de la vidéo, format demandé : {requested:?}");
+    let video = check::check_video(backend, &requested);
+    match &video {
+        Ok(report) => log::info!("vidéo OK : {report}"),
+        Err(error) => log::error!("vidéo en échec : {error}"),
+    }
+    match check::check_audio(backend) {
+        Ok(report) => log::info!("son OK : {} paquets, {} échantillons", report.packets, report.samples),
+        Err(error) => log::error!("son en échec : {error}"),
+    }
+    video.map(|_| ()).map_err(|error| error.to_string())
 }
 
 fn backend(config: &ServerConfig) -> Result<Arc<dyn MediaBackend>, String> {

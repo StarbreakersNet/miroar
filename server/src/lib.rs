@@ -8,6 +8,7 @@
 //! partout, pour les tests et pour essayer la chaîne sans carte NVIDIA.
 
 pub mod audio_packets;
+pub mod check;
 pub mod config;
 pub mod control;
 pub mod media;

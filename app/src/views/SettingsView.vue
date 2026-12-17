@@ -23,7 +23,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore, type LanguagePreference } from "@/stores/preferences";
 import { useStreamStore } from "@/stores/stream";
 import { resolutionLabel } from "@/utils/videoFormat";
-import type { HdrRendering, WindowMode, WindowPlacement } from "@/types/Video";
+import type { WindowMode, WindowPlacement } from "@/types/Video";
 
 const appStore = useAppStore();
 const streamStore = useStreamStore();
@@ -32,7 +32,6 @@ const { t } = useI18n();
 
 const WINDOW_MODES: WindowMode[] = ["windowed", "borderless", "fullscreen"];
 const WINDOW_PLACEMENTS: WindowPlacement[] = ["remembered", "center", "topHalf", "bottomHalf"];
-const HDR_RENDERINGS: HdrRendering[] = ["native", "desktopWhite"];
 // Each language is written in itself, whatever the current language
 const LANGUAGE_NAMES: Record<Exclude<LanguagePreference, "system">, string> = {
   fr: "Français",
@@ -116,15 +115,6 @@ const decoderSummary = computed(() => {
         <h-form-item :label="t('settings.hdr')">
           <h-switch v-model:value="streamStore.settings.format.hdr" :disabled="!canUseHdr" />
         </h-form-item>
-        <h-form-item :label="t('settings.hdrRenderingLabel')">
-          <h-radio-group
-            v-model:value="streamStore.settings.window.hdrRendering"
-            :disabled="!streamStore.settings.format.hdr">
-            <h-radio-button v-for="rendering in HDR_RENDERINGS" :key="rendering" :value="rendering">
-              {{ t(`settings.hdrRendering.${rendering}`) }}
-            </h-radio-button>
-          </h-radio-group>
-        </h-form-item>
         <h-form-item :label="t('settings.bitrate')">
           <h-input-number
             v-model:value="bitrateMbps"
@@ -140,7 +130,7 @@ const decoderSummary = computed(() => {
         <h-text depth="3">{{ decoderSummary }}</h-text>
         <transition name="fade">
           <h-text v-if="streamStore.settings?.format.hdr" depth="3">
-            {{ t("settings.hdrHelp") }} {{ t("settings.hdrRenderingHelp") }}
+            {{ t("settings.hdrHelp") }}
           </h-text>
         </transition>
         <transition name="fade">

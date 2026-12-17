@@ -42,7 +42,7 @@ let hosts: HostEntry[] = [
 
 let settings: StreamSettings = {
   format: structuredClone(APP_INFO.defaultFormat),
-  window: { mode: "borderless", placement: "remembered", showStats: true, hdrRendering: "native" },
+  window: { mode: "borderless", placement: "remembered", showStats: true },
   audio: true,
   parityPercent: 10,
 };

@@ -30,13 +30,10 @@ export type WindowMode = "windowed" | "borderless" | "fullscreen";
 
 export type WindowPlacement = "center" | "topHalf" | "bottomHalf" | "remembered";
 
-export type HdrRendering = "native" | "desktopWhite";
-
 export interface WindowOptions {
   mode: WindowMode;
   placement: WindowPlacement;
   showStats: boolean;
-  hdrRendering: HdrRendering;
 }
 
 export interface StreamSettings {

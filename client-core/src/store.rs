@@ -13,7 +13,7 @@ use miroar_protocol::handshake::Identity;
 use miroar_protocol::video::VideoFormat;
 use serde::{Deserialize, Serialize};
 
-use crate::platform::{HdrRendering, WindowMode, WindowOptions, WindowPlacement};
+use crate::platform::{WindowMode, WindowOptions, WindowPlacement};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,7 +54,6 @@ impl Default for StreamSettings {
                 mode: WindowMode::Borderless,
                 placement: WindowPlacement::Remembered,
                 show_stats: true,
-                hdr_rendering: HdrRendering::Native,
             },
             audio: true,
             parity_percent: 10,

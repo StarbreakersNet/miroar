@@ -17,7 +17,7 @@ code {
   opacity: 0.75;
 }
 
-// Transitions partagées (docs/conventions/composants.md, "Rien n'apparaît d'un coup")
+// Shared transitions (docs/conventions/components.md, "Nothing appears all at once")
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.2s ease;

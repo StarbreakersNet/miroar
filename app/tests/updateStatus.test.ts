@@ -6,8 +6,8 @@ function info(state: UpdateState): UpdateInfo {
   return { ...state, current: "0.1.0", checkedAt: null, canInstall: true, releasesUrl: "" };
 }
 
-describe("état des mises à jour", () => {
-  it("donne la version et le pourcentage du téléchargement", () => {
+describe("update status", () => {
+  it("gives the version and the download percentage", () => {
     const status = updateStatus(
       info({ state: "downloading", version: "0.2.0", done: 50, total: 200 })
     );
@@ -17,7 +17,7 @@ describe("état des mises à jour", () => {
     });
   });
 
-  it("traduit l'erreur par son code", () => {
+  it("translates the error by its code", () => {
     const status = updateStatus(
       info({ state: "failed", error: { kind: "checksumMismatch", message: "" } })
     );
@@ -25,12 +25,12 @@ describe("état des mises à jour", () => {
     expect(status.type).toBe("error");
   });
 
-  it("borne le pourcentage, même sans taille connue", () => {
+  it("clamps the percentage, even with no known size", () => {
     expect(downloadPercent(10, 0)).toBe(0);
     expect(downloadPercent(300, 200)).toBe(100);
   });
 
-  it("bloque une nouvelle recherche pendant le travail en cours", () => {
+  it("blocks a new check while work is in progress", () => {
     expect(isUpdateBusy(info({ state: "checking" }))).toBe(true);
     expect(isUpdateBusy(info({ state: "upToDate" }))).toBe(false);
   });

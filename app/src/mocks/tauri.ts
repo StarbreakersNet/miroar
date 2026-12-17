@@ -1,6 +1,6 @@
-// Faux cœur Rust pour `yarn dev:mock` : le front tourne seul dans un navigateur, sans Tauri.
-// Code d'appairage des hôtes pas encore appairés : 123456.
-// Chargé par main.ts dans ce mode seulement, jamais dans le build.
+// Fake Rust core for `yarn dev:mock`: the front end runs alone in a browser, without Tauri.
+// Pairing code of hosts not paired yet: 123456.
+// Loaded by main.ts in this mode only, never in the build.
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
@@ -37,7 +37,7 @@ const APP_INFO: AppInfo = {
 };
 
 let hosts: HostEntry[] = [
-  { name: "PC de jeu", address: `192.168.1.20:${DEFAULT_PORT}`, isPaired: true },
+  { name: "Gaming host", address: `192.168.1.20:${DEFAULT_PORT}`, isPaired: true },
 ];
 
 let settings: StreamSettings = {
@@ -203,7 +203,7 @@ function setUpdate(state: UpdateState) {
   void emit("update-state", update);
 }
 
-// Recherche simulée : une version 0.2.0 se télécharge en deux secondes, puis est prête
+// Simulated check: version 0.2.0 downloads in two seconds, then is ready
 function checkUpdate() {
   const release = { version: "0.2.0", notes: "", url: `${update.releasesUrl}/tag/0.2.0` };
   setUpdate({ state: "checking" });
@@ -256,7 +256,7 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "update_install":
       return null;
     default:
-      throw new Error(`commande inconnue : ${command}`);
+      throw new Error(`unknown command: ${command}`);
   }
 }
 

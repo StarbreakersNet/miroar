@@ -1,6 +1,6 @@
 export type Rgb = [number, number, number];
 
-/** `#rgb`, `#rrggbb`, `rgb(…)` ou `rgba(…)` ; noir pour une couleur illisible */
+/** `#rgb`, `#rrggbb`, `rgb(…)` or `rgba(…)`; black for an unreadable color */
 export function parseColor(color: string): Rgb {
   const value = color.trim();
   if (value.startsWith("#")) {
@@ -20,7 +20,7 @@ export function mixRgb(a: Rgb, b: Rgb, ratio: number): Rgb {
   return [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * ratio) as Rgb;
 }
 
-/** Couleur le long d'un dégradé à plusieurs arrêts, `position` dans [0, 1] */
+/** Color along a multi-stop gradient, `position` in [0, 1] */
 export function gradientAt(stops: Rgb[], position: number): Rgb {
   if (stops.length === 1) {
     return stops[0];
@@ -34,7 +34,7 @@ export function rgbaString([r, g, b]: Rgb, alpha: number) {
   return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`;
 }
 
-/** La même couleur, rendue translucide */
+/** The same color, made translucent */
 export function withAlpha(color: string, alpha: number) {
   return alpha >= 1 ? color : rgbaString(parseColor(color), alpha);
 }
@@ -48,7 +48,7 @@ function fromLinear(value: number) {
   return 255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055);
 }
 
-/** OKLab (Björn Ottosson) : la teinte y tourne sans changer la luminosité perçue */
+/** OKLab (Björn Ottosson): hue rotates there without changing perceived lightness */
 function toOklab([r, g, b]: Rgb): Rgb {
   const [lr, lg, lb] = [r, g, b].map(toLinear);
   const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
@@ -72,7 +72,7 @@ function fromOklab([lightness, a, b]: Rgb): Rgb {
   ].map(value => Math.min(255, Math.max(0, fromLinear(value)))) as Rgb;
 }
 
-/** La même couleur, teinte tournée de `degrees` (OKLCH) : luminosité et intensité gardées */
+/** The same color, hue rotated by `degrees` (OKLCH): lightness and chroma kept */
 export function rotateHue(color: string, degrees: number): Rgb {
   const [lightness, a, b] = toOklab(parseColor(color));
   const angle = (degrees * Math.PI) / 180;

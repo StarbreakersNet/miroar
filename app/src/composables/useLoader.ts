@@ -30,7 +30,7 @@ export function useLoader() {
     }
   }
 
-  // reactive : un computed rangé dans un objet ordinaire ne serait pas déballé par le template
+  // reactive: a computed stored in a plain object would not be unwrapped by the template
   return reactive({
     count,
     loading,

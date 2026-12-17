@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NRadioButton, type RadioButtonProps } from "naive-ui";
 
-// NRadioGroup reconnaît ses boutons à ce nom : séparateurs et bordure du bouton choisi
+// NRadioGroup recognizes its buttons by this name: separators and border of the selected button
 defineOptions({ name: "RadioButton", inheritAttrs: false });
 
 defineProps</* @vue-ignore */ RadioButtonProps>();

@@ -2,7 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 
-// Port fixe et pas de rechargement sur un changement du Rust : Tauri s'en charge
+// Fixed port and no reload on a Rust change: Tauri handles it
 export default defineConfig({
   plugins: [vue()],
   resolve: {
@@ -16,7 +16,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
-    // Les traductions sont dans locales/, à la racine du dépôt, partagées avec le Rust
+    // Translations are in locales/, at the repository root, shared with the Rust side
     fs: { allow: [".."] },
   },
   define: {
@@ -26,7 +26,7 @@ export default defineConfig({
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {
-    // WebView2 (Windows), WebKit (macOS 11+) et WebKitGTK (Linux)
+    // WebView2 (Windows), WebKit (macOS 11+) and WebKitGTK (Linux)
     target: ["es2021", "chrome105", "safari15"],
     chunkSizeWarningLimit: 1500,
   },

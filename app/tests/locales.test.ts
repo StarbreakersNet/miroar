@@ -21,16 +21,16 @@ function valueAt(messages: unknown, key: string) {
     .reduce<unknown>((value, part) => (value as Record<string, unknown>)[part], messages);
 }
 
-describe("traductions", () => {
+describe("translations", () => {
   const frKeys = keysOf(fr);
   const enKeys = keysOf(en);
 
-  it("ont les mêmes clés en français et en anglais", () => {
+  it("have the same keys in French and English", () => {
     expect(frKeys.filter(key => !enKeys.includes(key))).toEqual([]);
     expect(enKeys.filter(key => !frKeys.includes(key))).toEqual([]);
   });
 
-  it("ont les mêmes valeurs à remplacer dans les deux langues", () => {
+  it("have the same placeholders in both languages", () => {
     const mismatched = frKeys.filter(
       key =>
         placeholdersOf(String(valueAt(fr, key))).join() !==
@@ -39,7 +39,7 @@ describe("traductions", () => {
     expect(mismatched).toEqual([]);
   });
 
-  it("n'utilisent pas de guillemets typographiques", () => {
+  it("use no typographic quotes", () => {
     expect(frKeys.filter(key => /[«»]/.test(String(valueAt(fr, key))))).toEqual([]);
   });
 });

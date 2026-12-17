@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { formatSummary, statsRows } from "@/utils/sessionStats";
 
 describe("statsRows", () => {
-  it("formate les valeurs et laisse vides celles qui manquent", () => {
+  it("formats the values and leaves missing ones empty", () => {
     const rows = statsRows({
       fps: 164.6,
       decodedFps: 164.6,
@@ -51,7 +51,7 @@ describe("statsRows", () => {
     ]);
   });
 
-  it("laisse vides les lignes du son sans son", () => {
+  it("leaves the audio rows empty without audio", () => {
     const rows = statsRows({
       fps: 60,
       decodedFps: null,
@@ -74,7 +74,7 @@ describe("statsRows", () => {
 });
 
 describe("formatSummary", () => {
-  it("résume le format négocié", () => {
+  it("summarizes the negotiated format", () => {
     expect(
       formatSummary({
         resolution: { width: 3840, height: 1080 },

@@ -1,0 +1,23 @@
+# Mises à jour du serveur et du client : même format de Release (zips et
+# SHA256SUMS), même installation. Ne dépend ni de Tauri ni d'un système.
+[package]
+name = "miroar-update"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Mises à jour de Miroar : Releases GitHub, empreintes SHA-256, remplacement des programmes"
+
+[lints]
+workspace = true
+
+[lib]
+name = "miroar_update"
+path = "src/lib.rs"
+
+[dependencies]
+dirs = "7.0.0"
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11.3"

@@ -2021,6 +2021,7 @@ dependencies = [
  "env_logger",
  "log",
  "miroar-client-core",
+ "miroar-update",
  "serde",
  "serde_json",
  "tauri",
@@ -2078,12 +2079,24 @@ dependencies = [
  "env_logger",
  "log",
  "miroar-protocol",
+ "miroar-update",
  "quinn-udp",
  "serde",
  "serde_json",
  "socket2",
  "toml",
  "windows 0.101.0",
+]
+
+[[package]]
+name = "miroar-update"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "log",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
 ]
 
 [[package]]

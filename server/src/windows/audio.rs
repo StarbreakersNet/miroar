@@ -4,8 +4,10 @@
 //! ses paquets par un canal, et lui rend les tampons vides pour qu'aucun paquet
 //! n'alloue. WASAPI convertit lui-même la fréquence et le nombre de voies
 //! (`AUTOCONVERTPCM`) vers du flottant 48 kHz stéréo. Une sortie silencieuse ne
-//! produit aucun paquet : le client comble avec du silence. Quand la sortie par
-//! défaut change (casque branché…), le thread se rouvre sur la nouvelle.
+//! produit aucun paquet : un flux de silence joué sur la même sortie garde donc le
+//! moteur audio de Windows éveillé, et le son arrive sans trou ni redémarrage, que
+//! le client prendrait pour un retard. Quand la sortie par défaut change (casque
+//! branché…), le thread se rouvre sur la nouvelle.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,8 +21,8 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_FAILED};
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_SHAREMODE_SHARED,
     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_LOOPBACK,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator,
-    MMDeviceEnumerator, WAVEFORMATEX, eConsole, eRender,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient, IAudioClient, IAudioRenderClient, IMMDevice,
+    IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eConsole, eRender,
 };
 use windows::Win32::Media::Multimedia::WAVE_FORMAT_IEEE_FLOAT;
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
@@ -36,6 +38,8 @@ use crate::media::{AudioStream, MediaError};
 const FORMAT: AudioFormat = AudioFormat::STEREO_48K;
 /// Tampon partagé demandé à WASAPI, en unités de 100 ns : 20 ms.
 const BUFFER_DURATION_HNS: i64 = 200_000;
+/// Silence d'avance du flux qui garde la sortie éveillée : 100 ms, rempli à chaque tour.
+const SILENCE_DURATION_HNS: i64 = 1_000_000;
 /// Si l'événement ne vient pas (pilote capricieux), on relit quand même le tampon.
 const WAIT_MS: u32 = 10;
 /// Paquets en attente côté serveur (160 ms) : au-delà, les plus récents sont jetés.
@@ -223,6 +227,7 @@ struct Capture {
     capture: IAudioCaptureClient,
     event: Event,
     clock: QpcClock,
+    keep_awake: Option<SilencePlayer>,
 }
 
 impl Capture {
@@ -248,7 +253,10 @@ impl Capture {
             let event = Event(CreateEventW(None, false, false, None)?);
             client.SetEventHandle(event.0)?;
             let capture: IAudioCaptureClient = client.GetService()?;
-            Ok(Self { client, capture, event, clock: QpcClock::new()? })
+            let keep_awake = SilencePlayer::start(&device)
+                .inspect_err(|error| log::warn!("son : silence de maintien refusé, trous possibles : {error}"))
+                .ok();
+            Ok(Self { client, capture, event, clock: QpcClock::new()?, keep_awake })
         }
     }
 
@@ -274,6 +282,9 @@ impl Capture {
                 return Err(windows::core::Error::from_thread());
             }
             self.read_available(splitter, queue)?;
+            if let Some(player) = &self.keep_awake {
+                player.refill();
+            }
         }
         Ok(())
     }
@@ -305,6 +316,61 @@ impl Capture {
         }
         // SAFETY: rend exactement les trames obtenues par GetBuffer.
         unsafe { self.capture.ReleaseBuffer(frames) }
+    }
+}
+
+/// Joue du silence sur la sortie capturée tant qu'il existe.
+struct SilencePlayer {
+    client: IAudioClient,
+    render: IAudioRenderClient,
+    buffer_frames: u32,
+}
+
+impl SilencePlayer {
+    fn start(device: &IMMDevice) -> windows::core::Result<Self> {
+        // SAFETY: COM est initialisé sur ce thread ; `format` vit le temps de l'appel.
+        let player = unsafe {
+            let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+            let format = wave_format();
+            client.Initialize(
+                AUDCLNT_SHAREMODE_SHARED,
+                AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+                SILENCE_DURATION_HNS,
+                0,
+                &format,
+                None,
+            )?;
+            let render: IAudioRenderClient = client.GetService()?;
+            let buffer_frames = client.GetBufferSize()?;
+            Self { client, render, buffer_frames }
+        };
+        player.refill();
+        // SAFETY: client initialisé ci-dessus, son tampon déjà rempli.
+        unsafe { player.client.Start()? };
+        Ok(player)
+    }
+
+    /// Complète le tampon avec du silence ; une erreur ici se retrouve aussi côté capture.
+    fn refill(&self) {
+        // SAFETY: client initialisé ; GetBuffer et ReleaseBuffer portent sur le même nombre de
+        // trames, et le drapeau SILENT dispense d'écrire dans le tampon rendu.
+        let _ = unsafe {
+            self.client.GetCurrentPadding().and_then(|padding| {
+                let free = self.buffer_frames.saturating_sub(padding);
+                if free == 0 {
+                    return Ok(());
+                }
+                self.render.GetBuffer(free)?;
+                self.render.ReleaseBuffer(free, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)
+            })
+        };
+    }
+}
+
+impl Drop for SilencePlayer {
+    fn drop(&mut self) {
+        // SAFETY: client démarré dans `start` ; un échec à l'arrêt ne change rien à la suite.
+        let _ = unsafe { self.client.Stop() };
     }
 }
 

@@ -34,6 +34,20 @@ pub enum WindowPlacement {
     Remembered,
 }
 
+/// Peak luminance announced to the client's tone mapping when the host display does not report one.
+pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
+
+/// How an HDR stream is shown on the client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HdrRendering {
+    /// The PQ signal goes to the system untouched, as a native HDR video player does.
+    #[default]
+    Native,
+    /// The host's SDR white becomes the client's white: the host desktop matches the client's UI.
+    DesktopWhite,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowOptions {
@@ -41,6 +55,8 @@ pub struct WindowOptions {
     pub placement: WindowPlacement,
     /// Statistiques incrustées dans un coin du flux.
     pub show_stats: bool,
+    #[serde(default)]
+    pub hdr_rendering: HdrRendering,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

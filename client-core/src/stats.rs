@@ -6,6 +6,8 @@ use miroar_protocol::control::HostStats;
 use miroar_protocol::video::{BitDepth, ChromaSampling, SourceColor, VideoFormat};
 use serde::Serialize;
 
+use crate::platform::{DEFAULT_HDR_PEAK_NITS, HdrRendering};
+
 const WINDOW: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
@@ -157,7 +159,7 @@ fn audio_text(audio: &AudioStats) -> String {
 }
 
 /// Dernière ligne de la surcouche : ce qui est affiché, et l'état de l'écran de l'hôte.
-pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>) -> String {
+pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>, hdr_rendering: HdrRendering) -> String {
     let chroma = match format.chroma {
         ChromaSampling::Yuv444 => "4:4:4",
         ChromaSampling::Yuv420 => "4:2:0",
@@ -168,6 +170,21 @@ pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>) -> String {
     };
     let signal = if format.hdr { "HDR10 PQ BT.2020" } else { "SDR sRGB BT.709" };
     let mut parts = vec![format!("{signal} {chroma} {bits} bits")];
+    if format.hdr {
+        parts.push(
+            match hdr_rendering {
+                HdrRendering::Native => "rendu natif",
+                HdrRendering::DesktopWhite => "blanc de l'hôte",
+            }
+            .to_owned(),
+        );
+        let peak = color.map_or(0, |color| color.max_luminance_nits);
+        parts.push(if peak > 0 {
+            format!("crête annoncée {peak} nits")
+        } else {
+            format!("crête annoncée {DEFAULT_HDR_PEAK_NITS} nits (défaut)")
+        });
+    }
     if let Some(color) = color {
         let capture = if color.is_hdr_capture { "HDR" } else { "8 bits" };
         parts.push(if color.is_hdr_display {
@@ -175,9 +192,6 @@ pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>) -> String {
         } else {
             "hôte en SDR".to_owned()
         });
-        if color.is_hdr_display && color.max_luminance_nits > 0 {
-            parts.push(format!("crête {} nits", color.max_luminance_nits));
-        }
     }
     parts.join(" · ")
 }
@@ -253,10 +267,13 @@ mod tests {
         };
         let hdr = VideoFormat { hdr: true, ..VideoFormat::default() };
         assert_eq!(
-            color_text(&hdr, Some(&color)),
-            "HDR10 PQ BT.2020 4:4:4 10 bits · hôte en HDR, capture HDR, blanc SDR 240 nits · crête 1000 nits"
+            color_text(&hdr, Some(&color), HdrRendering::Native),
+            "HDR10 PQ BT.2020 4:4:4 10 bits · rendu natif · crête annoncée 1000 nits · hôte en HDR, capture HDR, blanc SDR 240 nits"
         );
-        assert_eq!(color_text(&VideoFormat::default(), None), "SDR sRGB BT.709 4:4:4 10 bits");
+        assert_eq!(
+            color_text(&VideoFormat::default(), None, HdrRendering::DesktopWhite),
+            "SDR sRGB BT.709 4:4:4 10 bits"
+        );
     }
 
     #[test]

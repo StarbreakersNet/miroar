@@ -82,6 +82,8 @@
         "rtt": "Round trip",
         "qp": "Encoder QP (average, max)",
         "lost": "Frames lost / repaired",
+        "audio": "Buffered sound · clock drift",
+        "audioGlitches": "Sound dropouts: underruns / overflows / losses",
         "unknown": "—"
       },
       "ended": {

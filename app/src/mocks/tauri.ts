@@ -109,6 +109,16 @@ async function connect(address: string): Promise<ConnectedInfo> {
         rttMs: 0.3 + Math.random() * 0.1,
         encoderQp: 14,
         encoderQpMax: 20,
+        audio: settings.audio
+          ? {
+              bufferMs: 24 + Math.random() * 3,
+              targetMs: 25.7,
+              driftPpm: -40 + Math.random() * 5,
+              underruns: 0,
+              overflows: 0,
+              packetsLost: 0,
+            }
+          : null,
       },
     });
   }, 1000);

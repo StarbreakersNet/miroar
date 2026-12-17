@@ -82,6 +82,8 @@
         "rtt": "Aller-retour",
         "qp": "QP de l'encodeur (moyen, max)",
         "lost": "Images perdues / réparées",
+        "audio": "Son en attente · dérive d'horloge",
+        "audioGlitches": "Coupures du son : manques / trop-pleins / pertes",
         "unknown": "—"
       },
       "ended": {

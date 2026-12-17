@@ -13,6 +13,14 @@ describe("statsRows", () => {
       rttMs: 0.4,
       encoderQp: 14,
       encoderQpMax: 21,
+      audio: {
+        bufferMs: 25.4,
+        targetMs: 25.7,
+        driftPpm: -42.4,
+        underruns: 1,
+        overflows: 0,
+        packetsLost: 3,
+      },
     });
     expect(rows).toEqual([
       { key: "fps", value: "165" },
@@ -22,6 +30,27 @@ describe("statsRows", () => {
       { key: "rtt", value: "0.4 ms" },
       { key: "qp", value: "14 (max 21)" },
       { key: "lost", value: "2 / 15" },
+      { key: "audio", value: "25 ms · -42 ppm" },
+      { key: "audioGlitches", value: "1 / 0 / 3" },
+    ]);
+  });
+
+  it("laisse vides les lignes du son sans son", () => {
+    const rows = statsRows({
+      fps: 60,
+      bitrateMbps: 10,
+      framesLost: 0,
+      framesRecovered: 0,
+      networkLatencyMs: null,
+      decodeMs: null,
+      rttMs: null,
+      encoderQp: null,
+      encoderQpMax: null,
+      audio: null,
+    });
+    expect(rows.slice(-2)).toEqual([
+      { key: "audio", value: null },
+      { key: "audioGlitches", value: null },
     ]);
   });
 });

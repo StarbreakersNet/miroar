@@ -10,6 +10,16 @@ export interface StreamStats {
   rttMs: number | null;
   encoderQp: number | null;
   encoderQpMax: number | null;
+  audio: AudioStats | null;
+}
+
+export interface AudioStats {
+  bufferMs: number;
+  targetMs: number;
+  driftPpm: number;
+  underruns: number;
+  overflows: number;
+  packetsLost: number;
 }
 
 export type EndReason =

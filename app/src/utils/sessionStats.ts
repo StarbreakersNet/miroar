@@ -1,7 +1,8 @@
-import type { StreamStats } from "@/types/Session";
+import type { AudioStats, StreamStats } from "@/types/Session";
 import type { VideoFormat } from "@/types/Video";
 
-export type StatsKey = "fps" | "bitrate" | "latency" | "decode" | "rtt" | "qp" | "lost";
+export type StatsKey =
+  "fps" | "bitrate" | "latency" | "decode" | "rtt" | "qp" | "lost" | "audio" | "audioGlitches";
 
 export interface StatsRow {
   key: StatsKey;
@@ -10,6 +11,18 @@ export interface StatsRow {
 
 function milliseconds(value: number | null) {
   return value === null ? null : `${value.toFixed(1)} ms`;
+}
+
+function audioBuffer(audio: AudioStats | null) {
+  if (audio === null) {
+    return null;
+  }
+  const sign = audio.driftPpm >= 0 ? "+" : "";
+  return `${audio.bufferMs.toFixed(0)} ms · ${sign}${audio.driftPpm.toFixed(0)} ppm`;
+}
+
+function audioGlitches(audio: AudioStats | null) {
+  return audio === null ? null : `${audio.underruns} / ${audio.overflows} / ${audio.packetsLost}`;
 }
 
 export function statsRows(stats: StreamStats): StatsRow[] {
@@ -27,6 +40,8 @@ export function statsRows(stats: StreamStats): StatsRow[] {
           : `${stats.encoderQp} (max ${stats.encoderQpMax})`,
     },
     { key: "lost", value: `${stats.framesLost} / ${stats.framesRecovered}` },
+    { key: "audio", value: audioBuffer(stats.audio) },
+    { key: "audioGlitches", value: audioGlitches(stats.audio) },
   ];
 }
 

@@ -19,3 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Automatic updates of the client and of the server, with the release notes in the settings
 - French and English interface, language chosen in the settings
 - Server: settings in `miroar-server.toml`, `--check` to test the capture, NVENC and the sound without a client, `--test-pattern` to try without an NVIDIA card
+
+### Security
+
+- The host seals pairing secrets with Windows DPAPI: a copy of its settings file no longer gives them away. Existing pairings are sealed at startup, nothing to pair again
+- The client keeps its pairings in a file readable by the macOS user only

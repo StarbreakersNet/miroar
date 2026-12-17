@@ -83,6 +83,16 @@ jobs:
           }
           $pfx = Join-Path $env:RUNNER_TEMP miroar.pfx
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX))
+          $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($pfx, $env:CERT_PASSWORD)
+          $eku = $cert.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] }
+          $canSign = $cert.HasPrivateKey -and ($eku.EnhancedKeyUsages | Where-Object Value -eq "1.3.6.1.5.5.7.3.3")
+          if (-not $canSign) {
+            $cert | Format-List Subject, NotAfter, HasPrivateKey
+            $cert.Extensions | ForEach-Object { "$($_.Oid.FriendlyName): $($_.Format($false))" }
+            Remove-Item $pfx
+            Write-Output "::warning::CODE_SIGNING_CERTIFICATE has no private key or no Code Signing usage (see above): the app is not signed"
+            exit 0
+          }
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
             Sort-Object FullName -Descending | Select-Object -First 1
           & $signtool.FullName sign /f $pfx /p $env:CERT_PASSWORD /fd SHA256 `

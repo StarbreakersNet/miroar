@@ -32,8 +32,8 @@ impl WindowsVideo {
         let gpu = d3d::open(display)?;
         let display_color = display::query(&gpu.output);
         log::info!(
-            "écran {} dans Windows, blanc SDR à {:.0} nits",
-            if display_color.is_hdr { "en HDR" } else { "en SDR" },
+            "Display is {} in Windows, SDR white at {:.0} nits",
+            if display_color.is_hdr { "HDR" } else { "SDR" },
             display_color.sdr_white_nits
         );
         let capture = DesktopCapture::new(&gpu, display_color.is_hdr)?;
@@ -43,7 +43,7 @@ impl WindowsVideo {
         let capabilities = encoder.capabilities()?;
         if !capabilities.fits(width, height) {
             return Err(MediaError::Encoder(format!(
-                "{width}×{height} dépasse ce que NVENC encode ({}×{})",
+                "{width}x{height} exceeds what NVENC can encode ({}x{})",
                 capabilities.max_width, capabilities.max_height
             )));
         }
@@ -68,7 +68,7 @@ impl WindowsVideo {
             hdr,
             ..*requested
         };
-        log::info!("vidéo : {format:?}");
+        log::info!("Video format: {format:?}");
         let source_color = display_color.to_source(capture.is_linear());
         Ok(Self {
             encoder,
@@ -84,7 +84,7 @@ impl WindowsVideo {
     }
 
     fn encode(&mut self, force_keyframe: bool) -> Result<bool, MediaError> {
-        let desktop = self.capture.desktop_view().expect("encodé seulement après une première image").clone();
+        let desktop = self.capture.desktop_view().expect("encoded only after a first frame").clone();
         self.converter.convert(&desktop, self.capture.pointer())?;
         self.cuda.copy_texture()?;
         self.encoder.encode(force_keyframe, &mut self.buffer)
@@ -99,13 +99,13 @@ fn hdr_output(requested: &VideoFormat, bit_depth: BitDepth, is_hdr_display: bool
     let is_possible = bit_depth == BitDepth::Ten && is_hdr_display && is_linear;
     if !is_possible {
         log::warn!(
-            "HDR demandé mais impossible : {}",
+            "HDR requested but unavailable: {}",
             if !is_hdr_display {
-                "le HDR n'est pas activé dans Windows pour cet écran"
+                "HDR is not enabled in Windows for this display"
             } else if bit_depth != BitDepth::Ten {
-                "il faut un flux 10 bits"
+                "a 10-bit stream is required"
             } else {
-                "le bureau HDR n'a pas pu être capturé"
+                "the HDR desktop could not be captured"
             }
         );
     }

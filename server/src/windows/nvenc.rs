@@ -27,7 +27,7 @@ const PROFILE_FREXT: GUID = guid(0x51ec32b5, 0x1b4c, 0x453c, [0x9c, 0xbd, 0xb6, 
 /// P1, le plus rapide : à 4K 165 i/s en 4:4:4, le débit d'images de NVENC compte plus que l'efficacité.
 const PRESET_P1: GUID = guid(0xfc0a8d3e, 0x45f8, 0x4cf8, [0x80, 0xc7, 0x29, 0x88, 0x71, 0x59, 0x0e, 0xbf]);
 
-const LOADED: &str = "fonction vérifiée au chargement";
+const LOADED: &str = "function checked at load time";
 
 const fn guid(data1: u32, data2: u16, data3: u16, data4: [u8; 8]) -> GUID {
     GUID { Data1: data1, Data2: data2, Data3: data3, Data4: data4 }
@@ -65,7 +65,7 @@ impl Api {
         check(unsafe { max_version(&mut supported) }, "NvEncodeAPIGetMaxSupportedVersion")?;
         if supported < REQUIRED_API {
             return Err(MediaError::Encoder(format!(
-                "pilote NVIDIA trop ancien : API NVENC {}.{}, {}.{} requise",
+                "NVIDIA driver too old: NVENC API {}.{}, {}.{} required",
                 supported >> 4,
                 supported & 0xF,
                 NVENCAPI_MAJOR_VERSION,
@@ -100,29 +100,25 @@ impl Api {
             f.nvEncGetLastErrorString.is_some(),
         ];
         if loaded.contains(&false) {
-            return Err(MediaError::Encoder("nvEncodeAPI64.dll incomplète".to_owned()));
+            return Err(MediaError::Encoder("nvEncodeAPI64.dll is incomplete".to_owned()));
         }
         Ok(())
     }
 }
 
 fn check(status: NVENCSTATUS, call: &str) -> Result<(), MediaError> {
-    if status == NV_ENC_SUCCESS {
-        Ok(())
-    } else {
-        Err(MediaError::Encoder(format!("{call} : {}", status_name(status))))
-    }
+    if status == NV_ENC_SUCCESS { Ok(()) } else { Err(MediaError::Encoder(format!("{call}: {}", status_name(status)))) }
 }
 
 fn status_name(status: NVENCSTATUS) -> String {
     match status {
-        NV_ENC_ERR_NO_ENCODE_DEVICE => "aucune carte capable d'encoder".to_owned(),
-        NV_ENC_ERR_UNSUPPORTED_DEVICE => "carte non prise en charge".to_owned(),
-        NV_ENC_ERR_OUT_OF_MEMORY => "mémoire de la carte épuisée".to_owned(),
-        NV_ENC_ERR_INVALID_PARAM => "paramètre refusé".to_owned(),
-        NV_ENC_ERR_UNSUPPORTED_PARAM => "réglage non pris en charge par cette carte".to_owned(),
-        NV_ENC_ERR_INCOMPATIBLE_CLIENT_KEY | NV_ENC_ERR_INVALID_VERSION => "version d'API refusée".to_owned(),
-        NV_ENC_ERR_ENCODER_BUSY => "encodeur occupé (trop de sessions ouvertes ?)".to_owned(),
+        NV_ENC_ERR_NO_ENCODE_DEVICE => "no GPU able to encode".to_owned(),
+        NV_ENC_ERR_UNSUPPORTED_DEVICE => "GPU not supported".to_owned(),
+        NV_ENC_ERR_OUT_OF_MEMORY => "GPU out of memory".to_owned(),
+        NV_ENC_ERR_INVALID_PARAM => "parameter refused".to_owned(),
+        NV_ENC_ERR_UNSUPPORTED_PARAM => "setting not supported by this GPU".to_owned(),
+        NV_ENC_ERR_INCOMPATIBLE_CLIENT_KEY | NV_ENC_ERR_INVALID_VERSION => "API version refused".to_owned(),
+        NV_ENC_ERR_ENCODER_BUSY => "encoder busy (too many open sessions?)".to_owned(),
         other => format!("NVENCSTATUS {other}"),
     }
 }
@@ -474,7 +470,7 @@ impl Drop for Encoder {
 
 fn log_failure(status: NVENCSTATUS, call: &str) {
     if let Err(error) = check(status, call) {
-        log::warn!("fermeture de NVENC : {error}");
+        log::warn!("Cannot close NVENC: {error}");
     }
 }
 

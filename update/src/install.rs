@@ -66,7 +66,7 @@ pub fn install(program: Program, archive: &Path, work: &Path) -> Result<PathBuf,
     match program {
         Program::Executable { name, .. } => install_executable(name, archive, work, &target)?,
         Program::MacApp { bundle, .. } => install_app(bundle, archive, &target)?,
-        Program::Manual => return Err("pas d'installation automatique sur ce système".into()),
+        Program::Manual => return Err("no automatic installation on this system".into()),
     }
     Ok(target)
 }
@@ -84,20 +84,20 @@ pub fn relaunch(target: &Path, args: &[std::ffi::OsString]) -> std::io::Result<(
 
 fn run(program: &Path, args: &[&std::ffi::OsStr]) -> Result<(), String> {
     let output =
-        fetch::command(program).args(args).output().map_err(|error| format!("{} : {error}", program.display()))?;
+        fetch::command(program).args(args).output().map_err(|error| format!("{}: {error}", program.display()))?;
     if output.status.success() {
         Ok(())
     } else {
-        Err(format!("{} : {}", program.display(), String::from_utf8_lossy(&output.stderr).trim()))
+        Err(format!("{}: {}", program.display(), String::from_utf8_lossy(&output.stderr).trim()))
     }
 }
 
 fn install_executable(name: &str, archive: &Path, work: &Path, exe: &Path) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(work);
-    std::fs::create_dir_all(work).map_err(|error| format!("{} : {error}", work.display()))?;
+    std::fs::create_dir_all(work).map_err(|error| format!("{}: {error}", work.display()))?;
     run(&fetch::system_tool("tar"), &["-xf".as_ref(), archive.as_os_str(), "-C".as_ref(), work.as_os_str()])?;
     let file_name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    let new = find_file(work, &file_name).ok_or_else(|| format!("archive inattendue ({file_name} absent)"))?;
+    let new = find_file(work, &file_name).ok_or_else(|| format!("unexpected archive ({file_name} missing)"))?;
     let result = replace_file(&new, exe);
     let _ = std::fs::remove_dir_all(work);
     result
@@ -116,11 +116,11 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
 fn replace_file(new: &Path, target: &Path) -> Result<(), String> {
     let old = old_path(target);
     let _ = std::fs::remove_file(&old);
-    std::fs::rename(target, &old).map_err(|error| format!("{} : {error}", target.display()))?;
+    std::fs::rename(target, &old).map_err(|error| format!("{}: {error}", target.display()))?;
     if let Err(error) = std::fs::copy(new, target) {
         let _ = std::fs::remove_file(target);
         let _ = std::fs::rename(&old, target);
-        return Err(format!("{} : {error}", target.display()));
+        return Err(format!("{}: {error}", target.display()));
     }
     Ok(())
 }
@@ -133,11 +133,11 @@ pub fn old_path(target: &Path) -> PathBuf {
 
 /// Le dossier de travail est à côté de l'app : les renommages restent sur le même disque.
 fn install_app(bundle_name: &str, archive: &Path, bundle: &Path) -> Result<(), String> {
-    let parent = bundle.parent().ok_or("dossier de l'app introuvable")?;
+    let parent = bundle.parent().ok_or("app folder not found")?;
     let work = parent.join(format!(".miroar-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work)
-        .map_err(|error| format!("écriture impossible dans {} ({error}) : droits insuffisants ?", parent.display()))?;
+        .map_err(|error| format!("cannot write to {} ({error}): insufficient permissions?", parent.display()))?;
     let result = swap_app(bundle_name, archive, bundle, &work);
     let _ = std::fs::remove_dir_all(&work);
     result
@@ -147,13 +147,13 @@ fn swap_app(bundle_name: &str, archive: &Path, bundle: &Path, work: &Path) -> Re
     run(&fetch::system_tool("ditto"), &["-x".as_ref(), "-k".as_ref(), archive.as_os_str(), work.as_os_str()])?;
     let new = work.join(bundle_name);
     if !new.join("Contents/MacOS").is_dir() {
-        return Err(format!("archive inattendue ({bundle_name} absente)"));
+        return Err(format!("unexpected archive ({bundle_name} missing)"));
     }
     let old = work.join("old.app");
-    std::fs::rename(bundle, &old).map_err(|error| format!("{} : {error}", bundle.display()))?;
+    std::fs::rename(bundle, &old).map_err(|error| format!("{}: {error}", bundle.display()))?;
     if let Err(error) = std::fs::rename(&new, bundle) {
         let _ = std::fs::rename(&old, bundle);
-        return Err(format!("{} : {error}", bundle.display()));
+        return Err(format!("{}: {error}", bundle.display()));
     }
     // Téléchargée par curl, l'app n'a normalement pas d'attribut de quarantaine ; on s'en assure.
     let _ = run(&fetch::system_tool("xattr"), &["-dr".as_ref(), "com.apple.quarantine".as_ref(), bundle.as_os_str()]);

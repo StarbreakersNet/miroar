@@ -44,10 +44,10 @@ impl HandshakeError {
 impl fmt::Display for HandshakeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(error) => write!(f, "connexion : {error}"),
-            Self::Refused(kind) => write!(f, "refusé : {kind:?}"),
-            Self::Cancelled => write!(f, "appairage annulé"),
-            Self::Unexpected => write!(f, "message inattendu"),
+            Self::Io(error) => write!(f, "connection: {error}"),
+            Self::Refused(kind) => write!(f, "refused: {kind:?}"),
+            Self::Cancelled => write!(f, "pairing cancelled"),
+            Self::Unexpected => write!(f, "unexpected message"),
         }
     }
 }

@@ -67,10 +67,10 @@ pub struct Coefficients {
 impl PlaneLayout {
     pub fn new(width: u32, height: u32, chroma: ChromaSampling, bit_depth: BitDepth) -> Result<Self, String> {
         if width == 0 || height == 0 {
-            return Err(format!("définition vide ({width}×{height})"));
+            return Err(format!("empty resolution ({width}x{height})"));
         }
         if chroma == ChromaSampling::Yuv420 && (!width.is_multiple_of(2) || !height.is_multiple_of(2)) {
-            return Err(format!("4:2:0 impossible en {width}×{height} : définition impaire"));
+            return Err(format!("4:2:0 impossible at {width}x{height}: odd resolution"));
         }
         Ok(Self { width, height, chroma, bit_depth })
     }

@@ -83,7 +83,7 @@ impl StreamWindow {
         device: &Device,
         is_closed: Arc<AtomicBool>,
     ) -> Result<(Self, Retained<CAMetalLayer>), OutputError> {
-        let screen = NSScreen::mainScreen(mtm).ok_or_else(|| OutputError::Failed("aucun écran".to_owned()))?;
+        let screen = NSScreen::mainScreen(mtm).ok_or_else(|| OutputError::Failed("no display".to_owned()))?;
         let display_hz = u32::try_from(screen.maximumFramesPerSecond()).ok().filter(|&hz| hz > 0);
         let style = style_mask(options.mode);
         let content = content_rect(mtm, &screen, options, output, style);

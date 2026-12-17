@@ -18,9 +18,9 @@ pub enum MediaError {
 impl fmt::Display for MediaError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Capture(detail) => write!(f, "capture : {detail}"),
-            Self::Encoder(detail) => write!(f, "encodeur : {detail}"),
-            Self::Audio(detail) => write!(f, "son : {detail}"),
+            Self::Capture(detail) => write!(f, "capture: {detail}"),
+            Self::Encoder(detail) => write!(f, "encoder: {detail}"),
+            Self::Audio(detail) => write!(f, "audio: {detail}"),
         }
     }
 }

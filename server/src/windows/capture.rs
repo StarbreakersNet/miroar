@@ -129,13 +129,13 @@ impl DesktopCapture {
                 self.lose_access();
                 return Ok(Update::default());
             }
-            Err(error) => return Err(MediaError::Capture(format!("AcquireNextFrame : {error}"))),
+            Err(error) => return Err(MediaError::Capture(format!("AcquireNextFrame: {error}"))),
         }
         let update = self.read_frame(&duplication, &info, resource);
         // SAFETY: une image est acquise ; `resource` n'est plus utilisée après la copie.
         match unsafe { duplication.ReleaseFrame() } {
             Err(error) if error.code() == DXGI_ERROR_ACCESS_LOST => self.lose_access(),
-            Err(error) => return Err(MediaError::Capture(format!("ReleaseFrame : {error}"))),
+            Err(error) => return Err(MediaError::Capture(format!("ReleaseFrame: {error}"))),
             Ok(()) => {}
         }
         update
@@ -185,7 +185,7 @@ impl DesktopCapture {
         unsafe { source.GetDesc(&mut desc) };
         if (desc.Width, desc.Height) != (self.width, self.height) {
             return Err(MediaError::Capture(format!(
-                "image de {}×{} pour un écran de {}×{}",
+                "{}x{} frame for a {}x{} display",
                 desc.Width, desc.Height, self.width, self.height
             )));
         }
@@ -199,12 +199,12 @@ impl DesktopCapture {
         // SAFETY: `desc` décrit une texture 2D ordinaire ; sortie dans `texture`.
         unsafe { self.device.CreateTexture2D(&desc, None, Some(&mut texture)) }
             .map_err(capture_error("CreateTexture2D (bureau)"))?;
-        let texture = texture.ok_or_else(|| MediaError::Capture("CreateTexture2D (bureau) : vide".to_owned()))?;
+        let texture = texture.ok_or_else(|| MediaError::Capture("CreateTexture2D (desktop): empty".to_owned()))?;
         let mut view = None;
         // SAFETY: la texture porte D3D11_BIND_SHADER_RESOURCE ; vue par défaut (tout le niveau 0).
         unsafe { self.device.CreateShaderResourceView(&texture, None, Some(&mut view)) }
             .map_err(capture_error("CreateShaderResourceView (bureau)"))?;
-        let view = view.ok_or_else(|| MediaError::Capture("CreateShaderResourceView (bureau) : vide".to_owned()))?;
+        let view = view.ok_or_else(|| MediaError::Capture("CreateShaderResourceView (desktop): empty".to_owned()))?;
         Ok(Desktop { texture, view })
     }
 
@@ -222,7 +222,7 @@ impl DesktopCapture {
             kind if kind == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR.0 => ShapeKind::Color,
             kind if kind == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR.0 => ShapeKind::MaskedColor,
             other => {
-                log::debug!("forme de pointeur inconnue : {other}");
+                log::debug!("Unknown pointer shape: {other}");
                 self.pointer.shape = None;
                 return Ok(());
             }
@@ -239,32 +239,32 @@ impl DesktopCapture {
     }
 
     fn lose_access(&mut self) {
-        log::info!("accès à l'écran perdu (changement de mode, bureau sécurisé ?) : reprise de la capture");
+        log::info!("Display access lost (mode change or secure desktop?), restarting capture");
         self.duplication = None;
     }
 
     fn reconnect(&mut self, timeout: Duration) -> Result<(), MediaError> {
         if display::query(&self.output).is_hdr != self.is_hdr_display {
-            return Err(MediaError::Capture("le HDR de l'écran a été activé ou coupé dans Windows".to_owned()));
+            return Err(MediaError::Capture("display HDR was turned on or off in Windows".to_owned()));
         }
         match duplicate(&self.output, &self.device, self.is_hdr_display) {
             Ok((duplication, is_linear)) => {
                 let size = duplication_size(&duplication);
                 if size != (self.width, self.height) {
                     return Err(MediaError::Capture(format!(
-                        "la définition de l'écran est passée de {}×{} à {}×{}",
+                        "display resolution changed from {}x{} to {}x{}",
                         self.width, self.height, size.0, size.1
                     )));
                 }
                 if is_linear != self.is_linear {
-                    return Err(MediaError::Capture("format du bureau changé pendant le flux".to_owned()));
+                    return Err(MediaError::Capture("desktop format changed during the stream".to_owned()));
                 }
                 self.duplication = Some(duplication);
                 self.is_waiting_for_access = false;
             }
             Err(error) => {
                 if !self.is_waiting_for_access {
-                    log::info!("écran inaccessible pour l'instant : {error}");
+                    log::info!("Display not accessible yet: {error}");
                     self.is_waiting_for_access = true;
                 }
                 thread::sleep(timeout);
@@ -283,7 +283,7 @@ fn duplicate(
     if is_hdr_display {
         match duplicate_fp16(output, device) {
             Ok(duplication) => return Ok((check_rotation(duplication), true)),
-            Err(error) => log::warn!("capture HDR impossible, repli sur la capture 8 bits : {error}"),
+            Err(error) => log::warn!("HDR capture unavailable, falling back to 8-bit capture: {error}"),
         }
     }
     // SAFETY: `device` est un périphérique D3D11 de la carte qui affiche `output`.
@@ -309,7 +309,7 @@ fn check_rotation(duplication: IDXGIOutputDuplication) -> IDXGIOutputDuplication
     // SAFETY: duplication valide.
     let desc = unsafe { duplication.GetDesc() };
     if desc.Rotation != DXGI_MODE_ROTATION_IDENTITY && desc.Rotation != DXGI_MODE_ROTATION_UNSPECIFIED {
-        log::warn!("écran tourné ({:?}) : l'image part sans être redressée", desc.Rotation);
+        log::warn!("Display is rotated ({:?}): frames are sent unrotated", desc.Rotation);
     }
     duplication
 }

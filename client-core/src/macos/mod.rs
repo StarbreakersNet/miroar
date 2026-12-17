@@ -70,7 +70,7 @@ pub fn decoder_capabilities() -> DecoderCapabilities {
             hdr: false,
         },
     };
-    log::debug!("décodeur HEVC matériel : {is_hardware}, capacités : {capabilities:?}");
+    log::debug!("Hardware HEVC decoder: {is_hardware}, capabilities: {capabilities:?}");
     capabilities
 }
 

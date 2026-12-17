@@ -40,7 +40,7 @@ fn curl(user_agent: &str) -> Command {
 }
 
 fn unreachable(error: std::io::Error) -> Error {
-    Error::new(ErrorKind::Unreachable, format!("curl : {error}"))
+    Error::new(ErrorKind::Unreachable, format!("curl: {error}"))
 }
 
 /// Corps de la réponse ; une page absente (dépôt privé ou sans Release) donne `NotPublished`.
@@ -71,10 +71,10 @@ pub fn file(url: &str, path: &Path, user_agent: &str, progress: impl Fn(u64)) ->
         }
         if started.elapsed() > DOWNLOAD_TIMEOUT {
             let _ = child.kill();
-            return Err(Error::new(ErrorKind::DownloadFailed, "téléchargement trop long"));
+            return Err(Error::new(ErrorKind::DownloadFailed, "download timed out"));
         }
         progress(std::fs::metadata(path).map_or(0, |m| m.len()));
         std::thread::sleep(PROGRESS_EVERY);
     };
-    if status.success() { Ok(()) } else { Err(Error::new(ErrorKind::DownloadFailed, format!("{url} : {status}"))) }
+    if status.success() { Ok(()) } else { Err(Error::new(ErrorKind::DownloadFailed, format!("{url}: {status}"))) }
 }

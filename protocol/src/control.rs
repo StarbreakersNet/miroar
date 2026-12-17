@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::audio::AudioFormat;
 use crate::capabilities::DecoderCapabilities;
 use crate::crypto::{Key, MessageCipher};
+use crate::logs::{LogPage, LogQuery};
 use crate::video::{SourceColor, VideoFormat};
 
 pub const MAX_MESSAGE_LEN: usize = 64 * 1024;
@@ -56,6 +57,10 @@ pub enum ClientMessage {
     Ping {
         client_time_us: u64,
     },
+    /// Reads the host's logs for the client's Logs page; answered by [`ServerMessage::Logs`].
+    ReadLogs {
+        query: LogQuery,
+    },
     Stop,
 }
 
@@ -97,6 +102,9 @@ pub enum ServerMessage {
     Pong {
         client_time_us: u64,
         server_time_us: u64,
+    },
+    Logs {
+        page: LogPage,
     },
     Error {
         kind: ErrorKind,
@@ -146,7 +154,7 @@ fn read_frame(reader: &mut impl Read) -> io::Result<Vec<u8>> {
     reader.read_exact(&mut len)?;
     let len = u32::from_be_bytes(len) as usize;
     if len > MAX_MESSAGE_LEN {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "message de contrôle trop long"));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "control message too long"));
     }
     let mut body = vec![0u8; len];
     reader.read_exact(&mut body)?;

@@ -64,7 +64,7 @@ impl ServerStore {
             .map_or(Ok(()), fs::create_dir_all)
             .and_then(|()| fs::write(path, serde_json::to_vec_pretty(&self.state).unwrap_or_default()));
         if let Err(error) = written {
-            log::error!("enregistrement de {path:?} impossible : {error}");
+            log::error!("Cannot save {path:?}: {error}");
         }
     }
 }
@@ -88,7 +88,7 @@ impl PairingStore for ServerStore {
 
 fn read_state(path: &Path) -> Option<StoredState> {
     let bytes = fs::read(path).ok()?;
-    serde_json::from_slice(&bytes).inspect_err(|error| log::error!("{path:?} illisible, ignoré : {error}")).ok()
+    serde_json::from_slice(&bytes).inspect_err(|error| log::error!("Ignoring unreadable {path:?}: {error}")).ok()
 }
 
 pub fn hex(bytes: &[u8]) -> String {

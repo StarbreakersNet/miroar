@@ -20,8 +20,8 @@ path = "src/main.rs"
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
-env_logger.workspace = true
 log.workspace = true
+miroar-logging.workspace = true
 miroar-client-core.workspace = true
 miroar-update.workspace = true
 serde.workspace = true

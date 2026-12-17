@@ -46,7 +46,7 @@ pub fn update_check(updater: State<'_, ClientUpdater>) -> Info {
 pub fn update_install(app: AppHandle, updater: State<'_, ClientUpdater>) -> Result<(), CommandError> {
     let target = updater.0.install().map_err(|error| CommandError::new("updateFailed", error))?;
     if let Err(error) = miroar_update::relaunch(&target, &[]) {
-        log::error!("relance de {target:?} impossible : {error}");
+        log::error!("Cannot relaunch {target:?}: {error}");
     }
     app.exit(0);
     Ok(())

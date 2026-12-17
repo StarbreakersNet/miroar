@@ -85,12 +85,12 @@ impl Decoder {
         match active.decode(&sample) {
             0 => Ok(()),
             status if status == kVTInvalidSessionErr => {
-                log::warn!("session VideoToolbox invalidée par le système, elle sera recréée");
+                log::warn!("VideoToolbox session invalidated by the system, recreating it");
                 self.active = None;
                 Err(OutputError::NeedKeyframe)
             }
             status if status == kVTVideoDecoderBadDataErr => Err(OutputError::NeedKeyframe),
-            status => Err(OutputError::Failed(format!("VideoToolbox : erreur {status}"))),
+            status => Err(OutputError::Failed(format!("VideoToolbox: error {status}"))),
         }
     }
 
@@ -112,10 +112,13 @@ impl Decoder {
         let format = format_description(&sets)?;
         let active = ActiveSession::new(format.clone(), self.pixel_format, &self.shared)
             .or_else(|status| {
-                log::warn!("format de sortie {:?} refusé ({status}), format natif du décodeur", self.pixel_format);
+                log::warn!(
+                    "Output format {:?} refused ({status}), using the decoder's native format",
+                    self.pixel_format
+                );
                 ActiveSession::new(format, 0, &self.shared)
             })
-            .map_err(|status| OutputError::Failed(format!("VideoToolbox refuse ce flux : erreur {status}")))?;
+            .map_err(|status| OutputError::Failed(format!("VideoToolbox refused this stream: error {status}")))?;
         self.active = Some(active);
         self.parameter_sets = Some(sets);
         Ok(())
@@ -250,13 +253,13 @@ fn format_description(sets: &ParameterSets) -> Result<CFRetained<CMFormatDescrip
     match NonNull::new(description.cast_mut()) {
         // SAFETY: la fonction rend une description à libérer par l'appelant.
         Some(description) if status == 0 => Ok(unsafe { CFRetained::from_raw(description) }),
-        _ => Err(OutputError::Failed(format!("jeux de paramètres HEVC refusés : erreur {status}"))),
+        _ => Err(OutputError::Failed(format!("HEVC parameter sets refused: error {status}"))),
     }
 }
 
 /// Copie l'image dans un bloc CoreMedia : VideoToolbox peut le garder après `decode_frame`.
 fn sample_buffer(data: &[u8], format: &CMFormatDescription) -> Result<CFRetained<CMSampleBuffer>, OutputError> {
-    let failed = |what: &str, status: i32| OutputError::Failed(format!("{what} : erreur {status}"));
+    let failed = |what: &str, status: i32| OutputError::Failed(format!("{what}: error {status}"));
     let mut block: *mut CMBlockBuffer = ptr::null_mut();
     // SAFETY: sans bloc fourni, CoreMedia alloue `data.len()` octets et écrit le pointeur de sortie.
     let status = unsafe {
@@ -272,13 +275,13 @@ fn sample_buffer(data: &[u8], format: &CMFormatDescription) -> Result<CFRetained
             NonNull::from(&mut block),
         )
     };
-    let block = NonNull::new(block).filter(|_| status == 0).ok_or_else(|| failed("bloc CoreMedia", status))?;
+    let block = NonNull::new(block).filter(|_| status == 0).ok_or_else(|| failed("CoreMedia block", status))?;
     // SAFETY: bloc créé ci-dessus, à libérer par l'appelant.
     let block = unsafe { CFRetained::from_raw(block) };
     // SAFETY: le bloc fait exactement `data.len()` octets.
     let status = unsafe { CMBlockBuffer::replace_data_bytes(NonNull::from(data).cast(), &block, 0, data.len()) };
     if status != 0 {
-        return Err(failed("copie dans le bloc CoreMedia", status));
+        return Err(failed("copy into CoreMedia block", status));
     }
     let sizes = [data.len()];
     let mut sample: *mut CMSampleBuffer = ptr::null_mut();
@@ -296,7 +299,7 @@ fn sample_buffer(data: &[u8], format: &CMFormatDescription) -> Result<CFRetained
             NonNull::from(&mut sample),
         )
     };
-    let sample = NonNull::new(sample).filter(|_| status == 0).ok_or_else(|| failed("échantillon CoreMedia", status))?;
+    let sample = NonNull::new(sample).filter(|_| status == 0).ok_or_else(|| failed("CoreMedia sample", status))?;
     // SAFETY: échantillon créé ci-dessus, à libérer par l'appelant.
     Ok(unsafe { CFRetained::from_raw(sample) })
 }
@@ -329,6 +332,6 @@ fn set_real_time(session: &VTDecompressionSession) {
     let status =
         unsafe { VTSessionSetProperty(session, kVTDecompressionPropertyKey_RealTime, Some(CFBoolean::new(true))) };
     if status != 0 {
-        log::debug!("priorité temps réel du décodeur refusée : erreur {status}");
+        log::debug!("Decoder real-time priority refused: error {status}");
     }
 }

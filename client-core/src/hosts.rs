@@ -10,7 +10,7 @@ pub struct InvalidAddress(pub String);
 
 impl fmt::Display for InvalidAddress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "adresse invalide : {:?}", self.0)
+        write!(f, "invalid address: {:?}", self.0)
     }
 }
 

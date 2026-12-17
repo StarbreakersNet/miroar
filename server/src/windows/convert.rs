@@ -193,7 +193,7 @@ impl Converter {
 }
 
 fn empty(call: &str) -> MediaError {
-    MediaError::Capture(format!("{call} : aucun objet rendu"))
+    MediaError::Capture(format!("{call}: no object returned"))
 }
 
 fn compile(device: &ID3D11Device) -> Result<ID3D11ComputeShader, MediaError> {
@@ -216,7 +216,7 @@ fn compile(device: &ID3D11Device) -> Result<ID3D11ComputeShader, MediaError> {
     };
     if let Err(error) = compiled {
         let detail = errors.as_ref().map(blob_bytes).map(String::from_utf8_lossy).unwrap_or_default();
-        return Err(MediaError::Capture(format!("compilation de convert.hlsl : {error} {detail}")));
+        return Err(MediaError::Capture(format!("convert.hlsl compilation: {error} {detail}")));
     }
     let code = code.ok_or_else(|| empty("D3DCompile"))?;
     let mut shader = None;

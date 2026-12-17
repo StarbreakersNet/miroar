@@ -1,5 +1,6 @@
 //! Commandes appelées par le front (app/src/utils/clientCore.ts). Elles relaient le cœur du client.
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use miroar_client_core::capabilities;
@@ -17,6 +18,7 @@ pub struct AppInfo {
     os: &'static str,
     capabilities: DecoderCapabilities,
     default_format: VideoFormat,
+    log_dir: Option<PathBuf>,
 }
 
 /// Erreur rendue au front, qui affiche le texte traduit de `kind`.
@@ -51,6 +53,7 @@ pub fn app_info() -> AppInfo {
         os: std::env::consts::OS,
         capabilities: capabilities::detect(),
         default_format: VideoFormat::default(),
+        log_dir: miroar_logging::dir(),
     }
 }
 

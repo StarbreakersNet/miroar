@@ -25,7 +25,7 @@ pub struct CryptoError;
 
 impl fmt::Display for CryptoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "message altéré ou clé différente")
+        write!(f, "tampered message or wrong key")
     }
 }
 
@@ -33,7 +33,7 @@ impl std::error::Error for CryptoError {}
 
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0u8; N];
-    getrandom::fill(&mut bytes).expect("générateur aléatoire du système");
+    getrandom::fill(&mut bytes).expect("system random generator");
     bytes
 }
 
@@ -55,7 +55,7 @@ impl PacketCipher {
         let tag = self
             .0
             .encrypt_inout_detached(&packet_nonce(header), aad, body.into())
-            .expect("fragment sous la taille limite d'AES-GCM");
+            .expect("shard below the AES-GCM size limit");
         out.extend_from_slice(&tag);
     }
 
@@ -66,9 +66,9 @@ impl PacketCipher {
         }
         let (aad, rest) = datagram.split_at_mut(HEADER_LEN);
         let header =
-            PacketHeader::parse(aad.as_ref().try_into().expect("en-tête complet")).map_err(DatagramError::Packet)?;
+            PacketHeader::parse(aad.as_ref().try_into().expect("complete header")).map_err(DatagramError::Packet)?;
         let (body, tag) = rest.split_at_mut(rest.len() - TAG_LEN);
-        let tag = Tag::try_from(&tag[..]).expect("étiquette de 16 octets");
+        let tag = Tag::try_from(&tag[..]).expect("16-byte tag");
         self.0
             .decrypt_inout_detached(&packet_nonce(&header), aad, (&mut body[..]).into(), &tag)
             .map_err(|_| DatagramError::Crypto)?;
@@ -86,7 +86,7 @@ pub enum DatagramError {
 impl fmt::Display for DatagramError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::TooShort(len) => write!(f, "datagramme trop court ({len} octets)"),
+            Self::TooShort(len) => write!(f, "datagram too short ({len} bytes)"),
             Self::Packet(error) => error.fmt(f),
             Self::Crypto => CryptoError.fmt(f),
         }
@@ -127,7 +127,7 @@ impl MessageCipher {
         let tag = self
             .cipher
             .encrypt_inout_detached(&nonce, &[], message.as_mut_slice().into())
-            .expect("message sous la taille limite d'AES-GCM");
+            .expect("message below the AES-GCM size limit");
         message.extend_from_slice(&tag);
     }
 
@@ -163,7 +163,7 @@ pub fn derive_session_keys(secret: &Key, client_nonce: &Key, server_nonce: &Key)
     let hkdf = Hkdf::<Sha256>::new(Some(&salt), secret);
     let expand = |label: &[u8]| {
         let mut key = [0u8; KEY_LEN];
-        hkdf.expand(label, &mut key).expect("32 octets, sous la limite de HKDF");
+        hkdf.expand(label, &mut key).expect("32 bytes, below the HKDF limit");
         key
     };
     SessionKeys {
@@ -184,7 +184,7 @@ pub fn verify_proof(key: &Key, role: &[u8], client_nonce: &Key, server_nonce: &K
 }
 
 fn proof_mac(key: &Key, role: &[u8], client_nonce: &Key, server_nonce: &Key) -> Hmac<Sha256> {
-    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key).expect("HMAC accepte toute clé");
+    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key).expect("HMAC accepts any key");
     mac.update(role);
     mac.update(client_nonce);
     mac.update(server_nonce);

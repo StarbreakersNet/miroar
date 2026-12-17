@@ -19,6 +19,8 @@ use crate::store::ServerStore;
 use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, Worker};
 
 const BUSY_GRACE: Duration = Duration::from_secs(2);
+/// A log page fits in one control message, even as JSON.
+const LOG_PAGE_BYTES: usize = 24 * 1024;
 const BUSY_POLL: Duration = Duration::from_millis(20);
 
 /// Affiche le code d'appairage à l'utilisateur de l'hôte.
@@ -59,15 +61,15 @@ impl Server {
         let peer = stream.peer_addr().ok();
         let mut channel = match Channel::from_tcp(stream) {
             Ok(channel) => channel,
-            Err(error) => return log::warn!("connexion de {peer:?} : {error}"),
+            Err(error) => return log::warn!("Connection from {peer:?} failed: {error}"),
         };
         if !self.take_slot() {
             let _ = channel.recv::<ClientMessage>();
             let _ = channel.send(&ServerMessage::Error { kind: ErrorKind::Busy });
-            return log::info!("{peer:?} refusé : un client regarde déjà");
+            return log::info!("Refused client {peer:?}: another client is already watching");
         }
         if let Err(error) = self.session(channel, peer) {
-            log::info!("fin de la session de {peer:?} : {error}");
+            log::info!("Session with {peer:?} ended: {error}");
         }
         self.is_busy.store(false, Ordering::Release);
     }
@@ -108,7 +110,7 @@ impl Server {
             handshake::server_handshake(&mut channel, &me, &mut *store, &mut |pin| show_pin(pin))
                 .map_err(|error| error.to_string())?
         };
-        log::info!("{:?} connecté depuis {peer:?}", outcome.client.name);
+        log::info!("Client {:?} connected from {peer:?}", outcome.client.name);
         let (mut reader, writer) = channel.split();
         let writer: Writer = Arc::new(Mutex::new(writer));
         let cipher = PacketCipher::new(&outcome.keys.media);
@@ -118,7 +120,7 @@ impl Server {
             match reader.recv::<ClientMessage>().map_err(|error| error.to_string())? {
                 ClientMessage::StartStream { request } => {
                     workers.clear();
-                    let peer_ip = peer.ok_or("adresse du client inconnue")?.ip();
+                    let peer_ip = peer.ok_or("unknown client address")?.ip();
                     let udp_peer = SocketAddr::new(peer_ip, request.udp_port);
                     let started = self.start_stream(&request, udp_peer, &cipher, &keyframe_requested, &writer);
                     match started {
@@ -127,7 +129,7 @@ impl Server {
                             send(&writer, &reply);
                         }
                         Err(error) => {
-                            log::error!("flux impossible : {error}");
+                            log::error!("Cannot start stream: {error}");
                             send(&writer, &ServerMessage::Error { kind: error_kind(&error) });
                         }
                     }
@@ -136,8 +138,11 @@ impl Server {
                 ClientMessage::Ping { client_time_us } => {
                     send(&writer, &ServerMessage::Pong { client_time_us, server_time_us: now_us() });
                 }
+                ClientMessage::ReadLogs { query } => {
+                    send(&writer, &ServerMessage::Logs { page: miroar_logging::read(&query, LOG_PAGE_BYTES) });
+                }
                 ClientMessage::Stop => return Ok(()),
-                _ => return Err("message inattendu".to_owned()),
+                _ => return Err("unexpected message".to_owned()),
             }
         }
     }
@@ -155,7 +160,7 @@ impl Server {
         let video = self.backend.open_video(&wanted)?;
         let format = negotiate(&video.format(), &request.capabilities);
         let color = video.source_color();
-        log::info!("flux vers {udp_peer} : {format:?}, écran {color:?}");
+        log::info!("Streaming to {udp_peer}: {format:?}, display {color:?}");
         let on_error = error_handler(writer.clone());
         let socket = || UdpSocket::bind(("0.0.0.0", 0)).map_err(|error| MediaError::Capture(error.to_string()));
         keyframe_requested.store(true, Ordering::Relaxed);
@@ -176,7 +181,7 @@ impl Server {
                     Some(audio_format)
                 }
                 Err(error) => {
-                    log::warn!("flux sans son : {error}");
+                    log::warn!("Streaming without audio: {error}");
                     None
                 }
             }
@@ -190,7 +195,7 @@ impl Server {
 
 fn send(writer: &Writer, message: &ServerMessage) {
     if let Err(error) = writer.lock().unwrap_or_else(|e| e.into_inner()).send(message) {
-        log::warn!("envoi au client : {error}");
+        log::warn!("Cannot send to client: {error}");
     }
 }
 
@@ -207,7 +212,7 @@ fn stats_handler(writer: Writer) -> StatsHandler {
 
 fn error_handler(writer: Writer) -> ErrorHandler {
     Arc::new(move |error: MediaError| {
-        log::error!("flux interrompu : {error}");
+        log::error!("Stream interrupted: {error}");
         send(&writer, &ServerMessage::Error { kind: error_kind(&error) });
     })
 }

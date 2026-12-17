@@ -80,28 +80,28 @@ impl fmt::Display for VideoReport {
         let fps = f64::from(self.frames) / self.elapsed.as_secs_f64().max(f64::EPSILON);
         write!(
             f,
-            "{} x {} à {} i/s, {:?} {:?}, HDR {} : {} images en {:.1} s ({fps:.0} i/s), {} images clés, {} Ko par image en moyenne, Annex B {}",
+            "{}x{} at {} fps, {:?} {:?}, HDR {}: {} frames in {:.1} s ({fps:.0} fps), {} keyframes, {} KB per frame on average, Annex B {}",
             format.resolution.width,
             format.resolution.height,
             format.fps,
             format.chroma,
             format.bit_depth,
-            if format.hdr { "oui" } else { "non" },
+            if format.hdr { "yes" } else { "no" },
             self.frames,
             self.elapsed.as_secs_f64(),
             self.keyframes,
             self.average_bytes / 1000,
-            if self.is_annex_b { "oui" } else { "non" },
+            if self.is_annex_b { "yes" } else { "no" },
         )?;
         if let Some(qp) = self.average_qp {
-            write!(f, ", QP moyen {qp}")?;
+            write!(f, ", average QP {qp}")?;
         }
         if let Some(color) = &self.color {
             write!(
                 f,
-                " ; écran {}, capture {}, blanc SDR {} nits, crête {} nits",
-                if color.is_hdr_display { "en HDR" } else { "en SDR" },
-                if color.is_hdr_capture { "HDR (FP16)" } else { "8 bits" },
+                "; display {}, capture {}, SDR white {} nits, peak {} nits",
+                if color.is_hdr_display { "HDR" } else { "SDR" },
+                if color.is_hdr_capture { "HDR (FP16)" } else { "8-bit" },
                 color.sdr_white_nits,
                 color.max_luminance_nits,
             )?;

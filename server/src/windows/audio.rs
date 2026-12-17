@@ -71,12 +71,12 @@ pub fn open_loopback() -> Result<Box<dyn AudioStream>, MediaError> {
             let mut queue = PacketQueue { packets: packets_tx, recycled: recycled_rx };
             run_capture_thread(&flag, &mut queue, ready_tx);
         })
-        .map_err(|error| MediaError::Audio(format!("thread de capture : {error}")))?;
+        .map_err(|error| MediaError::Audio(format!("capture thread: {error}")))?;
     let stream = WasapiStream { packets, recycled, stop, thread: Some(thread) };
     match ready.recv() {
         Ok(Ok(())) => Ok(Box::new(stream)),
         Ok(Err(error)) => Err(error),
-        Err(_) => Err(MediaError::Audio("le thread de capture s'est arrêté".to_owned())),
+        Err(_) => Err(MediaError::Audio("capture thread stopped".to_owned())),
     }
 }
 
@@ -94,7 +94,7 @@ impl AudioStream for WasapiStream {
             }
             Ok(Message::Failed(error)) => Err(error),
             Err(RecvTimeoutError::Timeout) => Ok(None),
-            Err(RecvTimeoutError::Disconnected) => Err(MediaError::Audio("capture arrêtée".to_owned())),
+            Err(RecvTimeoutError::Disconnected) => Err(MediaError::Audio("capture stopped".to_owned())),
         }
     }
 }
@@ -123,7 +123,7 @@ impl PacketQueue {
         buffer.clear();
         buffer.extend_from_slice(samples);
         if self.packets.try_send(Message::Packet(buffer, capture_time_us)).is_err() {
-            log::debug!("son : file pleine, paquet jeté");
+            log::debug!("Audio queue full, packet dropped");
         }
     }
 
@@ -153,7 +153,7 @@ fn run_capture_thread(stop: &AtomicBool, queue: &mut PacketQueue, ready: mpsc::S
         match capture.run(stop, queue) {
             Ok(()) => return,
             Err(error) if error.code() == AUDCLNT_E_DEVICE_INVALIDATED => {
-                log::info!("son : la sortie par défaut a changé, réouverture");
+                log::info!("Default audio output changed, reopening capture");
                 thread::sleep(REOPEN_DELAY);
             }
             Err(error) => return queue.fail(audio_error("capture", &error)),
@@ -167,7 +167,7 @@ fn report_open_failure(
     ready: Option<mpsc::Sender<Result<(), MediaError>>>,
     queue: &mut PacketQueue,
 ) {
-    let error = audio_error("sortie par défaut", &error);
+    let error = audio_error("default output", &error);
     match ready {
         Some(ready) => {
             let _ = ready.send(Err(error));
@@ -177,7 +177,7 @@ fn report_open_failure(
 }
 
 fn audio_error(step: &str, error: &windows::core::Error) -> MediaError {
-    MediaError::Audio(format!("{step} : {error}"))
+    MediaError::Audio(format!("{step}: {error}"))
 }
 
 struct ComGuard;
@@ -198,7 +198,7 @@ impl ProAudioPriority {
         // SAFETY: nom de tâche constant terminé par un zéro, `task_index` vit le temps de l'appel.
         let handle = unsafe { AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task_index) };
         if let Err(error) = &handle {
-            log::debug!("son : priorité MMCSS refusée : {error}");
+            log::debug!("Audio MMCSS priority refused: {error}");
         }
         Self(handle.ok())
     }
@@ -254,7 +254,7 @@ impl Capture {
             client.SetEventHandle(event.0)?;
             let capture: IAudioCaptureClient = client.GetService()?;
             let keep_awake = SilencePlayer::start(&device)
-                .inspect_err(|error| log::warn!("son : silence de maintien refusé, trous possibles : {error}"))
+                .inspect_err(|error| log::warn!("Audio keep-alive silence refused, gaps possible: {error}"))
                 .ok();
             Ok(Self { client, capture, event, clock: QpcClock::new()?, keep_awake })
         }

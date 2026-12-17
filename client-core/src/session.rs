@@ -9,6 +9,7 @@ use std::fmt;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -20,6 +21,7 @@ use miroar_protocol::control::{
 use miroar_protocol::crypto::{Key, PacketCipher};
 use miroar_protocol::fec::{CompleteFrame, FrameAssembler};
 use miroar_protocol::handshake::{self, HandshakeError, Identity};
+use miroar_protocol::logs::{LogPage, LogQuery};
 use miroar_protocol::now_us;
 use miroar_protocol::packet::PacketKind;
 use miroar_protocol::video::{SourceColor, VideoFormat};
@@ -34,6 +36,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Sans message du serveur pendant ce temps (il répond à un ping par seconde), la session est perdue.
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
 const PING_INTERVAL: Duration = Duration::from_secs(1);
+const LOG_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const UDP_POLL: Duration = Duration::from_millis(50);
 /// Au plus une demande d'image clé par intervalle : l'encodeur met une image à la produire.
 const KEYFRAME_REQUEST_INTERVAL: Duration = Duration::from_millis(250);
@@ -106,10 +109,10 @@ impl SessionError {
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Connect(error) => write!(f, "connexion impossible : {error}"),
+            Self::Connect(error) => write!(f, "cannot connect: {error}"),
             Self::Handshake(error) => error.fmt(f),
-            Self::Refused(kind) => write!(f, "refusé par le serveur : {kind:?}"),
-            Self::Output(error) => write!(f, "affichage : {error}"),
+            Self::Refused(kind) => write!(f, "refused by the host: {kind:?}"),
+            Self::Output(error) => write!(f, "display: {error}"),
         }
     }
 }
@@ -137,6 +140,9 @@ struct Shared {
     clock: Mutex<ClockSync>,
     /// Dernier bilan de l'encodeur : QP moyen et maximal.
     host_stats: Mutex<Option<HostStats>>,
+    /// One host log read at a time: its reply comes through the control thread.
+    log_query: Mutex<()>,
+    log_reply: Mutex<Option<SyncSender<LogPage>>>,
 }
 
 impl Shared {
@@ -200,7 +206,7 @@ impl Session {
                 _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
             };
         log::info!(
-            "flux de {:?} : {format:?}, parité {parity_percent} %, son {audio:?}, écran {color:?}",
+            "Streaming from {:?}: {format:?}, parity {parity_percent}%, audio {audio:?}, display {color:?}",
             outcome.server.name
         );
 
@@ -208,7 +214,7 @@ impl Session {
         let audio_output = match audio.map(|format| platform.create_audio(&format)) {
             Some(Ok(output)) => Some(output),
             Some(Err(error)) => {
-                log::warn!("son indisponible : {error}");
+                log::warn!("Audio unavailable: {error}");
                 None
             }
             None => None,
@@ -223,6 +229,8 @@ impl Session {
             control,
             clock: Mutex::new(ClockSync::default()),
             host_stats: Mutex::new(None),
+            log_query: Mutex::new(()),
+            log_reply: Mutex::new(None),
         });
         let receiver = MediaReceiver {
             shared: shared.clone(),
@@ -242,7 +250,7 @@ impl Session {
             is_waiting_keyframe: true,
         };
         let threads = vec![
-            spawn("miroar-reception", move || receiver.run()),
+            spawn("miroar-receive", move || receiver.run()),
             spawn_control_reader(shared.clone(), reader),
             spawn_pinger(shared.clone()),
         ];
@@ -252,6 +260,15 @@ impl Session {
 
     pub fn request_keyframe(&self) {
         let _ = self.shared.send(&ClientMessage::RequestKeyframe);
+    }
+
+    /// A page of the host's logs; an error if the host does not answer in time.
+    pub fn read_host_logs(&self, query: LogQuery) -> io::Result<LogPage> {
+        let _one_at_a_time = self.shared.log_query.lock().unwrap_or_else(|e| e.into_inner());
+        let (reply, page) = mpsc::sync_channel(1);
+        *self.shared.log_reply.lock().unwrap_or_else(|e| e.into_inner()) = Some(reply);
+        self.shared.send(&ClientMessage::ReadLogs { query })?;
+        page.recv_timeout(LOG_REPLY_TIMEOUT).map_err(|_| io::Error::from(io::ErrorKind::TimedOut))
     }
 
     pub fn stop(self) {
@@ -269,7 +286,7 @@ impl Drop for Session {
 }
 
 fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> JoinHandle<()> {
-    thread::Builder::new().name(name.to_owned()).spawn(run).expect("thread de session")
+    thread::Builder::new().name(name.to_owned()).spawn(run).expect("spawn session thread")
 }
 
 fn bind_udp(server: IpAddr) -> io::Result<UdpSocket> {
@@ -286,15 +303,15 @@ fn bind_udp(server: IpAddr) -> io::Result<UdpSocket> {
 fn enlarge_receive_buffer(socket: &UdpSocket) {
     let socket = socket2::SockRef::from(socket);
     if !SOCKET_BUFFER_SIZES.iter().any(|&size| socket.set_recv_buffer_size(size).is_ok()) {
-        log::warn!("réception UDP : file agrandie refusée, taille par défaut");
+        log::warn!("UDP receive buffer enlargement refused, using default size");
     }
     if let Ok(size) = socket.recv_buffer_size() {
-        log::info!("réception UDP : file de {} Ko", size / 1024);
+        log::info!("UDP receive buffer: {} KB", size / 1024);
     }
 }
 
 fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream>) -> JoinHandle<()> {
-    spawn("miroar-controle", move || {
+    spawn("miroar-control", move || {
         while !shared.is_stopped() {
             match reader.recv::<ServerMessage>() {
                 Ok(ServerMessage::Pong { client_time_us, server_time_us }) => {
@@ -306,6 +323,11 @@ fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream
                 }
                 Ok(ServerMessage::HostStats(stats)) => {
                     *shared.host_stats.lock().unwrap_or_else(|e| e.into_inner()) = Some(stats);
+                }
+                Ok(ServerMessage::Logs { page }) => {
+                    if let Some(reply) = shared.log_reply.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                        let _ = reply.try_send(page);
+                    }
                 }
                 Ok(ServerMessage::Error { kind }) => return shared.end(EndReason::ServerError { kind }),
                 Ok(_) => {}
@@ -413,7 +435,7 @@ impl MediaReceiver {
                 self.is_waiting_keyframe = true;
                 self.request_keyframe();
             }
-            Err(OutputError::Failed(detail)) => log::warn!("image {} : {detail}", frame.frame_index),
+            Err(OutputError::Failed(detail)) => log::warn!("Frame {}: {detail}", frame.frame_index),
         }
     }
 
@@ -434,7 +456,7 @@ impl MediaReceiver {
         if stats.glitches() > self.audio_glitches_logged {
             self.audio_glitches_logged = stats.glitches();
             log::info!(
-                "son : {} manques, {} trop-pleins, {} paquets perdus ; tampon {:.1} ms (cible {:.1}), dérive {:+.0} ppm",
+                "Audio: {} underruns, {} overflows, {} packets lost; buffer {:.1} ms (target {:.1}), drift {:+.0} ppm",
                 stats.underruns,
                 stats.overflows,
                 stats.packets_lost,

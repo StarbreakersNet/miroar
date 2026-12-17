@@ -34,7 +34,7 @@ pub struct Gpu {
 }
 
 pub fn capture_error(call: &'static str) -> impl Fn(windows::core::Error) -> MediaError {
-    move |error| MediaError::Capture(format!("{call} : {error}"))
+    move |error| MediaError::Capture(format!("{call}: {error}"))
 }
 
 /// `display` : index de l'écran, toutes cartes confondues, dans l'ordre de DXGI.
@@ -46,14 +46,12 @@ pub fn open(display: u32) -> Result<Gpu, MediaError> {
     let desc = unsafe { adapter.GetDesc1() }.map_err(capture_error("GetDesc1"))?;
     let name = String::from_utf16_lossy(&desc.Description).trim_end_matches('\0').to_owned();
     if desc.VendorId != NVIDIA_VENDOR_ID {
-        return Err(MediaError::Encoder(format!(
-            "l'écran {display} est branché sur {name:?}, pas sur une carte NVIDIA"
-        )));
+        return Err(MediaError::Encoder(format!("display {display} is connected to {name:?}, not to an NVIDIA GPU")));
     }
     let adapter: IDXGIAdapter = adapter.cast().map_err(capture_error("IDXGIAdapter"))?;
     let (device, context) = create_device(&adapter)?;
     let has_priority = raise_priority(&device);
-    log::info!("capture de l'écran {display} sur {name:?}");
+    log::info!("Capturing display {display} on {name:?}");
     Ok(Gpu { adapter, output, device, context, has_priority })
 }
 
@@ -70,7 +68,7 @@ fn find_output(factory: &IDXGIFactory1, display: u32) -> Result<(IDXGIAdapter1, 
             count += 1;
         }
     }
-    Err(MediaError::Capture(format!("écran {display} introuvable : {count} écran(s) branché(s)")))
+    Err(MediaError::Capture(format!("display {display} not found: {count} display(s) connected")))
 }
 
 fn create_device(adapter: &IDXGIAdapter) -> Result<(ID3D11Device, ID3D11DeviceContext), MediaError> {
@@ -92,7 +90,7 @@ fn create_device(adapter: &IDXGIAdapter) -> Result<(ID3D11Device, ID3D11DeviceCo
     .map_err(capture_error("D3D11CreateDevice"))?;
     match (device, context) {
         (Some(device), Some(context)) => Ok((device, context)),
-        _ => Err(MediaError::Capture("D3D11CreateDevice : aucun périphérique rendu".to_owned())),
+        _ => Err(MediaError::Capture("D3D11CreateDevice: no device returned".to_owned())),
     }
 }
 
@@ -101,15 +99,15 @@ fn create_device(adapter: &IDXGIAdapter) -> Result<(ID3D11Device, ID3D11DeviceCo
 fn raise_priority(device: &ID3D11Device) -> bool {
     let process = raise_process_priority();
     match &process {
-        Ok(()) => log::info!("priorité GPU haute accordée au serveur"),
-        Err(error) => log::warn!("priorité GPU haute refusée, le jeu peut ralentir le flux : {error}"),
+        Ok(()) => log::info!("High GPU priority granted to the host"),
+        Err(error) => log::warn!("High GPU priority refused, games may slow the stream down: {error}"),
     }
     let thread = device
         .cast::<IDXGIDevice>()
         // SAFETY: `dxgi` est l'interface DXGI du périphérique, valide.
         .and_then(|dxgi| unsafe { dxgi.SetGPUThreadPriority(GPU_THREAD_PRIORITY) });
     if let Err(error) = thread {
-        log::info!("priorité du fil GPU inchangée (il faut lancer le serveur en administrateur) : {error}");
+        log::info!("GPU thread priority unchanged (run the host as administrator to raise it): {error}");
     }
     process.is_ok()
 }

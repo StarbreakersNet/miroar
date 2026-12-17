@@ -25,7 +25,7 @@ pub struct PairingError;
 
 impl fmt::Display for PairingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "échange d'appairage invalide")
+        write!(f, "invalid pairing exchange")
     }
 }
 

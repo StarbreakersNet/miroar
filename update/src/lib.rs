@@ -50,7 +50,7 @@ impl Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:?} : {}", self.kind, self.message)
+        write!(f, "{:?}: {}", self.kind, self.message)
     }
 }
 
@@ -165,10 +165,10 @@ impl Updater {
     /// Le programme doit ensuite se relancer, ou simplement quitter.
     pub fn install(&self) -> Result<PathBuf, Error> {
         let (archive, version) = self.take_ready()?;
-        log::info!("installation de la version {version:?}");
+        log::info!("Installing version {version:?}");
         let work = self.work_dir().join("extract");
         install::install(self.program, &archive, &work).map_err(|message| {
-            log::error!("installation de la version {version:?} impossible : {message}");
+            log::error!("Cannot install version {version:?}: {message}");
             let error = Error::new(ErrorKind::InstallFailed, message);
             self.set_state(State::Failed { error: error.clone() });
             error
@@ -239,7 +239,7 @@ impl Updater {
             Ok(Some(release)) => self.fetch_release(release),
             Ok(None) => self.finish(State::UpToDate),
             Err(error) => {
-                log::warn!("recherche de mise à jour : {error}");
+                log::warn!("Update check failed: {error}");
                 self.finish(State::Failed { error });
             }
         }
@@ -256,7 +256,7 @@ impl Updater {
     }
 
     fn fetch_release(&self, release: release::Release) {
-        log::info!("nouvelle version disponible : {:?}", release.version);
+        log::info!("New version available: {:?}", release.version);
         let available = State::Available {
             version: release.version.clone(),
             notes: release.notes.clone(),
@@ -267,12 +267,12 @@ impl Updater {
         };
         match self.download(&release, &archive) {
             Ok(path) => {
-                log::info!("version {:?} téléchargée et vérifiée : prête à installer", release.version);
+                log::info!("Version {:?} downloaded and verified, ready to install", release.version);
                 self.shared().archive = Some(path);
                 self.finish(State::Ready { version: release.version, notes: release.notes, url: release.url });
             }
             Err(error) => {
-                log::warn!("téléchargement de la mise à jour : {error}");
+                log::warn!("Update download failed: {error}");
                 self.finish(available);
             }
         }
@@ -295,12 +295,12 @@ impl Updater {
 
     fn expected_checksum(&self, release: &release::Release, name: &str) -> Result<Option<String>, Error> {
         let Some(sums) = &release.sums else {
-            log::warn!("pas de fichier {} dans la Release : seule la taille est vérifiée", release::SUMS);
+            log::warn!("No {} file in the release: only the size is checked", release::SUMS);
             return Ok(None);
         };
         let text = fetch::text(&sums.browser_download_url, &self.user_agent())?;
         release::checksum_for(&text, name).map(Some).ok_or_else(|| {
-            Error::new(ErrorKind::ChecksumMismatch, format!("{} : pas d'empreinte pour {name}", release::SUMS))
+            Error::new(ErrorKind::ChecksumMismatch, format!("{}: no checksum for {name}", release::SUMS))
         })
     }
 
@@ -308,7 +308,7 @@ impl Updater {
         let (archive, version) = {
             let mut shared = self.shared();
             let (Some(archive), State::Ready { version, .. }) = (shared.archive.take(), shared.state.clone()) else {
-                return Err(Error::new(ErrorKind::NothingToInstall, "aucune mise à jour prête"));
+                return Err(Error::new(ErrorKind::NothingToInstall, "no update ready"));
             };
             shared.state = State::Installing { version: version.clone() };
             (archive, version)
@@ -321,7 +321,7 @@ impl Updater {
 fn verify(path: &Path, size: u64, expected: Option<&str>) -> Result<(), Error> {
     let data = std::fs::read(path).map_err(|error| Error::new(ErrorKind::DownloadFailed, error))?;
     if data.len() as u64 != size {
-        let message = format!("{} octets au lieu de {size}", data.len());
+        let message = format!("{} bytes instead of {size}", data.len());
         return Err(Error::new(ErrorKind::DownloadFailed, message));
     }
     if expected.is_some_and(|expected| release::hex(&Sha256::digest(&data)) != expected) {

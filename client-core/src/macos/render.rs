@@ -46,7 +46,7 @@ const DRAWABLE_COUNT: usize = 3;
 pub type Device = Retained<ProtocolObject<dyn MTLDevice>>;
 
 pub fn default_device() -> Result<Device, OutputError> {
-    MTLCreateSystemDefaultDevice().ok_or_else(|| OutputError::Failed("aucun GPU Metal".to_owned()))
+    MTLCreateSystemDefaultDevice().ok_or_else(|| OutputError::Failed("no Metal GPU".to_owned()))
 }
 
 /// Blanc de référence du HDR (BT.2408), si le PC n'a pas donné le sien.
@@ -151,12 +151,12 @@ impl Renderer {
         presented: Arc<AtomicU64>,
     ) -> Result<Self, OutputError> {
         let failed = |what: &str| OutputError::Failed(format!("Metal : {what}"));
-        let queue = device.newCommandQueue().ok_or_else(|| failed("file de commandes"))?;
+        let queue = device.newCommandQueue().ok_or_else(|| failed("command queue"))?;
         let pipeline = pipeline(device, output.pixel_format())?;
         let mut cache: *mut CVMetalTextureCache = ptr::null_mut();
         // SAFETY: `device` est valide ; le cache créé est rendu à l'appelant.
         let status = unsafe { CVMetalTextureCache::create(None, None, device, None, NonNull::from(&mut cache)) };
-        let cache = NonNull::new(cache).filter(|_| status == 0).ok_or_else(|| failed("cache de textures"))?;
+        let cache = NonNull::new(cache).filter(|_| status == 0).ok_or_else(|| failed("texture cache"))?;
         // SAFETY: cache créé ci-dessus, à libérer par l'appelant.
         let cache = unsafe { CFRetained::from_raw(cache) };
         Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, pq_scale: output.pq_scale(), presented })
@@ -172,7 +172,7 @@ impl Renderer {
     fn draw(&self, frame: DecodedFrame) {
         let image = frame.image();
         let Some(planes) = Planes::of(CVPixelBufferGetPixelFormatType(image)) else {
-            log::warn!("format d'image inattendu : {:#x}", CVPixelBufferGetPixelFormatType(image));
+            log::warn!("Unexpected pixel format: {:#x}", CVPixelBufferGetPixelFormatType(image));
             return;
         };
         let (Some(luma), Some(chroma)) =
@@ -264,7 +264,7 @@ fn pipeline(
     let failed = |what: &str| OutputError::Failed(format!("Metal : {what}"));
     let library = device
         .newLibraryWithSource_options_error(&NSString::from_str(SHADER), None)
-        .map_err(|error| failed(&format!("shader : {error}")))?;
+        .map_err(|error| failed(&format!("shader: {error}")))?;
     let vertex =
         library.newFunctionWithName(&NSString::from_str("fullscreen_vertex")).ok_or_else(|| failed("vertex"))?;
     let fragment =
@@ -276,7 +276,7 @@ fn pipeline(
     unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) }.setPixelFormat(pixel_format);
     device
         .newRenderPipelineStateWithDescriptor_error(&descriptor)
-        .map_err(|error| failed(&format!("pipeline : {error}")))
+        .map_err(|error| failed(&format!("pipeline: {error}")))
 }
 
 /// Matrice YCbCr → R'G'B' (en colonnes), décalage et échelle du PQ, au format de `Conversion` dans `ycbcr.metal`.

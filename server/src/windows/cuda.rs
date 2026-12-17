@@ -96,7 +96,7 @@ impl Functions {
 }
 
 fn check(result: CuResult, call: &str) -> Result<(), MediaError> {
-    if result == CUDA_SUCCESS { Ok(()) } else { Err(MediaError::Encoder(format!("{call} : erreur CUDA {result}"))) }
+    if result == CUDA_SUCCESS { Ok(()) } else { Err(MediaError::Encoder(format!("{call}: CUDA error {result}"))) }
 }
 
 /// Le contexte CUDA de la carte qui capture, la texture des plans enregistrée, et le tampon que lit NVENC.
@@ -253,11 +253,11 @@ impl Drop for CudaInterop {
             Ok(())
         });
         if let Err(error) = released {
-            log::warn!("libération CUDA : {error}");
+            log::warn!("Cannot release CUDA resources: {error}");
         }
         // SAFETY: plus rien n'utilise le contexte.
         if let Err(error) = check(unsafe { (self.functions.ctx_destroy)(self.context) }, "cuCtxDestroy") {
-            log::warn!("libération CUDA : {error}");
+            log::warn!("Cannot release CUDA resources: {error}");
         }
     }
 }

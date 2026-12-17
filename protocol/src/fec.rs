@@ -38,8 +38,8 @@ pub enum FecError {
 impl fmt::Display for FecError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::FrameTooLarge(len) => write!(f, "image de {len} octets, trop grande pour un envoi"),
-            Self::Codec => write!(f, "échec du codage Reed-Solomon"),
+            Self::FrameTooLarge(len) => write!(f, "frame of {len} bytes, too large to send"),
+            Self::Codec => write!(f, "Reed-Solomon coding failed"),
         }
     }
 }
@@ -259,7 +259,7 @@ impl FrameAssembler {
 
     fn complete(&mut self, frame_index: u32) -> Option<CompleteFrame> {
         let mut newer = self.pending.split_off(&frame_index);
-        let mut frame = newer.remove(&frame_index).expect("image en attente");
+        let mut frame = newer.remove(&frame_index).expect("pending frame");
         let was_recovered = frame.data_received < frame.data_shards();
         if was_recovered && !self.recover(&mut frame) {
             self.pending.insert(frame_index, frame);

@@ -21,8 +21,8 @@ path = "src/main.rs"
 
 [dependencies]
 dirs = "7.0.0"
-env_logger.workspace = true
 log.workspace = true
+miroar-logging.workspace = true
 miroar-protocol.workspace = true
 miroar-update.workspace = true
 quinn-udp = { version = "0.6.3", default-features = false, features = ["log"] }

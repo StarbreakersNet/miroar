@@ -65,10 +65,10 @@ struct DatagramBatch {
 impl DatagramBatch {
     fn new(socket: UdpSocket, peer: SocketAddr) -> Self {
         let state = UdpSocketState::new((&socket).into())
-            .inspect_err(|error| log::warn!("envoi UDP groupé indisponible ({error})"))
+            .inspect_err(|error| log::warn!("Batched UDP send unavailable ({error})"))
             .ok();
         let max_datagrams = state.as_ref().map_or(1, |state| state.max_gso_segments().min(MAX_BATCH_DATAGRAMS));
-        log::info!("envoi UDP : jusqu'à {max_datagrams} datagramme(s) par appel");
+        log::info!("UDP send: up to {max_datagrams} datagram(s) per call");
         Self {
             socket,
             state,
@@ -102,7 +102,7 @@ impl DatagramBatch {
             match self.send_segmented() {
                 Ok(()) => return Ok(()),
                 Err(error) => {
-                    log::warn!("envoi UDP groupé refusé ({error}) : un datagramme par appel désormais");
+                    log::warn!("Batched UDP send refused ({error}): falling back to one datagram per call");
                     self.max_datagrams = 1;
                 }
             }
@@ -131,7 +131,7 @@ const SEND_BUFFER: usize = 4 * 1024 * 1024;
 
 fn enlarge_send_buffer(socket: &UdpSocket) {
     if let Err(error) = socket2::SockRef::from(socket).set_send_buffer_size(SEND_BUFFER) {
-        log::warn!("envoi UDP : file agrandie refusée ({error}), taille par défaut");
+        log::warn!("UDP send buffer enlargement refused ({error}), using default size");
     }
 }
 
@@ -228,7 +228,7 @@ impl Worker {
     fn spawn(name: &str, run: impl FnOnce(Arc<AtomicBool>) + Send + 'static) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
-        let handle = thread::Builder::new().name(name.to_owned()).spawn(move || run(flag)).expect("thread d'envoi");
+        let handle = thread::Builder::new().name(name.to_owned()).spawn(move || run(flag)).expect("spawn send thread");
         Self { stop, handle: Some(handle) }
     }
 }
@@ -269,7 +269,7 @@ pub fn spawn_video(
         loop_state.run(&stop);
     });
     let sending =
-        Worker::spawn("miroar-envoi", move |stop| send_loop(sender, parity_percent, &outgoing_rx, &sent_tx, &stop));
+        Worker::spawn("miroar-send", move |stop| send_loop(sender, parity_percent, &outgoing_rx, &sent_tx, &stop));
     vec![encoder, sending]
 }
 
@@ -337,7 +337,7 @@ fn send_loop(
         };
         let start = Instant::now();
         if let Err(error) = sender.send(frame.info, &frame.data, parity_percent) {
-            log::warn!("envoi de l'image {} : {error}", frame.info.frame_index);
+            log::warn!("Cannot send frame {}: {error}", frame.info.frame_index);
         }
         if sent.send(Sent { data: frame.data, send_time: start.elapsed() }).is_err() {
             return;
@@ -359,7 +359,7 @@ pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, o
             let info =
                 FrameInfo { kind: PacketKind::Audio, frame_index: sequence, capture_time_us, is_keyframe: false };
             if let Err(error) = sender.send(info, &bytes, 0) {
-                log::warn!("envoi du son : {error}");
+                log::warn!("Cannot send audio: {error}");
             }
             sequence = sequence.wrapping_add(1);
         }

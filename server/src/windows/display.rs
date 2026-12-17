@@ -63,7 +63,7 @@ pub fn query(output: &IDXGIOutput1) -> DisplayColor {
     let is_hdr = desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
     let sdr_white_nits = sdr_white_level(&desc.DeviceName).unwrap_or_else(|| {
         if is_hdr {
-            log::warn!("blanc SDR de l'écran illisible : {DEFAULT_SDR_WHITE_NITS} nits supposés");
+            log::warn!("Cannot read display SDR white level, assuming {DEFAULT_SDR_WHITE_NITS} nits");
         }
         DEFAULT_SDR_WHITE_NITS
     });

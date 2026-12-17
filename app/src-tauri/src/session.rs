@@ -25,7 +25,8 @@ const EVENT_SESSION: &str = "session-event";
 
 #[derive(Default)]
 pub struct ActiveSession {
-    session: Mutex<Option<Session>>,
+    /// Shared with an ongoing host log read, which can delay its end by a few seconds.
+    session: Mutex<Option<Arc<Session>>>,
     pin: Mutex<Option<Sender<Option<String>>>>,
 }
 
@@ -71,8 +72,13 @@ pub async fn disconnect(app: AppHandle) {
 async fn stop_active(app: &AppHandle) {
     let session = app.state::<ActiveSession>().session.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(session) = session {
-        let _ = tauri::async_runtime::spawn_blocking(move || session.stop()).await;
+        let _ = tauri::async_runtime::spawn_blocking(move || drop(session)).await;
     }
+}
+
+/// The current session, to read its host's logs.
+pub fn current(app: &AppHandle) -> Option<Arc<Session>> {
+    app.state::<ActiveSession>().session.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInfo, CommandError> {
@@ -98,7 +104,7 @@ fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInf
         *active.pin.lock().unwrap_or_else(|e| e.into_inner()) = Some(pin_sender.clone());
         let request = PinRequest { address, host_name: host_name.clone() };
         if let Err(error) = app.emit(EVENT_PIN_REQUESTED, request) {
-            log::error!("demande de PIN impossible à afficher : {error}");
+            log::error!("Cannot show the PIN request: {error}");
             return None;
         }
         pin_receiver.recv_timeout(PIN_TIMEOUT).ok().flatten()
@@ -106,7 +112,7 @@ fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInf
     let events = app.clone();
     let on_event: EventHandler = Arc::new(move |event: SessionEvent| {
         if let Err(error) = events.emit(EVENT_SESSION, &event) {
-            log::warn!("événement de session perdu : {error}");
+            log::warn!("Session event lost: {error}");
         }
     });
 
@@ -117,14 +123,14 @@ fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInf
         if matches!(error.code().as_str(), "notPaired" | "authFailed") {
             store.lock().forget_pairing(address);
         }
-        log::warn!("connexion à {address} : {error}");
+        log::warn!("Connection to {address} failed: {error}");
         command_error(&error)
     })?;
 
     if secret != Some(connected.secret) {
         store.lock().save_pairing(address, &connected.server.id, &connected.secret);
     }
-    *active.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+    *active.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(session));
     Ok(ConnectedInfo {
         address,
         server_name: connected.server.name,

@@ -54,10 +54,10 @@ pub fn create_output(format: &AudioFormat) -> Result<Box<dyn AudioOutput>, Outpu
         headroom_ms: HEADROOM_MS,
     })));
     let unit =
-        start_unit(format, buffer.clone()).map_err(|error| OutputError::Failed(format!("CoreAudio : {error}")))?;
+        start_unit(format, buffer.clone()).map_err(|error| OutputError::Failed(format!("CoreAudio: {error}")))?;
     let output_ms = get_default_device_id(false).and_then(output_latency_ms);
-    let latency = output_ms.map_or_else(|| "inconnue".to_owned(), |ms| format!("{ms:.1} ms"));
-    log::info!("son : sortie CoreAudio ouverte ({format:?}), latence de la sortie {latency}");
+    let latency = output_ms.map_or_else(|| "unknown".to_owned(), |ms| format!("{ms:.1} ms"));
+    log::info!("Audio output opened ({format:?}), output latency {latency}");
     Ok(Box::new(CoreAudioOutput { buffer, output_ms, _unit: unit }))
 }
 
@@ -86,7 +86,7 @@ impl Drop for CoreAudioOutput {
     fn drop(&mut self) {
         let stats = self.lock().stats();
         log::info!(
-            "son : fermé ({} manques, {} trop-pleins, cible {:.1} ms, dérive {:+.0} ppm)",
+            "Audio output closed ({} underruns, {} overflows, target {:.1} ms, drift {:+.0} ppm)",
             stats.underruns,
             stats.overflows,
             stats.target_ms,
@@ -101,7 +101,7 @@ fn start_unit(format: &AudioFormat, buffer: Arc<Mutex<JitterBuffer>>) -> Result<
     if let Err(error) =
         unit.set_property(kAudioDevicePropertyBufferFrameSize, Scope::Global, Element::Output, Some(&IO_FRAMES))
     {
-        log::warn!("son : bloc de {IO_FRAMES} trames refusé, bloc par défaut : {error}");
+        log::warn!("Audio I/O size of {IO_FRAMES} frames refused, using default: {error}");
     }
     unit.set_render_callback(move |args: RenderArgs| {
         buffer.lock().unwrap_or_else(|error| error.into_inner()).pull(args.data.buffer);

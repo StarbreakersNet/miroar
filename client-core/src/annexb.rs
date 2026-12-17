@@ -69,7 +69,7 @@ pub fn to_length_prefixed(data: &[u8], out: &mut Vec<u8>) {
         if matches!(nal_type(unit), Some(VPS | SPS | PPS | ACCESS_UNIT_DELIMITER)) {
             continue;
         }
-        let len = u32::try_from(unit.len()).expect("une unité NAL tient sur 32 bits");
+        let len = u32::try_from(unit.len()).expect("a NAL unit fits in 32 bits");
         out.extend_from_slice(&len.to_be_bytes());
         out.extend_from_slice(unit);
     }

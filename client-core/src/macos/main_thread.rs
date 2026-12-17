@@ -25,7 +25,7 @@ impl<T: 'static> OnMain<T> {
     }
 
     pub fn get(&self, _mtm: MainThreadMarker) -> &T {
-        self.0.as_ref().expect("la valeur n'est retirée que par Drop")
+        self.0.as_ref().expect("the value is only taken by Drop")
     }
 
     /// Exécute `work` plus tard sur le thread principal, si la valeur vit encore.

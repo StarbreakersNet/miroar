@@ -69,14 +69,14 @@ pub enum PacketError {
 impl fmt::Display for PacketError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::TooShort(len) => write!(f, "paquet trop court ({len} octets)"),
-            Self::BadMagic => write!(f, "paquet étranger à Miroar"),
+            Self::TooShort(len) => write!(f, "packet too short ({len} bytes)"),
+            Self::BadMagic => write!(f, "not a Miroar packet"),
             Self::UnsupportedVersion(version) => {
-                write!(f, "version du protocole {version}, {PROTOCOL_VERSION} attendue")
+                write!(f, "protocol version {version}, expected {PROTOCOL_VERSION}")
             }
-            Self::UnknownKind(kind) => write!(f, "type de paquet inconnu ({kind})"),
+            Self::UnknownKind(kind) => write!(f, "unknown packet type ({kind})"),
             Self::InvalidShard { index, data, parity } => {
-                write!(f, "fragment {index} sur {data} de données et {parity} de parité")
+                write!(f, "shard {index} out of {data} data and {parity} parity")
             }
         }
     }
@@ -133,7 +133,7 @@ impl PacketHeader {
 }
 
 fn array<const N: usize>(bytes: &[u8]) -> [u8; N] {
-    bytes.try_into().expect("tranche de la bonne taille")
+    bytes.try_into().expect("slice of the right length")
 }
 
 #[cfg(test)]

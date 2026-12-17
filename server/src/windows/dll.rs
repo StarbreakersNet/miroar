@@ -19,7 +19,7 @@ impl Library {
     pub fn load(name: &'static str) -> Result<Self, String> {
         // SAFETY: les DLL chargées ici sont celles du pilote, sans contrainte d'initialisation.
         let module = unsafe { LoadLibraryExW(&HSTRING::from(name), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }
-            .map_err(|error| format!("{name} introuvable (pilote NVIDIA absent ?) : {error}"))?;
+            .map_err(|error| format!("{name} not found (NVIDIA driver missing?): {error}"))?;
         Ok(Self { module, name })
     }
 
@@ -31,7 +31,7 @@ impl Library {
         debug_assert!(symbol.ends_with('\0'));
         // SAFETY: `symbol` est une chaîne C terminée par `\0`, `module` reste chargé tant que `self` vit.
         let address = unsafe { GetProcAddress(self.module, PCSTR(symbol.as_ptr())) };
-        let address = address.ok_or_else(|| format!("{} : {} absent", self.name, symbol.trim_end_matches('\0')))?;
+        let address = address.ok_or_else(|| format!("{}: {} missing", self.name, symbol.trim_end_matches('\0')))?;
         // SAFETY: l'appelant garantit que `T` est le type de ce symbole ; les tailles sont égales.
         Ok(unsafe { mem::transmute_copy(&address) })
     }
@@ -41,7 +41,7 @@ impl Drop for Library {
     fn drop(&mut self) {
         // SAFETY: `module` vient de LoadLibraryExW ; plus aucun pointeur de fonction n'est utilisé après.
         if let Err(error) = unsafe { FreeLibrary(self.module) } {
-            log::warn!("libération de {:?} : {error}", self.name);
+            log::warn!("Cannot unload {:?}: {error}", self.name);
         }
     }
 }

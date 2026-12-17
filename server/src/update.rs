@@ -29,7 +29,7 @@ fn install_and_relaunch(updater: &Updater, server: &Server) {
     match updater.install() {
         Ok(exe) => relaunch(&exe),
         Err(error) => {
-            log::error!("mise à jour du serveur : {error}");
+            log::error!("Host update failed: {error}");
             server.end_update_reservation();
         }
     }
@@ -37,10 +37,11 @@ fn install_and_relaunch(updater: &Updater, server: &Server) {
 
 /// Le nouveau serveur attend que l'ancien libère le port (voir `main.rs`).
 fn relaunch(exe: &Path) -> ! {
-    log::info!("mise à jour installée : redémarrage du serveur");
+    log::info!("Update installed, restarting the host");
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let Err(error) = miroar_update::relaunch(exe, &args) {
-        log::error!("relance de {exe:?} impossible : {error} ; relancez le serveur à la main");
+        log::error!("Cannot relaunch {exe:?}: {error}; restart the host manually");
     }
+    miroar_logging::flush();
     std::process::exit(0);
 }

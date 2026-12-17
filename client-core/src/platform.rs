@@ -52,7 +52,7 @@ pub enum OutputError {
 impl fmt::Display for OutputError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NeedKeyframe => write!(f, "en attente d'une image clé"),
+            Self::NeedKeyframe => write!(f, "waiting for a keyframe"),
             Self::Failed(detail) => write!(f, "{detail}"),
         }
     }

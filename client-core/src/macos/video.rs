@@ -53,10 +53,10 @@ impl MacVideo {
         let slot = Arc::new(FrameSlot::default());
         let render_slot = slot.clone();
         let renderer = thread::Builder::new()
-            .name("miroar-rendu".to_owned())
+            .name("miroar-render".to_owned())
             .spawn(move || renderer.run(&render_slot))
-            .map_err(|error| OutputError::Failed(format!("thread de rendu : {error}")))?;
-        log::info!("fenêtre du flux ouverte : {options:?}, {output:?}");
+            .map_err(|error| OutputError::Failed(format!("render thread: {error}")))?;
+        log::info!("Stream window opened: {options:?}, {output:?}");
         Ok(Self {
             decoder: Decoder::new(format, slot.clone()),
             slot,

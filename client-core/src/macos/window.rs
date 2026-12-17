@@ -28,8 +28,8 @@ use crate::platform::{OutputError, WindowMode, WindowOptions};
 const TITLE: &str = "Miroar";
 const ESCAPE_KEY: u16 = 53;
 const STATS_MARGIN: CGFloat = 8.0;
-const STATS_HEIGHT: CGFloat = 20.0;
-const STATS_WIDTH: CGFloat = 460.0;
+const STATS_HEIGHT: CGFloat = 36.0;
+const STATS_WIDTH: CGFloat = 620.0;
 const STATS_FONT_SIZE: CGFloat = 12.0;
 
 define_class!(

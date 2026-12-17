@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use miroar_protocol::video::{BitDepth, ChromaSampling, SourceColor, VideoFormat};
 use serde::Serialize;
 
 const WINDOW: Duration = Duration::from_secs(1);
@@ -19,6 +20,9 @@ pub struct StreamStats {
     pub network_latency_ms: Option<f64>,
     pub decode_ms: Option<f64>,
     pub rtt_ms: Option<f64>,
+    /// QP moyen et maximal de l'encodeur du PC sur la dernière seconde : plus bas, plus fidèle.
+    pub encoder_qp: Option<u16>,
+    pub encoder_qp_max: Option<u16>,
 }
 
 /// Images, octets et latences reçus sur une fenêtre d'une seconde.
@@ -73,7 +77,36 @@ pub fn overlay_text(stats: &StreamStats) -> String {
     if let Some(decode) = stats.decode_ms {
         parts.push(format!("déc. {decode:.1} ms"));
     }
+    if let (Some(average), Some(max)) = (stats.encoder_qp, stats.encoder_qp_max) {
+        parts.push(format!("QP {average} (max {max})"));
+    }
     parts.push(format!("pertes {}", stats.frames_lost));
+    parts.join(" · ")
+}
+
+/// Seconde ligne de la surcouche : ce qui est affiché, et l'état de l'écran du PC.
+pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>) -> String {
+    let chroma = match format.chroma {
+        ChromaSampling::Yuv444 => "4:4:4",
+        ChromaSampling::Yuv420 => "4:2:0",
+    };
+    let bits = match format.bit_depth {
+        BitDepth::Eight => 8,
+        BitDepth::Ten => 10,
+    };
+    let signal = if format.hdr { "HDR10 PQ BT.2020" } else { "SDR sRGB BT.709" };
+    let mut parts = vec![format!("{signal} {chroma} {bits} bits")];
+    if let Some(color) = color {
+        let capture = if color.is_hdr_capture { "HDR" } else { "8 bits" };
+        parts.push(if color.is_hdr_display {
+            format!("PC en HDR, capture {capture}, blanc SDR {} nits", color.sdr_white_nits)
+        } else {
+            "PC en SDR".to_owned()
+        });
+        if color.is_hdr_display && color.max_luminance_nits > 0 {
+            parts.push(format!("crête {} nits", color.max_luminance_nits));
+        }
+    }
     parts.join(" · ")
 }
 
@@ -109,5 +142,25 @@ mod tests {
         let stats =
             StreamStats { fps: 164.6, bitrate_mbps: 498.2, network_latency_ms: Some(4.25), ..Default::default() };
         assert_eq!(overlay_text(&stats), "165 i/s · 498 Mbit/s · 4.2 ms · pertes 0");
+        let with_qp = StreamStats { encoder_qp: Some(14), encoder_qp_max: Some(21), ..stats };
+        assert_eq!(overlay_text(&with_qp), "165 i/s · 498 Mbit/s · 4.2 ms · QP 14 (max 21) · pertes 0");
+    }
+
+    #[test]
+    fn color_line_describes_signal_and_pc_display() {
+        let color = SourceColor {
+            is_hdr_display: true,
+            is_hdr_capture: true,
+            sdr_white_nits: 240,
+            max_luminance_nits: 1000,
+            max_full_frame_nits: 400,
+            min_luminance_millinits: 5,
+        };
+        let hdr = VideoFormat { hdr: true, ..VideoFormat::default() };
+        assert_eq!(
+            color_text(&hdr, Some(&color)),
+            "HDR10 PQ BT.2020 4:4:4 10 bits · PC en HDR, capture HDR, blanc SDR 240 nits · crête 1000 nits"
+        );
+        assert_eq!(color_text(&VideoFormat::default(), None), "SDR sRGB BT.709 4:4:4 10 bits");
     }
 }

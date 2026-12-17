@@ -58,6 +58,23 @@ pub struct VideoFormat {
     pub bitrate_kbps: u32,
 }
 
+/// État couleur de l'écran capturé sur le PC, annoncé au début du flux : le client s'en sert
+/// pour caler le blanc du bureau sur le sien en HDR, et l'affiche dans ses statistiques.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceColor {
+    /// Windows affiche l'écran en HDR.
+    pub is_hdr_display: bool,
+    /// Le bureau est capturé tel que Windows le compose en HDR, sans sa conversion en 8 bits.
+    pub is_hdr_capture: bool,
+    /// Blanc des applications SDR (réglage "Luminosité du contenu SDR" de Windows).
+    pub sdr_white_nits: u16,
+    /// Luminances de l'écran annoncées par Windows ; 0 si inconnues.
+    pub max_luminance_nits: u16,
+    pub max_full_frame_nits: u16,
+    pub min_luminance_millinits: u32,
+}
+
 impl VideoFormat {
     /// Cible la plus haute prévue par Miroar : 4K à 165 i/s, HEVC 4:4:4 10 bits.
     pub const MAX_TARGET: Self = Self {

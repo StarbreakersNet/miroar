@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::fec::CompleteFrame;
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{SourceColor, VideoFormat};
 use serde::{Deserialize, Serialize};
 
 use crate::stats::StreamStats;
@@ -83,7 +83,13 @@ pub trait AudioOutput: Send {
 }
 
 pub trait Platform: Send + Sync {
-    fn create_video(&self, format: &VideoFormat, window: &WindowOptions) -> Result<Box<dyn VideoOutput>, OutputError>;
+    /// `color` : l'état de l'écran du PC, s'il est connu.
+    fn create_video(
+        &self,
+        format: &VideoFormat,
+        color: Option<&SourceColor>,
+        window: &WindowOptions,
+    ) -> Result<Box<dyn VideoOutput>, OutputError>;
 
     fn create_audio(&self, format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError>;
 }
@@ -126,6 +132,7 @@ impl Platform for NullPlatform {
     fn create_video(
         &self,
         _format: &VideoFormat,
+        _color: Option<&SourceColor>,
         _window: &WindowOptions,
     ) -> Result<Box<dyn VideoOutput>, OutputError> {
         Ok(Box::new(NullVideo(self.clone())))

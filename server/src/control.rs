@@ -16,7 +16,7 @@ use miroar_protocol::now_us;
 use crate::config::ServerConfig;
 use crate::media::{MediaBackend, MediaError};
 use crate::store::ServerStore;
-use crate::stream::{self, ErrorHandler, PacketSender, Worker};
+use crate::stream::{self, ErrorHandler, PacketSender, QualityHandler, Worker};
 
 const BUSY_GRACE: Duration = Duration::from_secs(2);
 const BUSY_POLL: Duration = Duration::from_millis(20);
@@ -144,7 +144,8 @@ impl Server {
         wanted.bitrate_kbps = wanted.bitrate_kbps.min(self.config.max_bitrate_kbps);
         let video = self.backend.open_video(&wanted)?;
         let format = negotiate(&video.format(), &request.capabilities);
-        log::info!("flux vers {udp_peer} : {format:?}");
+        let color = video.source_color();
+        log::info!("flux vers {udp_peer} : {format:?}, écran {color:?}");
         let on_error = error_handler(writer.clone());
         let socket = || UdpSocket::bind(("0.0.0.0", 0)).map_err(|error| MediaError::Capture(error.to_string()));
         keyframe_requested.store(true, Ordering::Relaxed);
@@ -154,6 +155,7 @@ impl Server {
             request.parity_percent,
             keyframe_requested.clone(),
             on_error.clone(),
+            quality_handler(writer.clone()),
         )];
         let audio = if request.audio && self.config.audio {
             match self.backend.open_audio() {
@@ -171,7 +173,7 @@ impl Server {
         } else {
             None
         };
-        let reply = ServerMessage::StreamStarted { format, parity_percent: request.parity_percent, audio };
+        let reply = ServerMessage::StreamStarted { format, parity_percent: request.parity_percent, audio, color };
         Ok((reply, workers))
     }
 }
@@ -187,6 +189,16 @@ fn error_kind(error: &MediaError) -> ErrorKind {
         MediaError::Encoder(_) => ErrorKind::EncoderFailed,
         MediaError::Capture(_) | MediaError::Audio(_) => ErrorKind::CaptureFailed,
     }
+}
+
+fn quality_handler(writer: Writer) -> QualityHandler {
+    Box::new(move |quality| {
+        let clamp = |qp: u32| u16::try_from(qp).unwrap_or(u16::MAX);
+        send(
+            &writer,
+            &ServerMessage::EncoderStats { qp_average: clamp(quality.qp_average), qp_max: clamp(quality.qp_max) },
+        );
+    })
 }
 
 fn error_handler(writer: Writer) -> ErrorHandler {

@@ -9,7 +9,7 @@ use std::thread::{self, JoinHandle};
 
 use dispatch2::run_on_main;
 use miroar_protocol::fec::CompleteFrame;
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{SourceColor, VideoFormat};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_quartz_core::CAMetalLayer;
@@ -20,7 +20,7 @@ use super::main_thread::OnMain;
 use super::render::{self, Device, Output, Renderer};
 use super::window::StreamWindow;
 use crate::platform::{OutputError, VideoOutput, WindowOptions};
-use crate::stats::{StreamStats, overlay_text};
+use crate::stats::{StreamStats, color_text, overlay_text};
 
 pub struct MacVideo {
     decoder: Decoder,
@@ -29,11 +29,16 @@ pub struct MacVideo {
     window: Arc<OnMain<StreamWindow>>,
     is_closed: Arc<AtomicBool>,
     show_stats: bool,
+    color_line: String,
 }
 
 impl MacVideo {
-    pub fn open(format: &VideoFormat, options: &WindowOptions) -> Result<Self, OutputError> {
-        let output = Output::of(format);
+    pub fn open(
+        format: &VideoFormat,
+        color: Option<&SourceColor>,
+        options: &WindowOptions,
+    ) -> Result<Self, OutputError> {
+        let output = Output::of(format, color);
         let device = render::default_device()?;
         let is_closed = Arc::new(AtomicBool::new(false));
         let opened = {
@@ -55,6 +60,7 @@ impl MacVideo {
             window: Arc::new(opened.window),
             is_closed,
             show_stats: options.show_stats,
+            color_line: color_text(format, color),
         })
     }
 }
@@ -70,7 +76,7 @@ impl VideoOutput for MacVideo {
 
     fn show_stats(&mut self, stats: &StreamStats) {
         if self.show_stats {
-            let text = overlay_text(stats);
+            let text = format!("{}\n{}", overlay_text(stats), self.color_line);
             OnMain::run_later(&self.window, move |window| window.show_stats(&text));
         }
     }

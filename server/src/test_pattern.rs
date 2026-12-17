@@ -81,7 +81,7 @@ impl VideoStream for TestPatternVideo {
         let is_keyframe = force_keyframe || self.index.is_multiple_of(KEYFRAME_INTERVAL);
         self.fill(is_keyframe);
         self.index += 1;
-        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, capture_time_us: now_us() }))
+        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, capture_time_us: now_us(), qp: None }))
     }
 }
 

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::audio::AudioFormat;
 use crate::capabilities::DecoderCapabilities;
 use crate::crypto::{Key, MessageCipher};
-use crate::video::VideoFormat;
+use crate::video::{SourceColor, VideoFormat};
 
 pub const MAX_MESSAGE_LEN: usize = 64 * 1024;
 
@@ -88,6 +88,14 @@ pub enum ServerMessage {
         format: VideoFormat,
         parity_percent: u8,
         audio: Option<AudioFormat>,
+        /// Absent si le serveur ne sait pas lire l'état de l'écran (mire de test).
+        color: Option<SourceColor>,
+    },
+    /// Une fois par seconde pendant le flux : la compression réelle de l'encodeur.
+    #[serde(rename_all = "camelCase")]
+    EncoderStats {
+        qp_average: u16,
+        qp_max: u16,
     },
     #[serde(rename_all = "camelCase")]
     Pong {

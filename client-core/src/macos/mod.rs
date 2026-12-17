@@ -10,7 +10,7 @@ mod window;
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::capabilities::DecoderCapabilities;
-use miroar_protocol::video::{BitDepth, ChromaSampling, Resolution, VideoFormat};
+use miroar_protocol::video::{BitDepth, ChromaSampling, Resolution, SourceColor, VideoFormat};
 use objc2_core_media::kCMVideoCodecType_HEVC;
 use objc2_video_toolbox::VTIsHardwareDecodeSupported;
 
@@ -29,8 +29,13 @@ impl MacPlatform {
 }
 
 impl Platform for MacPlatform {
-    fn create_video(&self, format: &VideoFormat, window: &WindowOptions) -> Result<Box<dyn VideoOutput>, OutputError> {
-        Ok(Box::new(video::MacVideo::open(format, window)?))
+    fn create_video(
+        &self,
+        format: &VideoFormat,
+        color: Option<&SourceColor>,
+        window: &WindowOptions,
+    ) -> Result<Box<dyn VideoOutput>, OutputError> {
+        Ok(Box::new(video::MacVideo::open(format, color, window)?))
     }
 
     fn create_audio(&self, format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError> {

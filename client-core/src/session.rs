@@ -22,7 +22,7 @@ use miroar_protocol::fec::{CompleteFrame, FrameAssembler};
 use miroar_protocol::handshake::{self, HandshakeError, Identity};
 use miroar_protocol::now_us;
 use miroar_protocol::packet::PacketKind;
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{SourceColor, VideoFormat};
 use serde::Serialize;
 
 use crate::capabilities;
@@ -119,6 +119,7 @@ pub struct Connected {
     pub secret: Key,
     pub format: VideoFormat,
     pub audio: Option<AudioFormat>,
+    pub color: Option<SourceColor>,
 }
 
 type Writer = Arc<Mutex<ChannelWriter<TcpStream>>>;
@@ -130,6 +131,8 @@ struct Shared {
     writer: Writer,
     control: TcpStream,
     clock: Mutex<ClockSync>,
+    /// Dernier bilan de l'encodeur : QP moyen et maximal.
+    encoder_qp: Mutex<Option<(u16, u16)>>,
 }
 
 impl Shared {
@@ -184,14 +187,20 @@ impl Session {
             parity_percent: config.parity_percent,
         };
         channel.send(&ClientMessage::StartStream { request }).map_err(SessionError::Connect)?;
-        let (format, parity_percent, audio) = match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
-            ServerMessage::StreamStarted { format, parity_percent, audio } => (format, parity_percent, audio),
-            ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
-            _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
-        };
-        log::info!("flux de {:?} : {format:?}, parité {parity_percent} %, son {audio:?}", outcome.server.name);
+        let (format, parity_percent, audio, color) =
+            match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
+                ServerMessage::StreamStarted { format, parity_percent, audio, color } => {
+                    (format, parity_percent, audio, color)
+                }
+                ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
+                _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
+            };
+        log::info!(
+            "flux de {:?} : {format:?}, parité {parity_percent} %, son {audio:?}, écran {color:?}",
+            outcome.server.name
+        );
 
-        let video = platform.create_video(&format, &config.window).map_err(SessionError::Output)?;
+        let video = platform.create_video(&format, color.as_ref(), &config.window).map_err(SessionError::Output)?;
         let audio_output = match audio.map(|format| platform.create_audio(&format)) {
             Some(Ok(output)) => Some(output),
             Some(Err(error)) => {
@@ -209,6 +218,7 @@ impl Session {
             writer: Arc::new(Mutex::new(writer)),
             control,
             clock: Mutex::new(ClockSync::default()),
+            encoder_qp: Mutex::new(None),
         });
         let receiver = MediaReceiver {
             shared: shared.clone(),
@@ -228,7 +238,7 @@ impl Session {
             spawn_control_reader(shared.clone(), reader),
             spawn_pinger(shared.clone()),
         ];
-        let connected = Connected { server: outcome.server, secret: outcome.secret, format, audio };
+        let connected = Connected { server: outcome.server, secret: outcome.secret, format, audio, color };
         Ok((Self { shared, threads }, connected))
     }
 
@@ -274,6 +284,9 @@ fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream
                         server_time_us,
                         now_us(),
                     );
+                }
+                Ok(ServerMessage::EncoderStats { qp_average, qp_max }) => {
+                    *shared.encoder_qp.lock().unwrap_or_else(|e| e.into_inner()) = Some((qp_average, qp_max));
                 }
                 Ok(ServerMessage::Error { kind }) => return shared.end(EndReason::ServerError { kind }),
                 Ok(_) => {}
@@ -412,6 +425,9 @@ impl MediaReceiver {
         stats.decode_ms = self.video.take_decode_time_ms();
         stats.rtt_ms =
             self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).rtt_us().map(|rtt| rtt as f64 / 1000.0);
+        if let Some((average, max)) = *self.shared.encoder_qp.lock().unwrap_or_else(|e| e.into_inner()) {
+            (stats.encoder_qp, stats.encoder_qp_max) = (Some(average), Some(max));
+        }
         self.video.show_stats(&stats);
         (self.shared.on_event)(SessionEvent::Stats { stats });
     }

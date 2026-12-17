@@ -2,18 +2,21 @@
 //! convertis en RGB par un shader et présentés dans le CAMetalLayer de la fenêtre du flux.
 //!
 //! Le calque garde la résolution du flux (`drawableSize`) ; Core Animation le met à l'échelle de
-//! la fenêtre en gardant les proportions. En SDR, l'image est celle du bureau Windows, en sRGB ;
-//! en HDR, le calque est en PQ (BT.2100) avec l'EDR activé.
+//! la fenêtre en gardant les proportions. En SDR, l'image est celle du bureau Windows, en sRGB.
+//! En HDR, le shader décode le PQ en lumière linéaire BT.2020 où 1.0 est le blanc SDR de Windows :
+//! macOS affiche ce 1.0 au blanc du Mac et place les hautes lumières dans la marge EDR de l'écran,
+//! guidé par la luminance de crête de l'écran du PC (métadonnées EDR).
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 
 use block2::RcBlock;
+use miroar_protocol::video::SourceColor;
 use miroar_protocol::video::{BitDepth, VideoFormat};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_core_foundation::{CFRetained, CGSize};
-use objc2_core_graphics::{CGColorSpace, kCGColorSpaceITUR_2100_PQ, kCGColorSpaceSRGB};
+use objc2_core_graphics::{CGColorSpace, kCGColorSpaceExtendedLinearITUR_2020, kCGColorSpaceSRGB};
 use objc2_core_video::{
     CVImageBuffer, CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture, CVPixelBufferGetHeightOfPlane,
     CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
@@ -28,7 +31,7 @@ use objc2_metal::{
     MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
     MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStoreAction,
 };
-use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer, kCAGravityResizeAspect};
+use objc2_quartz_core::{CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResizeAspect};
 
 use super::frame::{DecodedFrame, FrameSlot};
 use crate::platform::OutputError;
@@ -44,23 +47,48 @@ pub fn default_device() -> Result<Device, OutputError> {
     MTLCreateSystemDefaultDevice().ok_or_else(|| OutputError::Failed("aucun GPU Metal".to_owned()))
 }
 
-/// Ce que le calque affiche : 10 bits sans HDR pour éviter les aplats en dégradé, PQ en HDR.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Blanc de référence du HDR (BT.2408), si le PC n'a pas donné le sien.
+const DEFAULT_WHITE_NITS: f32 = 203.0;
+/// Crête supposée de l'écran du PC quand Windows ne la connaît pas.
+const DEFAULT_PEAK_NITS: f32 = 1000.0;
+const DEFAULT_BLACK_NITS: f32 = 0.005;
+const PQ_PEAK_NITS: f32 = 10000.0;
+
+/// Ce que le calque affiche : 10 bits sans HDR pour éviter les aplats en dégradé, lumière
+/// linéaire en virgule flottante en HDR.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Output {
     pub width: u32,
     pub height: u32,
     pub is_hdr: bool,
     pub is_ten_bit: bool,
+    /// Luminance qui devient le blanc du Mac (blanc SDR de Windows).
+    pub white_nits: f32,
+    pub peak_nits: f32,
+    pub black_nits: f32,
 }
 
 impl Output {
-    pub fn of(format: &VideoFormat) -> Self {
+    pub fn of(format: &VideoFormat, color: Option<&SourceColor>) -> Self {
+        let known = |value: f32, default: f32| if value > 0.0 { value } else { default };
+        let color = color.filter(|color| color.is_hdr_display);
         Self {
             width: format.resolution.width,
             height: format.resolution.height,
             is_hdr: format.hdr,
             is_ten_bit: format.bit_depth == BitDepth::Ten,
+            white_nits: known(color.map_or(0.0, |color| f32::from(color.sdr_white_nits)), DEFAULT_WHITE_NITS),
+            peak_nits: known(color.map_or(0.0, |color| f32::from(color.max_luminance_nits)), DEFAULT_PEAK_NITS),
+            black_nits: known(
+                color.map_or(0.0, |color| color.min_luminance_millinits as f32 / 1000.0),
+                DEFAULT_BLACK_NITS,
+            ),
         }
+    }
+
+    /// Facteur qui ramène les nits décodés du PQ au blanc du Mac ; 0 en SDR (pas de PQ).
+    fn pq_scale(self) -> f32 {
+        if self.is_hdr { PQ_PEAK_NITS / self.white_nits } else { 0.0 }
     }
 
     fn pixel_format(self) -> MTLPixelFormat {
@@ -84,9 +112,17 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     // SAFETY: constante de Core Animation, valide pendant toute l'exécution.
     layer.setContentsGravity(unsafe { kCAGravityResizeAspect });
     // SAFETY: constantes de Core Graphics, valides pendant toute l'exécution.
-    let space_name = unsafe { if output.is_hdr { kCGColorSpaceITUR_2100_PQ } else { kCGColorSpaceSRGB } };
+    let space_name = unsafe { if output.is_hdr { kCGColorSpaceExtendedLinearITUR_2020 } else { kCGColorSpaceSRGB } };
     layer.setColorspace(CGColorSpace::with_name(Some(space_name)).as_deref());
     layer.setWantsExtendedDynamicRangeContent(output.is_hdr);
+    if output.is_hdr && CAEDRMetadata::isAvailable() {
+        let metadata = CAEDRMetadata::HDR10MetadataWithMinLuminance_maxLuminance_opticalOutputScale(
+            output.black_nits,
+            output.peak_nits,
+            output.white_nits,
+        );
+        layer.setEDRMetadata(Some(&metadata));
+    }
 }
 
 pub struct Renderer {
@@ -95,6 +131,7 @@ pub struct Renderer {
     pipeline: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     cache: CFRetained<CVMetalTextureCache>,
     is_hdr: bool,
+    pq_scale: f32,
 }
 
 // SAFETY: les objets Metal sont utilisables depuis n'importe quel thread, et `nextDrawable` aussi ;
@@ -113,7 +150,7 @@ impl Renderer {
         let cache = NonNull::new(cache).filter(|_| status == 0).ok_or_else(|| failed("cache de textures"))?;
         // SAFETY: cache créé ci-dessus, à libérer par l'appelant.
         let cache = unsafe { CFRetained::from_raw(cache) };
-        Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr })
+        Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, pq_scale: output.pq_scale() })
     }
 
     /// Rend chaque image dès qu'elle arrive, jusqu'à l'arrêt du flux.
@@ -137,7 +174,7 @@ impl Renderer {
         let Some(drawable) = self.layer.nextDrawable() else {
             return;
         };
-        let conversion = planes.conversion(self.is_hdr);
+        let conversion = planes.conversion(self.is_hdr, self.pq_scale);
         let Some(command) = self.encode(&drawable, &luma, &chroma, &conversion) else {
             return;
         };
@@ -232,12 +269,14 @@ fn pipeline(
         .map_err(|error| failed(&format!("pipeline : {error}")))
 }
 
-/// Matrice YCbCr → R'G'B' (en colonnes) et décalage, au format de `Conversion` dans `ycbcr.metal`.
+/// Matrice YCbCr → R'G'B' (en colonnes), décalage et échelle du PQ, au format de `Conversion` dans `ycbcr.metal`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Conversion {
     matrix: [[f32; 4]; 3],
     offset: [f32; 4],
+    pq_scale: f32,
+    padding: [f32; 3],
 }
 
 /// Formats biplanaires que le rendu sait lire : (format CoreVideo, 10 bits, plage complète).
@@ -275,7 +314,7 @@ impl Planes {
 
     /// BT.709 en SDR, BT.2020 en HDR. En 10 bits, CoreVideo range les valeurs dans les bits de
     /// poids fort de 16 bits : une unité vaut 64 / 65535 une fois lue en `unorm`.
-    fn conversion(self, is_hdr: bool) -> Conversion {
+    fn conversion(self, is_hdr: bool, pq_scale: f32) -> Conversion {
         let (unit, levels, max_code) =
             if self.is_ten_bit { (64.0 / 65535.0, 4.0, 1023.0) } else { (1.0 / 255.0, 1.0, 255.0) };
         let (luma_black, luma_span, chroma_span) = if self.is_full_range {
@@ -300,6 +339,8 @@ impl Planes {
                 [(r_cr * chroma_scale) as f32, (-g_cr * chroma_scale) as f32, 0.0, 0.0],
             ],
             offset: [(luma_black * unit) as f32, chroma_middle, chroma_middle, 0.0],
+            pq_scale,
+            padding: [0.0; 3],
         }
     }
 }
@@ -320,7 +361,7 @@ mod tests {
     #[test]
     fn video_range_8_bit_black_and_white() {
         let planes = Planes::of(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange).unwrap();
-        let conversion = planes.conversion(false);
+        let conversion = planes.conversion(false, 0.0);
         assert!(close(apply(&conversion, [16.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0]), [0.0; 3]));
         assert!(close(apply(&conversion, [235.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0]), [1.0; 3]));
     }
@@ -329,7 +370,7 @@ mod tests {
     fn video_range_10_bit_white_and_red() {
         let planes = Planes::of(kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange).unwrap();
         assert_eq!(planes.luma_format, MTLPixelFormat::R16Unorm);
-        let conversion = planes.conversion(false);
+        let conversion = planes.conversion(false, 0.0);
         let unorm = |value: f32| value * 64.0 / 65535.0;
         assert!(close(apply(&conversion, [unorm(940.0), unorm(512.0), unorm(512.0)]), [1.0; 3]));
         // Rouge pur BT.709 en 10 bits, plage limitée : Y 250, Cb 409, Cr 960.
@@ -338,9 +379,26 @@ mod tests {
     }
 
     #[test]
+    fn hdr_maps_the_windows_sdr_white_to_one() {
+        let format = VideoFormat { hdr: true, ..VideoFormat::default() };
+        let color = SourceColor {
+            is_hdr_display: true,
+            is_hdr_capture: true,
+            sdr_white_nits: 250,
+            max_luminance_nits: 0,
+            max_full_frame_nits: 0,
+            min_luminance_millinits: 0,
+        };
+        let output = Output::of(&format, Some(&color));
+        assert_eq!((output.white_nits, output.peak_nits), (250.0, DEFAULT_PEAK_NITS));
+        assert_eq!(output.pq_scale(), 40.0);
+        assert_eq!(Output::of(&VideoFormat::default(), Some(&color)).pq_scale(), 0.0);
+    }
+
+    #[test]
     fn full_range_8_bit_white() {
         let planes = Planes::of(kCVPixelFormatType_444YpCbCr8BiPlanarFullRange).unwrap();
-        let conversion = planes.conversion(false);
+        let conversion = planes.conversion(false, 0.0);
         assert!(close(apply(&conversion, [1.0, 128.0 / 255.0, 128.0 / 255.0]), [1.0; 3]));
     }
 }

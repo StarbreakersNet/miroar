@@ -4,7 +4,7 @@ use std::fmt;
 use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{SourceColor, VideoFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaError {
@@ -32,12 +32,18 @@ pub struct EncodedFrame<'a> {
     pub is_keyframe: bool,
     /// Horloge du serveur (`miroar_protocol::now_us`), au moment de la capture.
     pub capture_time_us: u64,
+    /// QP moyen donné par l'encodeur : plus il est bas, plus l'image est fidèle.
+    pub qp: Option<u32>,
 }
 
 /// Capture et encodage d'un écran, ensemble : sous Windows, la texture capturée va telle quelle à NVENC.
 pub trait VideoStream: Send {
     /// Le format réellement produit : la définition est celle de l'écran capturé.
     fn format(&self) -> VideoFormat;
+
+    fn source_color(&self) -> Option<SourceColor> {
+        None
+    }
 
     /// L'image suivante, ou `None` si l'écran n'a pas changé pendant `timeout`.
     fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError>;

@@ -4,7 +4,7 @@
 use std::fmt;
 use std::time::{Duration, Instant};
 
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{SourceColor, VideoFormat};
 
 use crate::media::{MediaBackend, MediaError};
 
@@ -21,6 +21,8 @@ pub struct VideoReport {
     pub average_bytes: usize,
     pub is_annex_b: bool,
     pub elapsed: Duration,
+    pub average_qp: Option<u32>,
+    pub color: Option<SourceColor>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -34,16 +36,30 @@ pub fn check_video(backend: &dyn MediaBackend, requested: &VideoFormat) -> Resul
     let format = video.format();
     let started = Instant::now();
     let (mut frames, mut keyframes, mut total_bytes, mut is_annex_b) = (0, 0, 0, true);
+    let (mut qp_sum, mut qp_frames) = (0, 0);
     for index in 0..FRAMES {
         if let Some(frame) = video.next_frame(FRAME_TIMEOUT, index % KEYFRAME_EVERY == 0)? {
             frames += 1;
             total_bytes += frame.data.len();
             keyframes += u32::from(frame.is_keyframe);
             is_annex_b &= frame.data.starts_with(&[0, 0, 0, 1]) || frame.data.starts_with(&[0, 0, 1]);
+            if let Some(qp) = frame.qp {
+                qp_sum += qp;
+                qp_frames += 1;
+            }
         }
     }
     let average_bytes = if frames == 0 { 0 } else { total_bytes / frames as usize };
-    Ok(VideoReport { format, frames, keyframes, average_bytes, is_annex_b, elapsed: started.elapsed() })
+    Ok(VideoReport {
+        format,
+        frames,
+        keyframes,
+        average_bytes,
+        is_annex_b,
+        elapsed: started.elapsed(),
+        average_qp: (qp_frames > 0).then(|| qp_sum / qp_frames),
+        color: video.source_color(),
+    })
 }
 
 pub fn check_audio(backend: &dyn MediaBackend) -> Result<AudioReport, MediaError> {
@@ -76,7 +92,21 @@ impl fmt::Display for VideoReport {
             self.keyframes,
             self.average_bytes / 1000,
             if self.is_annex_b { "oui" } else { "non" },
-        )
+        )?;
+        if let Some(qp) = self.average_qp {
+            write!(f, ", QP moyen {qp}")?;
+        }
+        if let Some(color) = &self.color {
+            write!(
+                f,
+                " ; écran {}, capture {}, blanc SDR {} nits, crête {} nits",
+                if color.is_hdr_display { "en HDR" } else { "en SDR" },
+                if color.is_hdr_capture { "HDR (FP16)" } else { "8 bits" },
+                color.sdr_white_nits,
+                color.max_luminance_nits,
+            )?;
+        }
+        Ok(())
     }
 }
 

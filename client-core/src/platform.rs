@@ -34,13 +34,42 @@ pub enum WindowPlacement {
     Remembered,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// Peak announced to the client system for an HDR stream: the HDR10 default.
+pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
+pub const HDR_PEAK_RANGE_NITS: (u16, u16) = (100, 10000);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowOptions {
     pub mode: WindowMode,
     pub placement: WindowPlacement,
     /// Statistics overlaid in a corner of the stream.
     pub show_stats: bool,
+    /// HDR peak announced to the system: up to the client display's peak, the system clips at that
+    /// display's own peak; above it, it compresses highlights to fit them.
+    #[serde(default = "default_hdr_peak_nits")]
+    pub hdr_peak_nits: u16,
+}
+
+impl WindowOptions {
+    pub fn hdr_peak_nits(&self) -> u16 {
+        self.hdr_peak_nits.clamp(HDR_PEAK_RANGE_NITS.0, HDR_PEAK_RANGE_NITS.1)
+    }
+}
+
+impl Default for WindowOptions {
+    fn default() -> Self {
+        Self {
+            mode: WindowMode::default(),
+            placement: WindowPlacement::default(),
+            show_stats: false,
+            hdr_peak_nits: DEFAULT_HDR_PEAK_NITS,
+        }
+    }
+}
+
+fn default_hdr_peak_nits() -> u16 {
+    DEFAULT_HDR_PEAK_NITS
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

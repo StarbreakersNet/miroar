@@ -5,7 +5,8 @@
 //! the window keeping the aspect ratio. In SDR, the image is the Windows desktop, in sRGB.
 //! In HDR, the PQ signal is handed to macOS untouched, with HDR10 metadata: without it, macOS
 //! reads PQ relative to SDR white (100 nits = EDR 1.0), so the image gets brighter with the
-//! client's brightness and clips early. With it, each level keeps its nits, as in a native player.
+//! client's brightness and clips early. With it, each level keeps its nits, as in a native player,
+//! and the announced peak (`WindowOptions::hdr_peak_nits`) drives macOS's tone mapping.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -48,9 +49,6 @@ pub fn default_device() -> Result<Device, OutputError> {
     MTLCreateSystemDefaultDevice().ok_or_else(|| OutputError::Failed("no Metal GPU".to_owned()))
 }
 
-/// The HDR10 default, at or below the peak of the client's HDR displays: macOS then clips at
-/// the display's own peak, whereas a higher value (the host display's) makes it compress highlights.
-const MASTERING_PEAK_NITS: f32 = 1000.0;
 const MASTERING_BLACK_NITS: f32 = 0.005;
 /// Apple's rule for a normalized PQ signal: 1.0 stands for 10,000 nits.
 const PQ_PEAK_NITS: f32 = 10000.0;
@@ -62,15 +60,17 @@ pub struct Output {
     pub height: u32,
     pub is_hdr: bool,
     pub is_ten_bit: bool,
+    pub peak_nits: f32,
 }
 
 impl Output {
-    pub fn of(format: &VideoFormat) -> Self {
+    pub fn of(format: &VideoFormat, peak_nits: u16) -> Self {
         Self {
             width: format.resolution.width,
             height: format.resolution.height,
             is_hdr: format.hdr,
             is_ten_bit: format.bit_depth == BitDepth::Ten,
+            peak_nits: f32::from(peak_nits),
         }
     }
 
@@ -101,7 +101,7 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     if output.is_hdr && CAEDRMetadata::isAvailable() {
         let metadata = CAEDRMetadata::HDR10MetadataWithMinLuminance_maxLuminance_opticalOutputScale(
             MASTERING_BLACK_NITS,
-            MASTERING_PEAK_NITS,
+            output.peak_nits,
             PQ_PEAK_NITS,
         );
         layer.setEDRMetadata(Some(&metadata));

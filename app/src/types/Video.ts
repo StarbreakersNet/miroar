@@ -34,6 +34,7 @@ export interface WindowOptions {
   mode: WindowMode;
   placement: WindowPlacement;
   showStats: boolean;
+  hdrPeakNits: number;
 }
 
 export interface StreamSettings {

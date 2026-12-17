@@ -22,5 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- An update is only installed when its SHA-256 checksum is published with it, and only from this repository's releases, over HTTPS
 - Pairing locks for 10 minutes after 5 wrong codes in a row, and only one pairing runs at a time: guessing the code from the network would take years
 - The host gives up on a connection that has not authenticated within 2 minutes, and frees its slot when the watching client stays silent for 15 seconds: an unknown device can no longer keep the host "busy"

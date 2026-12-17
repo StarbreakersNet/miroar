@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Tidier settings: each setting on its own row, its explanation under its name and its control on the right
+- The language option for the system's language is now simply "System"
+
+### Fixed
+
+- The host lists paired clients under their device name instead of "Client"; clients paired before take their name at their next connection
+- The host's own name is no longer cut at 15 characters and upper-cased
+- Larger, sharper app icon on Windows, in the taskbar and the notification area
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

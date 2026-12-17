@@ -153,7 +153,7 @@ La ligne sous ces réglages indique ce que le décodeur de ce client sait traite
 
 ### Interface
 
-**Langue** : français, anglais, ou celle du système.
+**Langue** : **Système** (celle du système), **Français** ou **English**.
 
 ## Réglages de l'hôte
 

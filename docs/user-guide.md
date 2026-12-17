@@ -153,7 +153,7 @@ The line under these settings tells what this client's decoder can handle. If a 
 
 ### Interface
 
-**Language**: French, English, or the system language.
+**Language**: **System** (the system language), **Français** or **English**.
 
 ## Host settings
 

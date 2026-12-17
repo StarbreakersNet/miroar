@@ -9,20 +9,21 @@
 //! the client would take for a delay. When the default output changes (headset
 //! plugged in…), the thread reopens on the new one.
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::{AudioFormat, f32_to_i16};
 use miroar_protocol::now_us;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_FAILED};
 use windows::Win32::Media::Audio::{
-    AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_SHAREMODE_SHARED,
-    AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_LOOPBACK,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient, IAudioClient, IAudioRenderClient, IMMDevice,
-    IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eConsole, eRender,
+    AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY, AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_DEVICE_INVALIDATED,
+    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+    AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient, IAudioClient,
+    IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eConsole, eRender,
 };
 use windows::Win32::Media::Multimedia::WAVE_FORMAT_IEEE_FLOAT;
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
@@ -36,14 +37,17 @@ use crate::audio_packets::PacketSplitter;
 use crate::media::{AudioStream, MediaError};
 
 const FORMAT: AudioFormat = AudioFormat::STEREO_48K;
-/// Shared buffer requested from WASAPI, in 100 ns units: 20 ms.
-const BUFFER_DURATION_HNS: i64 = 200_000;
+/// Shared buffer requested from WASAPI, in 100 ns units: 100 ms. Data is read as soon as it
+/// arrives, so the size costs no latency; a small buffer loses audio whenever this thread wakes
+/// late (timer granularity, a busy CPU while gaming).
+const BUFFER_DURATION_HNS: i64 = 1_000_000;
 /// Silence written ahead by the stream that keeps the output awake: 100 ms, refilled every round.
 const SILENCE_DURATION_HNS: i64 = 1_000_000;
 /// If the event does not come (quirky driver), the buffer is read anyway.
 const WAIT_MS: u32 = 10;
 /// Packets waiting on the server (160 ms): beyond that, the newest are dropped.
 const QUEUE_PACKETS: usize = 32;
+const REPORT_INTERVAL: Duration = Duration::from_secs(10);
 const REOPEN_DELAY: Duration = Duration::from_millis(500);
 
 enum Message {
@@ -68,7 +72,7 @@ pub fn open_loopback() -> Result<Box<dyn AudioStream>, MediaError> {
     let thread = thread::Builder::new()
         .name("miroar-wasapi".to_owned())
         .spawn(move || {
-            let mut queue = PacketQueue { packets: packets_tx, recycled: recycled_rx };
+            let mut queue = PacketQueue { packets: packets_tx, recycled: recycled_rx, dropped: 0 };
             run_capture_thread(&flag, &mut queue, ready_tx);
         })
         .map_err(|error| MediaError::Audio(format!("capture thread: {error}")))?;
@@ -112,6 +116,7 @@ impl Drop for WasapiStream {
 struct PacketQueue {
     packets: SyncSender<Message>,
     recycled: Receiver<Vec<i16>>,
+    dropped: u64,
 }
 
 impl PacketQueue {
@@ -123,7 +128,7 @@ impl PacketQueue {
         buffer.clear();
         buffer.extend_from_slice(samples);
         if self.packets.try_send(Message::Packet(buffer, capture_time_us)).is_err() {
-            log::debug!("Audio queue full, packet dropped");
+            self.dropped += 1;
         }
     }
 
@@ -228,6 +233,10 @@ struct Capture {
     event: Event,
     clock: QpcClock,
     keep_awake: Option<SilencePlayer>,
+    /// Audio that WASAPI had to drop because it was not read in time. The first packet after
+    /// `Start` always carries the flag: it is not counted.
+    discontinuities: Cell<u64>,
+    has_read: Cell<bool>,
 }
 
 impl Capture {
@@ -256,7 +265,15 @@ impl Capture {
             let keep_awake = SilencePlayer::start(&device)
                 .inspect_err(|error| log::warn!("Audio keep-alive silence refused, gaps possible: {error}"))
                 .ok();
-            Ok(Self { client, capture, event, clock: QpcClock::new()?, keep_awake })
+            Ok(Self {
+                client,
+                capture,
+                event,
+                clock: QpcClock::new()?,
+                keep_awake,
+                discontinuities: Cell::new(0),
+                has_read: Cell::new(false),
+            })
         }
     }
 
@@ -276,7 +293,9 @@ impl Capture {
         splitter: &mut PacketSplitter,
         queue: &mut PacketQueue,
     ) -> windows::core::Result<()> {
+        let mut report = LossReport::new(self.discontinuities.get(), queue.dropped);
         while !stop.load(Ordering::Relaxed) {
+            report.log_if_due(self.discontinuities.get(), queue.dropped);
             // SAFETY: `self.event` stays open while `self` lives.
             if unsafe { WaitForSingleObject(self.event.0, WAIT_MS) } == WAIT_FAILED {
                 return Err(windows::core::Error::from_thread());
@@ -304,6 +323,9 @@ impl Capture {
         // until ReleaseBuffer, called before asking for another packet.
         unsafe { self.capture.GetBuffer(&mut data, &mut frames, &mut flags, None, Some(&mut qpc_position))? };
         let capture_time_us = self.clock.to_server_time(qpc_position);
+        if self.has_read.replace(true) && flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0 {
+            self.discontinuities.set(self.discontinuities.get() + 1);
+        }
         let sample_count = frames as usize * usize::from(FORMAT.channels);
         let mut emit = |packet: &[i16], time: u64| queue.send(packet, time);
         if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || data.is_null() {
@@ -316,6 +338,33 @@ impl Capture {
         }
         // SAFETY: releases exactly the frames obtained by GetBuffer.
         unsafe { self.capture.ReleaseBuffer(frames) }
+    }
+}
+
+/// Logs the audio lost on the host, at most once per [`REPORT_INTERVAL`], only when it grew.
+struct LossReport {
+    last: Instant,
+    discontinuities: u64,
+    dropped: u64,
+}
+
+impl LossReport {
+    fn new(discontinuities: u64, dropped: u64) -> Self {
+        Self { last: Instant::now(), discontinuities, dropped }
+    }
+
+    fn log_if_due(&mut self, discontinuities: u64, dropped: u64) {
+        if self.last.elapsed() < REPORT_INTERVAL {
+            return;
+        }
+        let (new_gaps, new_drops) = (discontinuities - self.discontinuities, dropped - self.dropped);
+        if new_gaps + new_drops > 0 {
+            log::warn!(
+                "Audio capture lost sound over the last {}s: {new_gaps} WASAPI discontinuities, {new_drops} packets dropped (send queue full); total {discontinuities} / {dropped}",
+                REPORT_INTERVAL.as_secs()
+            );
+        }
+        *self = Self::new(discontinuities, dropped);
     }
 }
 

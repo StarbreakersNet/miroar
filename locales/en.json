@@ -30,6 +30,12 @@
       "bits": "{bits}-bit",
       "hdr": "HDR",
       "hdrHelp": "HDR follows the host display: turn it on in Windows (Settings > Display > Use HDR), otherwise the stream stays SDR.",
+      "hdrRenderingLabel": "HDR rendering",
+      "hdrRendering": {
+        "native": "Like an HDR video",
+        "desktopWhite": "Host desktop white"
+      },
+      "hdrRenderingHelp": "\"Like an HDR video\" hands the signal to the system untouched, as a video player does; \"Host desktop white\" matches the host's window white to this client's.",
       "bitrate": "Bitrate",
       "decoder": "This client's decoder: up to {fps} fps, {chroma}, {bits}-bit.",
       "exceedsDecoder": "Beyond what this client can decode: the host will lower the frame rate.",

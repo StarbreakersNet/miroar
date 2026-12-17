@@ -30,6 +30,12 @@
       "bits": "{bits} bits",
       "hdr": "HDR",
       "hdrHelp": "Le HDR suit l'écran de l'hôte : il faut l'activer dans Windows (Paramètres > Affichage > Utiliser le HDR), sinon le flux reste en SDR.",
+      "hdrRenderingLabel": "Rendu HDR",
+      "hdrRendering": {
+        "native": "Comme une vidéo HDR",
+        "desktopWhite": "Blanc du bureau de l'hôte"
+      },
+      "hdrRenderingHelp": "\"Comme une vidéo HDR\" donne le signal tel quel au système, comme un lecteur vidéo ; \"Blanc du bureau de l'hôte\" aligne le blanc des fenêtres de l'hôte sur celui de ce client.",
       "bitrate": "Débit",
       "decoder": "Décodeur de ce client : {fps} i/s au plus, {chroma}, {bits} bits.",
       "exceedsDecoder": "Au-delà de ce que ce client décode : l'hôte baissera la cadence.",

@@ -6,6 +6,8 @@ The host is a Windows computer with an NVIDIA card today (other systems will be 
 
 Miroar is for **watching**, not for controlling: no keyboard, mouse or gamepad input goes from the client to the host. The original use case: a gaming host that streams a 3840 × 1080 ultrawide desktop, shown on the bottom half of a Samsung Odyssey Ark 2 (4K, 165 Hz) plugged into a Mac mini M4 (the client).
 
+**To install and use Miroar, read the [user guide](docs/user-guide.md).** This README is about how Miroar is built.
+
 ## Contents
 
 - [Architecture](#architecture)

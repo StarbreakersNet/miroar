@@ -11,6 +11,7 @@ fn main() {
     miroar_logging::init(miroar_logging::Side::Client, miroar_logging::default_dir());
     log::info!("Miroar client {} started", env!("CARGO_PKG_VERSION"));
     tauri::Builder::default()
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
             app.manage(update::ClientUpdater::start(app.handle()));
             Ok(())

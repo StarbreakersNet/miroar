@@ -27,6 +27,7 @@ miroar-update.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13.1", features = [] }
+tauri-plugin-window-state = "2.5.1"
 
 [features]
 # Activée pour les versions distribuées : le front est servi depuis

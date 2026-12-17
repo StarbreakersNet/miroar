@@ -63,7 +63,8 @@
       "encoderFailed": "\"{address}\" can't encode the video",
       "streamEnded": "\"{address}\" stopped the stream",
       "protocol": "Unexpected answer from \"{address}\"",
-      "output": "Can't show the stream from \"{address}\" on this client"
+      "output": "Can't show the stream from \"{address}\" on this client",
+      "updateFailed": "Update failed: {detail}"
     },
     "pairing": {
       "title": "Pair this client",
@@ -93,6 +94,33 @@
       "ended": {
         "serverClosed": "\"{name}\" stopped the stream",
         "networkError": "Lost connection to \"{name}\""
+      }
+    },
+    "update": {
+      "title": "Updates",
+      "current": "Installed version: {version}",
+      "check": "Check now",
+      "install": "Restart to install",
+      "readyShort": "Version {version} ready",
+      "checkedAt": "Last check: {date}",
+      "manual": "Install it manually from {url}",
+      "status": {
+        "idle": "Checks automatically shortly after startup, then every six hours.",
+        "checking": "Looking for a new version…",
+        "upToDate": "Miroar is up to date.",
+        "available": "Version {version} is available.",
+        "downloading": "Downloading version {version}: {percent}%",
+        "ready": "Version {version} is ready: it installs on restart, or when Miroar quits.",
+        "installing": "Installing version {version}…"
+      },
+      "errors": {
+        "unreachable": "Could not reach GitHub to look for updates.",
+        "notPublished": "No version published yet.",
+        "invalidResponse": "Unexpected answer from GitHub.",
+        "downloadFailed": "Downloading the update failed.",
+        "checksumMismatch": "The downloaded update is corrupted (wrong checksum): it was discarded.",
+        "installFailed": "Installing the update failed.",
+        "nothingToInstall": "No update ready."
       }
     }
   }

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { AppInfo, CommandError } from "@/types/App";
 import type { HostEntry } from "@/types/Host";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
+import type { UpdateInfo } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
 
 export const clientCore = {
@@ -20,6 +21,11 @@ export const clientCore = {
     listen<PinRequest>("session-pin-requested", event => handler(event.payload)),
   listenSessionEvents: (handler: (event: SessionEvent) => void) =>
     listen<SessionEvent>("session-event", event => handler(event.payload)),
+  updateInfo: () => invoke<UpdateInfo>("update_info"),
+  checkUpdate: () => invoke<UpdateInfo>("update_check"),
+  installUpdate: () => invoke<void>("update_install"),
+  listenUpdates: (handler: (info: UpdateInfo) => void) =>
+    listen<UpdateInfo>("update-state", event => handler(event.payload)),
 };
 
 export function isCommandError(error: unknown): error is CommandError {

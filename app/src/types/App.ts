@@ -21,6 +21,7 @@ export type CommandErrorKind =
   | "streamEnded"
   | "protocol"
   | "output"
+  | "updateFailed"
   | "unknown";
 
 export interface CommandError {

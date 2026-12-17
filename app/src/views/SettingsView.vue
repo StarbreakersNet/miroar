@@ -12,6 +12,7 @@ import HRadioGroup from "@/components/c/hRadioGroup.vue";
 import HSelect from "@/components/c/hSelect.vue";
 import HSwitch from "@/components/c/hSwitch.vue";
 import HText from "@/components/c/hText.vue";
+import UpdateCard from "@/components/UpdateCard.vue";
 import {
   BITRATE_MAX_MBPS,
   BITRATE_MIN_MBPS,
@@ -163,6 +164,7 @@ const decoderSummary = computed(() => {
       </h-form>
       <p class="help-text">{{ t("settings.windowHelp") }}</p>
     </h-card>
+    <update-card />
   </h-flex>
 </template>
 

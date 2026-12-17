@@ -4,6 +4,7 @@ import { RouterView, useRoute, useRouter } from "vue-router";
 import { useMessage, type MenuOption } from "naive-ui";
 import { IconDeviceDesktop, IconSettings } from "@tabler/icons-vue";
 import { useI18n } from "vue-i18n";
+import HButton from "@/components/c/hButton.vue";
 import HFlex from "@/components/c/hFlex.vue";
 import HIcon from "@/components/c/hIcon.vue";
 import HLayout from "@/components/c/hLayout.vue";
@@ -18,6 +19,7 @@ import { useAppStore } from "@/stores/app";
 import { useHostsStore } from "@/stores/hosts";
 import { useSessionStore } from "@/stores/session";
 import { useStreamStore } from "@/stores/stream";
+import { useUpdateStore } from "@/stores/update";
 
 registerMessageApi(useMessage());
 
@@ -25,6 +27,7 @@ const appStore = useAppStore();
 const hostsStore = useHostsStore();
 const streamStore = useStreamStore();
 const sessionStore = useSessionStore();
+const updateStore = useUpdateStore();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
@@ -51,6 +54,7 @@ onMounted(async () => {
     streamStore.load(),
     hostsStore.load(),
     sessionStore.listen(),
+    updateStore.listen(),
   ]);
 });
 </script>
@@ -63,6 +67,17 @@ onMounted(async () => {
         <h-text strong>Miroar</h-text>
       </h-flex>
       <h-menu :options="menuOptions" :value="String(route.name)" @update:value="navigate($event)" />
+      <transition name="fade">
+        <h-button
+          v-if="updateStore.readyVersion"
+          class="layout-update"
+          secondary
+          size="small"
+          type="primary"
+          @click="navigate('settings')">
+          {{ t("update.readyShort", { version: updateStore.readyVersion }) }}
+        </h-button>
+      </transition>
     </h-layout-sider>
     <h-layout-content content-class="layout-content">
       <h1 class="layout-title">{{ title }}</h1>
@@ -86,6 +101,10 @@ onMounted(async () => {
 .layout-logo {
   width: 28px;
   height: 28px;
+}
+
+.layout-update {
+  margin: variables.$panel-gap 16px 0;
 }
 
 .layout-title {

@@ -7,6 +7,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { AppInfo, CommandError } from "@/types/App";
 import type { HostEntry } from "@/types/Host";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
+import type { UpdateInfo, UpdateState } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
 
 const DEFAULT_PORT = 47300;
@@ -42,6 +43,14 @@ let settings: StreamSettings = {
   window: { mode: "borderless", placement: "bottomHalf", showStats: true },
   audio: true,
   parityPercent: 10,
+};
+
+let update: UpdateInfo = {
+  state: "upToDate",
+  current: APP_INFO.version,
+  checkedAt: Date.now(),
+  canInstall: true,
+  releasesUrl: "https://github.com/StarbreakersNet/miroar/releases",
 };
 
 const MOCK_PIN = "123456";
@@ -137,6 +146,29 @@ async function connect(address: string): Promise<ConnectedInfo> {
   return { address, serverName: host.name, format: settings.format, hasAudio: settings.audio };
 }
 
+function setUpdate(state: UpdateState) {
+  update = { ...update, ...state, checkedAt: Date.now() } as UpdateInfo;
+  void emit("update-state", update);
+}
+
+// Recherche simulée : une version 0.2.0 se télécharge en deux secondes, puis est prête
+function checkUpdate() {
+  const release = { version: "0.2.0", notes: "", url: `${update.releasesUrl}/tag/0.2.0` };
+  setUpdate({ state: "checking" });
+  const total = 48_000_000;
+  let done = 0;
+  const timer = setInterval(() => {
+    done += total / 8;
+    if (done < total) {
+      setUpdate({ state: "downloading", version: release.version, done, total });
+    } else {
+      clearInterval(timer);
+      setUpdate({ state: "ready", ...release });
+    }
+  }, 250);
+  return update;
+}
+
 function handle(command: string, args: InvokeArgs | undefined) {
   const params = args as Record<string, string>;
   switch (command) {
@@ -162,6 +194,12 @@ function handle(command: string, args: InvokeArgs | undefined) {
       return null;
     case "disconnect":
       stopSession();
+      return null;
+    case "update_info":
+      return update;
+    case "update_check":
+      return checkUpdate();
+    case "update_install":
       return null;
     default:
       throw new Error(`commande inconnue : ${command}`);

@@ -63,7 +63,8 @@
       "encoderFailed": "\"{address}\" n'arrive pas à encoder la vidéo",
       "streamEnded": "\"{address}\" a arrêté le flux",
       "protocol": "Réponse inattendue de \"{address}\"",
-      "output": "Impossible d'afficher le flux de \"{address}\" sur ce client"
+      "output": "Impossible d'afficher le flux de \"{address}\" sur ce client",
+      "updateFailed": "Mise à jour impossible : {detail}"
     },
     "pairing": {
       "title": "Appairer ce client",
@@ -93,6 +94,33 @@
       "ended": {
         "serverClosed": "\"{name}\" a arrêté le flux",
         "networkError": "Connexion perdue avec \"{name}\""
+      }
+    },
+    "update": {
+      "title": "Mises à jour",
+      "current": "Version installée : {version}",
+      "check": "Rechercher maintenant",
+      "install": "Redémarrer pour installer",
+      "readyShort": "Version {version} prête",
+      "checkedAt": "Dernière recherche : {date}",
+      "manual": "À installer à la main depuis {url}",
+      "status": {
+        "idle": "Recherche automatique peu après le démarrage, puis toutes les six heures.",
+        "checking": "Recherche d'une nouvelle version…",
+        "upToDate": "Miroar est à jour.",
+        "available": "La version {version} est disponible.",
+        "downloading": "Téléchargement de la version {version} : {percent} %",
+        "ready": "La version {version} est prête : elle s'installe au redémarrage, ou à la fermeture de Miroar.",
+        "installing": "Installation de la version {version}…"
+      },
+      "errors": {
+        "unreachable": "Impossible de joindre GitHub pour chercher une mise à jour.",
+        "notPublished": "Aucune version publiée pour l'instant.",
+        "invalidResponse": "Réponse inattendue de GitHub.",
+        "downloadFailed": "Le téléchargement de la mise à jour a échoué.",
+        "checksumMismatch": "La mise à jour téléchargée est abîmée (empreinte incorrecte) : elle a été écartée.",
+        "installFailed": "L'installation de la mise à jour a échoué.",
+        "nothingToInstall": "Aucune mise à jour prête."
       }
     }
   }

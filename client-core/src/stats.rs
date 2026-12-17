@@ -46,6 +46,8 @@ pub struct AudioStats {
     /// Tampon trop plein : le plus ancien a été jeté.
     pub overflows: u64,
     pub packets_lost: u64,
+    /// Latence de la sortie du Mac après le tampon : bloc de rendu, pilote et marge de sécurité.
+    pub output_ms: Option<f64>,
 }
 
 impl AudioStats {
@@ -143,10 +145,15 @@ pub fn overlay_text(stats: &StreamStats) -> String {
     }
     network.push(format!("pertes {}", stats.frames_lost));
     if let Some(audio) = &stats.audio {
-        network.push(format!("son {:.0} ms · coupures {}", audio.buffer_ms, audio.glitches()));
+        network.push(audio_text(audio));
     }
     lines.push(format!("Lien {}", network.join(" · ")));
     lines.join("\n")
+}
+
+fn audio_text(audio: &AudioStats) -> String {
+    let output = audio.output_ms.map(|output| format!(" (+{output:.0} sortie)")).unwrap_or_default();
+    format!("son {:.0} ms{output} · coupures {}", audio.buffer_ms, audio.glitches())
 }
 
 /// Dernière ligne de la surcouche : ce qui est affiché, et l'état de l'écran du PC.
@@ -257,5 +264,11 @@ mod tests {
         let audio = AudioStats { buffer_ms: 25.4, underruns: 1, packets_lost: 2, ..Default::default() };
         let stats = StreamStats { fps: 60.0, audio: Some(audio), ..Default::default() };
         assert_eq!(overlay_text(&stats), "Mac  reçu 60 i/s\nLien 0 Mbit/s · pertes 0 · son 25 ms · coupures 3");
+    }
+
+    #[test]
+    fn overlay_adds_the_mac_output_latency_when_known() {
+        let audio = AudioStats { buffer_ms: 17.6, output_ms: Some(9.2), ..Default::default() };
+        assert_eq!(audio_text(&audio), "son 18 ms (+9 sortie) · coupures 0");
     }
 }

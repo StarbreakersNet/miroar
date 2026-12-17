@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-17
+
 ### Added
 
 - Watch the screen of a Windows host from a macOS client on the local network: HEVC 4:4:4 10-bit, up to 4K at 165 fps, from 20 to 1000 Mbit/s, encoded by NVENC and decoded by VideoToolbox

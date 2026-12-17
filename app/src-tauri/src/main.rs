@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cli;
 mod commands;
 mod discovery;
 mod host;
+mod local_api;
 mod logs;
 mod mode;
 mod session;
@@ -16,10 +18,13 @@ use crate::mode::AppMode;
 
 fn main() {
     let mode = AppMode::detect();
+    let is_hidden = match cli::start(mode) {
+        cli::Start::App { is_hidden } => is_hidden,
+        cli::Start::Exit(code) => std::process::exit(code),
+    };
     let side = if mode == AppMode::Host { Side::Host } else { Side::Client };
     miroar_logging::init(side, miroar_logging::default_dir());
     log::info!("Miroar {} started in {mode:?} mode", env!("CARGO_PKG_VERSION"));
-    let is_hidden = mode == AppMode::Host && std::env::args().any(|arg| arg == host::HIDDEN_ARG);
 
     let mut builder = tauri::Builder::default();
     // macOS already keeps a single instance of an app.
@@ -45,6 +50,7 @@ fn main() {
                     app.manage(commands::Store::open());
                     app.manage(session::ActiveSession::default());
                     app.manage(discovery::LocalNetwork::start(app.handle()));
+                    local_api::start(app.handle());
                 }
             }
             if !is_hidden {
@@ -52,12 +58,14 @@ fn main() {
             }
             Ok(())
         })
+        // The host keeps running in the tray; the client while it shows a stream, in its own window.
         .on_window_event(move |window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
-                && mode == AppMode::Host
+                && (mode == AppMode::Host || !session::is_idle(window.app_handle()))
             {
                 api.prevent_close();
                 let _ = window.hide();
+                session::cancel_pin(window.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -72,6 +80,7 @@ fn main() {
             session::connect,
             session::submit_pin,
             session::disconnect,
+            session::session_state,
             logs::read_logs,
             update::update_info,
             update::update_check,
@@ -86,14 +95,34 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("start Tauri")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
+        .run(|app, event| match event {
+            RunEvent::Exit => {
                 if let Some(updater) = app.try_state::<update::AppUpdater>() {
                     updater.install_on_exit();
                 }
                 miroar_logging::flush();
             }
+            // The Dock icon, or the app opened again, while its window is hidden.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => show_main_window(app),
+            _ => {}
         });
+}
+
+/// Client mode: once the stream ends with the window closed, the app quits as if the window
+/// had just closed.
+pub fn quit_if_idle(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        local_api::wait_replies(&app);
+        let is_window_shown = app
+            .get_webview_window("main")
+            .is_some_and(|window| window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false));
+        if !is_window_shown && session::is_idle(&app) {
+            log::info!("Nothing watched and no window left: quitting");
+            app.exit(0);
+        }
+    });
 }
 
 pub fn show_main_window(app: &AppHandle) {

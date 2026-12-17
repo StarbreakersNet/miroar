@@ -4,7 +4,13 @@ import type { AppInfo, CommandError } from "@/types/App";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStats, HostStatus, TrayTexts } from "@/types/Hosting";
 import type { LogPage, LogQuery, LogSide } from "@/types/Log";
-import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
+import type {
+  ConnectedInfo,
+  PinRequest,
+  SessionEvent,
+  SessionFailure,
+  SessionState,
+} from "@/types/Session";
 import type { UpdateInfo } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
 
@@ -24,7 +30,8 @@ export const clientCore = {
   streamSettings: () => invoke<StreamSettings>("stream_settings"),
   saveStreamSettings: (settings: StreamSettings) =>
     invoke<void>("save_stream_settings", { settings }),
-  connect: (address: string) => invoke<ConnectedInfo>("connect", { address }),
+  connect: (address: string) => invoke<void>("connect", { address }),
+  sessionState: () => invoke<SessionState>("session_state"),
   submitPin: (pin: string | null) => invoke<void>("submit_pin", { pin }),
   disconnect: () => invoke<void>("disconnect"),
   readLogs: (side: LogSide, query: LogQuery) => invoke<LogPage>("read_logs", { side, query }),
@@ -32,6 +39,12 @@ export const clientCore = {
     listen<PinRequest>("session-pin-requested", event => handler(event.payload)),
   listenSessionEvents: (handler: (event: SessionEvent) => void) =>
     listen<SessionEvent>("session-event", event => handler(event.payload)),
+  listenSessionConnecting: (handler: (address: string) => void) =>
+    listen<string>("session-connecting", event => handler(event.payload)),
+  listenSessionConnected: (handler: (info: ConnectedInfo) => void) =>
+    listen<ConnectedInfo>("session-connected", event => handler(event.payload)),
+  listenSessionFailed: (handler: (failure: SessionFailure) => void) =>
+    listen<SessionFailure>("session-failed", event => handler(event.payload)),
   updateInfo: () => invoke<UpdateInfo>("update_info"),
   checkUpdate: () => invoke<UpdateInfo>("update_check"),
   installUpdate: () => invoke<void>("update_install"),

@@ -5,9 +5,8 @@
 //! `push` comes from the receive thread, rendering from CoreAudio's real-time thread:
 //! the jitter buffer is shared under a lock held for the length of a copy, with no
 //! allocation or logging on the render side. The buffer target covers the block CoreAudio
-//! asks for plus a margin for network jitter. The block is brought down to
-//! [`IO_FRAMES`] (5.3 ms) instead of the default 512 frames: each frame of the
-//! block counts twice, in the target and in the output.
+//! asks for plus a margin for network jitter. The block is pinned at [`IO_FRAMES`]
+//! (10.7 ms, the macOS default) so another app sharing the device cannot shrink it.
 
 use std::ffi::c_void;
 use std::ptr::{NonNull, null};
@@ -29,12 +28,14 @@ use crate::jitter::{JitterBuffer, JitterConfig};
 use crate::platform::{AudioOutput, OutputError};
 use crate::stats::AudioStats;
 
-/// The host delivers its audio in 10 ms blocks: the margin covers half a block and a bit of jitter.
-const MARGIN_MS: u32 = 12;
-const MAX_MARGIN_MS: u32 = 40;
-const MARGIN_STEP_MS: u32 = 4;
+/// Starts safe, then follows the measured jitter. The host delivers its audio in 10 ms
+/// blocks: even on a quiet network, the level dips by about half a block.
+const MARGIN_MS: u32 = 20;
+const MIN_MARGIN_MS: u32 = 10;
+const MAX_MARGIN_MS: u32 = 60;
+const MARGIN_STEP_MS: u32 = 5;
 const HEADROOM_MS: u32 = 30;
-const IO_FRAMES: u32 = 256;
+const IO_FRAMES: u32 = 512;
 
 type RenderArgs = render_callback::Args<data::Interleaved<i16>>;
 
@@ -49,6 +50,7 @@ pub fn create_output(format: &AudioFormat) -> Result<Box<dyn AudioOutput>, Outpu
         sample_rate: format.sample_rate,
         channels: usize::from(format.channels),
         margin_ms: MARGIN_MS,
+        min_margin_ms: MIN_MARGIN_MS,
         max_margin_ms: MAX_MARGIN_MS,
         margin_step_ms: MARGIN_STEP_MS,
         headroom_ms: HEADROOM_MS,

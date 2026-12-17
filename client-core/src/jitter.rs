@@ -9,10 +9,12 @@
 //!
 //! A hard cut in a waveform is heard as a click: every break
 //! (underrun, overflow, lost packet) goes through a fade or a crossfade
-//! of about a millisecond. An underrun raises the margin, up to a cap;
-//! it goes back down by one millisecond every [`RELAX_SECONDS`] without an underrun, so
-//! that a passing hiccup (video decoder creation…) does not cost
-//! latency for the whole session.
+//! of about a millisecond.
+//!
+//! The margin above the output block follows the measured jitter (see
+//! [`MarginControl`]): it rises as soon as the level dips close to empty, and
+//! only comes down slowly, after minutes without a deep dip. A margin probed
+//! by underruns would crackle each time it is probed.
 
 use std::collections::VecDeque;
 
@@ -30,16 +32,24 @@ pub const MAX_DRIFT: f64 = 1e-3;
 const LEVEL_SMOOTHING_SECONDS: f64 = 1.0;
 /// A shorter silence after an underrun is a network delay, not a pause in the audio.
 const SHORT_GAP_SECONDS: f64 = 0.2;
-pub const RELAX_SECONDS: f64 = 5.0;
+/// The deepest dip of each window is kept for [`HISTORY_WINDOWS`] windows: two minutes.
+pub const WINDOW_SECONDS: f64 = 10.0;
+const HISTORY_WINDOWS: usize = 12;
+/// Kept above the deepest recent dip.
+const SAFETY_MS: f64 = 3.0;
+/// No lowering after an underrun for one minute, doubled at each new underrun, up to ten.
+const HOLD_WINDOWS: usize = 6;
+const MAX_HOLD_WINDOWS: usize = 60;
 
 #[derive(Debug, Clone, Copy)]
 pub struct JitterConfig {
     pub sample_rate: u32,
     pub channels: usize,
-    /// Margin above the block the output pulls on each render.
+    /// Margin above the block the output pulls on each render, at the start.
     pub margin_ms: u32,
-    /// Cap of the margin, raised on each underrun.
+    pub min_margin_ms: u32,
     pub max_margin_ms: u32,
+    /// Added on each underrun.
     pub margin_step_ms: u32,
     /// Lead tolerated beyond the target before dropping the oldest.
     pub headroom_ms: u32,
@@ -50,11 +60,7 @@ pub struct JitterBuffer {
     channels: usize,
     sample_rate: f64,
     block: usize,
-    margin: usize,
-    min_margin: usize,
-    max_margin: usize,
-    stable_frames: usize,
-    margin_step: usize,
+    margin: MarginControl,
     headroom: usize,
     is_filling: bool,
     has_played: bool,
@@ -79,11 +85,7 @@ impl JitterBuffer {
             channels,
             sample_rate: f64::from(config.sample_rate),
             block: 0,
-            margin: frames(config.margin_ms),
-            min_margin: frames(config.margin_ms),
-            stable_frames: 0,
-            max_margin: frames(config.max_margin_ms),
-            margin_step: frames(config.margin_step_ms),
+            margin: MarginControl::new(&config),
             headroom: frames(config.headroom_ms),
             is_filling: true,
             has_played: false,
@@ -105,7 +107,7 @@ impl JitterBuffer {
 
     /// Target in frames: the largest block pulled by the output, plus the margin.
     pub fn target(&self) -> usize {
-        self.block + self.margin
+        self.block + self.margin.frames()
     }
 
     fn max(&self) -> usize {
@@ -140,8 +142,8 @@ impl JitterBuffer {
             }
             self.start_playing();
         }
-        self.relax_margin(frames);
         self.follow_level();
+        self.track_dip(frames);
         for index in 0..frames {
             if self.frames() < CONTEXT_FRAMES {
                 self.fade_out(&mut out[index * self.channels..]);
@@ -169,8 +171,7 @@ impl JitterBuffer {
         let is_network_hiccup = self.has_played && (self.silent_frames as f64) < self.sample_rate * SHORT_GAP_SECONDS;
         if is_network_hiccup {
             self.underruns += 1;
-            self.margin = (self.margin + self.margin_step).min(self.max_margin.max(self.margin));
-            self.stable_frames = 0;
+            self.margin.raise_after_underrun();
         }
         self.is_filling = false;
         self.has_played = true;
@@ -196,13 +197,10 @@ impl JitterBuffer {
         self.level = None;
     }
 
-    fn relax_margin(&mut self, frames: usize) {
-        self.stable_frames += frames;
-        if self.stable_frames as f64 >= self.sample_rate * RELAX_SECONDS {
-            self.stable_frames = 0;
-            let one_ms = (self.sample_rate / 1000.0) as usize;
-            self.margin = self.margin.saturating_sub(one_ms).max(self.min_margin);
-        }
+    /// How far below its smoothed level the buffer is right before this pull.
+    fn track_dip(&mut self, frames: usize) {
+        let level = self.level.unwrap_or_default();
+        self.margin.record(frames, level - self.frames() as f64);
     }
 
     /// Smooths the fill level over one second and derives the read speed from it.
@@ -281,6 +279,88 @@ impl JitterBuffer {
     }
 }
 
+/// Margin of the buffer above the output block, in frames.
+///
+/// Before an underrun, the level dips below its average by as much as the
+/// jitter: the margin needed is the deepest recent dip plus [`SAFETY_MS`].
+/// It rises at the end of the window that measured a deeper dip, but comes
+/// down by one millisecond per window at most, once the whole history
+/// allows it. An underrun (a dip deeper than the margin, which can't be
+/// measured) raises it by a step and freezes it for a while.
+struct MarginControl {
+    frames: usize,
+    min: usize,
+    max: usize,
+    step: usize,
+    one_ms: usize,
+    safety: f64,
+    window_len: usize,
+    window_frames: usize,
+    window_dip: f64,
+    dips: VecDeque<f64>,
+    hold_windows: usize,
+    next_hold: usize,
+}
+
+impl MarginControl {
+    fn new(config: &JitterConfig) -> Self {
+        let rate = f64::from(config.sample_rate);
+        let frames = |ms: u32| (rate * f64::from(ms) / 1000.0) as usize;
+        let min = frames(config.min_margin_ms);
+        let max = frames(config.max_margin_ms).max(min);
+        Self {
+            frames: frames(config.margin_ms).clamp(min, max),
+            min,
+            max,
+            step: frames(config.margin_step_ms),
+            one_ms: frames(1).max(1),
+            safety: rate * SAFETY_MS / 1000.0,
+            window_len: (rate * WINDOW_SECONDS) as usize,
+            window_frames: 0,
+            window_dip: 0.0,
+            dips: VecDeque::with_capacity(HISTORY_WINDOWS + 1),
+            hold_windows: 0,
+            next_hold: HOLD_WINDOWS,
+        }
+    }
+
+    fn frames(&self) -> usize {
+        self.frames
+    }
+
+    fn record(&mut self, pulled: usize, dip: f64) {
+        self.window_dip = self.window_dip.max(dip);
+        self.window_frames += pulled;
+        if self.window_frames >= self.window_len {
+            self.close_window();
+        }
+    }
+
+    fn close_window(&mut self) {
+        self.dips.push_back(self.window_dip);
+        if self.dips.len() > HISTORY_WINDOWS {
+            self.dips.pop_front();
+        }
+        self.window_frames = 0;
+        self.window_dip = 0.0;
+        let deepest = self.dips.iter().copied().fold(0.0, f64::max);
+        let needed = ((deepest + self.safety).ceil() as usize).clamp(self.min, self.max);
+        if needed > self.frames {
+            self.frames = needed;
+        } else if self.hold_windows > 0 {
+            self.hold_windows -= 1;
+        } else if needed < self.frames && self.dips.len() == HISTORY_WINDOWS {
+            self.frames = (self.frames - self.one_ms).max(needed);
+        }
+    }
+
+    fn raise_after_underrun(&mut self) {
+        self.frames = (self.frames + self.step).min(self.max);
+        self.hold_windows = self.next_hold;
+        self.next_hold = (self.next_hold * 2).min(MAX_HOLD_WINDOWS);
+    }
+}
+
 /// Relative read speed for a lead (or a lag, negative) on the target.
 fn reading_speed(lead_ms: f64) -> f64 {
     1.0 + (lead_ms * DRIFT_PER_MS).clamp(-MAX_DRIFT, MAX_DRIFT)
@@ -308,9 +388,30 @@ mod tests {
             sample_rate: 1000,
             channels: 1,
             margin_ms,
+            min_margin_ms: margin_ms,
             max_margin_ms: margin_ms + 20,
             margin_step_ms: 5,
             headroom_ms,
+        }
+    }
+
+    fn adaptive(margin_ms: u32, min_margin_ms: u32) -> JitterBuffer {
+        JitterBuffer::new(JitterConfig { min_margin_ms, max_margin_ms: 60, ..config(margin_ms, 1000) })
+    }
+
+    /// Plays `seconds` of 1 kHz audio by blocks of `block` frames; every `period` blocks,
+    /// one arrives a block late, then two together.
+    fn stream(buffer: &mut JitterBuffer, seconds: usize, block: usize, period: usize) {
+        let mut late = false;
+        for index in 0..seconds * 1000 / block {
+            if period > 0 && index % period == 0 {
+                late = true;
+            } else {
+                let count = if late { 2 } else { 1 };
+                buffer.push(&vec![1; block * count]);
+                late = false;
+            }
+            pull(buffer, block);
         }
     }
 
@@ -370,24 +471,49 @@ mod tests {
     }
 
     #[test]
-    fn margin_comes_back_down_after_a_stable_stretch() {
-        let mut buffer = JitterBuffer::new(config(4, 1000));
+    fn steady_stream_comes_down_to_the_floor_slowly() {
+        let mut buffer = adaptive(20, 2);
+        buffer.push(&[1; 40]);
+        stream(&mut buffer, 100, 12, 0);
+        assert_eq!(buffer.target(), 32, "nothing lowered before two minutes of history");
+        stream(&mut buffer, 300, 12, 0);
+        let margin = buffer.target() - 12;
+        assert!((3..=4).contains(&margin), "deepest dip close to 0, plus 3 ms of safety: {margin}");
+        assert_eq!(buffer.stats().underruns, 0);
+    }
+
+    #[test]
+    fn margin_settles_just_above_the_measured_jitter() {
+        let mut buffer = adaptive(20, 2);
+        buffer.push(&[1; 40]);
+        stream(&mut buffer, 600, 12, 10);
+        let margin = buffer.target() - 12;
+        assert_eq!(buffer.stats().underruns, 0);
+        assert!((15..=17).contains(&margin), "{margin}");
+    }
+
+    #[test]
+    fn a_deeper_dip_raises_the_margin_at_the_end_of_its_window() {
+        let mut margin = MarginControl::new(&JitterConfig { min_margin_ms: 2, max_margin_ms: 60, ..config(5, 100) });
+        margin.record(5000, 1.0);
+        assert_eq!(margin.frames(), 5);
+        margin.record(5000, 9.0);
+        assert_eq!(margin.frames(), 9 + 3);
+    }
+
+    #[test]
+    fn an_underrun_freezes_the_margin_for_a_while() {
+        let mut buffer = adaptive(4, 2);
         buffer.push(&[1; 16]);
         pull(&mut buffer, 12);
         pull(&mut buffer, 12);
         buffer.push(&[1; 30]);
-        pull(&mut buffer, 12);
-        assert_eq!(buffer.target(), 21);
-        for _ in 0..(RELAX_SECONDS as usize * 1000 * 5 / 12 + 1) {
-            buffer.push(&[1; 12]);
-            pull(&mut buffer, 12);
-        }
-        assert_eq!(buffer.target(), 16);
-        for _ in 0..(RELAX_SECONDS as usize * 1000 / 12 + 1) {
-            buffer.push(&[1; 12]);
-            pull(&mut buffer, 12);
-        }
-        assert_eq!(buffer.target(), 16, "never below the starting margin");
+        stream(&mut buffer, 100, 12, 0);
+        assert_eq!(buffer.stats().underruns, 1);
+        // The dip measured right before the underrun (12 ms) is kept, plus 3 ms of safety.
+        assert_eq!(buffer.target(), 12 + 15);
+        stream(&mut buffer, 400, 12, 0);
+        assert!(buffer.target() <= 12 + 4, "{}", buffer.target());
     }
 
     #[test]
@@ -412,44 +538,75 @@ mod tests {
         assert_eq!(reading_speed(-1000.0), 1.0 - MAX_DRIFT);
     }
 
-    /// 48 kHz output in 256-frame blocks, host delivering two packets every 10 ms
-    /// on a clock offset by `pc_ppm`, for three simulated minutes. Returns the
-    /// final statistics and the compensated drift averaged over the last minute.
-    fn simulate_drift(pc_ppm: f64) -> (AudioStats, f64) {
+    struct Scenario {
+        pc_ppm: f64,
+        min_margin_ms: u32,
+        seconds: u64,
+        /// A delivery held back by `stall_ms` every `stall_every_s` seconds (0: never).
+        stall_every_s: u64,
+        stall_ms: u64,
+    }
+
+    /// 48 kHz output in 512-frame blocks, host delivering two packets every 10 ms on
+    /// a clock offset by `pc_ppm`. Returns the final statistics and the compensated
+    /// drift averaged over the last third.
+    fn simulate(scenario: &Scenario) -> (AudioStats, f64) {
+        const BLOCK: u64 = 512;
         let mut buffer = JitterBuffer::new(JitterConfig {
             sample_rate: 48_000,
             channels: 2,
-            margin_ms: 12,
-            max_margin_ms: 40,
-            margin_step_ms: 4,
+            margin_ms: 20,
+            min_margin_ms: scenario.min_margin_ms,
+            max_margin_ms: 60,
+            margin_step_ms: 5,
             headroom_ms: 30,
         });
-        let mut out = vec![0; 256 * 2];
+        let mut out = vec![0; BLOCK as usize * 2];
         let packet = vec![1000; 480];
-        let mut pushed = 0.0f64;
-        let mut drift_sum = 0.0;
-        for block in 0..33_750u64 {
-            let produced = (block + 1) as f64 * 256.0 * (1.0 + pc_ppm * 1e-6);
-            while pushed + 480.0 <= produced {
+        let blocks = scenario.seconds * 48_000 / BLOCK;
+        let stall_period = scenario.stall_every_s * 48_000 / BLOCK;
+        let stall_blocks = (scenario.stall_ms * 48 / BLOCK).max(1);
+        let (mut pushed, mut drift_sum) = (0.0f64, 0.0);
+        for block in 0..blocks {
+            let is_stalled = stall_period > 0 && block % stall_period >= stall_period - stall_blocks;
+            let produced = (block + 1) as f64 * BLOCK as f64 * (1.0 + scenario.pc_ppm * 1e-6);
+            while !is_stalled && pushed + 480.0 <= produced {
                 buffer.push(&packet);
                 buffer.push(&packet);
                 pushed += 480.0;
             }
             buffer.pull(&mut out);
-            if block >= 33_750 - 11_250 {
+            if block >= blocks * 2 / 3 {
                 drift_sum += buffer.stats().drift_ppm;
             }
         }
-        (buffer.stats(), drift_sum / 11_250.0)
+        (buffer.stats(), drift_sum / (blocks - blocks * 2 / 3) as f64)
     }
 
     #[test]
     fn clock_drift_settles_without_underrun_or_overflow() {
         for pc_ppm in [-100.0, 100.0] {
-            let (stats, drift_ppm) = simulate_drift(pc_ppm);
+            let scenario = Scenario { pc_ppm, min_margin_ms: 20, seconds: 180, stall_every_s: 0, stall_ms: 0 };
+            let (stats, drift_ppm) = simulate(&scenario);
             assert_eq!((stats.underruns, stats.overflows), (0, 0), "{pc_ppm} ppm : {stats:?}");
             assert!((drift_ppm - pc_ppm).abs() < 5.0, "{pc_ppm} ppm : {drift_ppm} ppm");
         }
+    }
+
+    #[test]
+    fn steady_network_settles_low() {
+        let scenario = Scenario { pc_ppm: 50.0, min_margin_ms: 8, seconds: 600, stall_every_s: 0, stall_ms: 0 };
+        let (stats, _) = simulate(&scenario);
+        assert_eq!((stats.underruns, stats.overflows), (0, 0), "{stats:?}");
+        assert!(stats.target_ms < 25.0, "{stats:?}");
+    }
+
+    #[test]
+    fn recurring_stalls_cost_at_most_one_underrun() {
+        let scenario = Scenario { pc_ppm: -50.0, min_margin_ms: 8, seconds: 900, stall_every_s: 37, stall_ms: 30 };
+        let (stats, _) = simulate(&scenario);
+        assert!(stats.underruns <= 1, "{stats:?}");
+        assert!(stats.target_ms < 60.0, "{stats:?}");
     }
 
     #[test]

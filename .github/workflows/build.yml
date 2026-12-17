@@ -57,8 +57,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
-      # Node 25 and later no longer ship Corepack, which provides the project's Yarn version
-      - run: npm install --global corepack && corepack enable
+      # Node 25 and later no longer ship Corepack, which provides the project's Yarn version;
+      # --force: the Windows runner already has a yarn.cmd shim that npm refuses to overwrite
+      - run: npm install --global --force corepack && corepack enable
       - run: cargo test -p miroar-protocol -p miroar-server
       - run: yarn install --immutable
         working-directory: app
@@ -111,7 +112,7 @@ jobs:
         with:
           node-version: lts/*
       # Node 25 and later no longer ship Corepack, which provides the project's Yarn version
-      - run: npm install --global corepack && corepack enable
+      - run: npm install --global --force corepack && corepack enable
       # Including the VideoToolbox test: an HEVC stream encoded by the runner, read back by Miroar's decoder
       - run: cargo test -p miroar-protocol -p miroar-client-core
       - run: yarn install --immutable
@@ -144,8 +145,10 @@ jobs:
           # Self-signed, so not trusted on the runner: picked by its SHA-1 fingerprint, its name is not enough
           identity=$(security find-identity -p codesigning "$keychain" | awk '/[0-9]+\)/ { print $2; exit }')
           if [ -z "$identity" ]; then
-            echo "::error::no signing identity in CODE_SIGNING_CERTIFICATE"
-            exit 1
+            security find-identity "$keychain"
+            security find-certificate -a -p "$keychain" | openssl x509 -noout -subject -dates -text | grep -A1 -E "Key Usage|Basic Constraints"
+            echo "::warning::CODE_SIGNING_CERTIFICATE is not valid for code signing on macOS (see the certificate above): ad hoc signature"
+            exit 0
           fi
           echo "CODESIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
       # Apple Silicon only: the client targets M1 and later

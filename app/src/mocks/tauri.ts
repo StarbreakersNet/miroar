@@ -145,7 +145,14 @@ async function connect(address: string): Promise<ConnectedInfo> {
       },
     });
   }, 1000);
-  return { address, serverName: host.name, format: settings.format, hasAudio: settings.audio };
+  return {
+    address,
+    serverName: host.name,
+    format: settings.format,
+    hasAudio: settings.audio,
+    encoder: { kind: "nvenc", gpu: "NVIDIA GeForce RTX 4080" },
+    limits: [],
+  };
 }
 
 const MOCK_LOG_MESSAGES: Omit<LogEntry, "time">[] = [

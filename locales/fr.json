@@ -85,6 +85,20 @@
     "session": {
       "waiting": "En attente des premières images…",
       "stop": "Arrêter",
+      "encoder": "Encodeur de l'hôte",
+      "experimental": "Expérimental",
+      "limits": {
+        "title": "Format abaissé :",
+        "decoderChroma": "4:2:0 au lieu de 4:4:4 : le décodeur du client ne lit pas le HEVC 4:4:4",
+        "decoderBitDepth": "8 bits au lieu de 10 : le décodeur du client ne lit pas le HEVC 10 bits",
+        "decoderHdr": "SDR au lieu de HDR : le client ne peut pas afficher le HDR",
+        "decoderResolution": "Définition réduite à ce que le décodeur du client accepte",
+        "decoderFps": "Images par seconde réduites à ce que le décodeur du client tient",
+        "encoderChroma": "4:2:0 au lieu de 4:4:4 : la carte graphique de l'hôte n'encode pas le HEVC 4:4:4",
+        "encoderBitDepth": "8 bits au lieu de 10 : la carte graphique de l'hôte n'encode pas le HEVC 10 bits",
+        "hostDisplaySdr": "SDR au lieu de HDR : le HDR n'est pas activé dans Windows pour cet écran",
+        "hdrCaptureUnavailable": "SDR au lieu de HDR : le bureau HDR n'a pas pu être capturé"
+      },
       "stats": {
         "hostFps": "Hôte : images de l'écran / encodées",
         "fps": "Images reçues par seconde",

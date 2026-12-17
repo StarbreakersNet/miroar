@@ -5,7 +5,7 @@ name = "miroar-server"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "Serveur Windows de Miroar : capture de l'écran, encodage NVENC, envoi UDP"
+description = "Serveur Windows de Miroar : capture de l'écran, encodage NVENC, son, envoi UDP, appairage"
 
 [lints]
 workspace = true
@@ -19,6 +19,10 @@ name = "miroar-server"
 path = "src/main.rs"
 
 [dependencies]
+dirs = "7.0.0"
 env_logger.workspace = true
 log.workspace = true
 miroar-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml = "1.2.3"

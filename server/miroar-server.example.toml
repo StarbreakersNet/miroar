@@ -1,0 +1,22 @@
+# Réglages du serveur Miroar. Copier ce fichier à côté de miroar-server.exe,
+# sous le nom miroar-server.toml ; une ligne absente garde sa valeur par défaut.
+
+# Port TCP du canal de contrôle (le flux part en UDP vers le port du client).
+port = 47300
+
+# Nom montré sur le Mac ; par défaut, celui de l'ordinateur.
+# name = "PC de jeu"
+
+# Écran capturé : 0 pour le premier, dans l'ordre de Windows (DXGI).
+display = 0
+
+# Plafond du débit vidéo demandé par un client, en kbit/s.
+max_bitrate_kbps = 1000000
+
+# Son de l'ordinateur (ce qui sort des haut-parleurs par défaut).
+audio = true
+
+# Mire de test à la place de l'écran et de NVENC : pour essayer le réseau,
+# l'appairage et le client sans carte NVIDIA. Le Mac ne peut pas la décoder
+# (ce n'est pas du HEVC) : la fenêtre reste noire, mais les statistiques bougent.
+test_pattern = false

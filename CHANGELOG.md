@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Sound dropouts every second or two, even when nothing plays on the host: sound arriving ahead is now caught up by playing slightly faster instead of being dropped
+
+### Changed
+
+- The stream overlay shows the sound on its own line: buffered sound, clock drift, underruns, overflows, losses, and the longest wait between sound arrivals and between client renders
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

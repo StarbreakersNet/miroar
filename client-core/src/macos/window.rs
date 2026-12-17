@@ -118,6 +118,11 @@ impl StreamWindow {
         CATransaction::setDisableActions(true);
         // SAFETY: `string` d'un CATextLayer accepte une NSString.
         unsafe { self.stats.setString(Some(object)) };
+        if let Some(parent) = self.stats.superlayer() {
+            let size = self.stats.preferredFrameSize();
+            let top = parent.bounds().size.height - STATS_MARGIN;
+            self.stats.setFrame(CGRect::new(CGPoint::new(STATS_MARGIN, top - size.height), size));
+        }
         CATransaction::commit();
     }
 

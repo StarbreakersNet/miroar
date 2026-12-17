@@ -1,6 +1,6 @@
 //! Capture DXGI, encodage NVENC et son WASAPI, sous Windows.
 
-pub mod audio;
+mod audio;
 
 use miroar_protocol::video::VideoFormat;
 
@@ -22,6 +22,6 @@ impl MediaBackend for WindowsBackend {
     }
 
     fn open_audio(&self) -> Result<Box<dyn AudioStream>, MediaError> {
-        Err(MediaError::Audio("pas encore disponible".to_owned()))
+        audio::open_loopback()
     }
 }

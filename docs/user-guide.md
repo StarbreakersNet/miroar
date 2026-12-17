@@ -1,5 +1,7 @@
 # Miroar user guide
 
+*[Version française](user-guide.fr.md)*
+
 Miroar shows the screen of a **host** (a Windows computer) on a **client** (a Mac), on your local network, with low latency and sharp text. This guide covers installing both sides, pairing them, the settings, updates and what to do when something goes wrong.
 
 ## Contents

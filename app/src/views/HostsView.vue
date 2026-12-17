@@ -20,6 +20,12 @@ const { t } = useI18n();
     <transition name="fade">
       <session-panel v-if="sessionStore.connected" />
     </transition>
+    <transition mode="out-in" name="fade">
+      <h-empty v-if="hostsStore.hosts.length === 0" :description="t('hosts.empty')" />
+      <h-flex v-else vertical :size="12">
+        <host-card v-for="host in hostsStore.hosts" :key="host.address" :host="host" />
+      </h-flex>
+    </transition>
     <h-card size="small" :title="t('hosts.discoveredTitle')">
       <discovered-host-list />
     </h-card>
@@ -27,11 +33,5 @@ const { t } = useI18n();
       <p class="help-text">{{ t("hosts.addHelp") }}</p>
       <add-host-form />
     </h-card>
-    <transition mode="out-in" name="fade">
-      <h-empty v-if="hostsStore.hosts.length === 0" :description="t('hosts.empty')" />
-      <h-flex v-else vertical :size="12">
-        <host-card v-for="host in hostsStore.hosts" :key="host.address" :host="host" />
-      </h-flex>
-    </transition>
   </h-flex>
 </template>

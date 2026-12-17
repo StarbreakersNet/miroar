@@ -18,7 +18,7 @@
       "add": "Add",
       "remove": "Remove",
       "watch": "Watch",
-      "empty": "No host yet: add the computer running the Miroar server.",
+      "empty": "No host yet: add the computer running the Miroar server below.",
       "watching": "Watching",
       "paired": "Paired",
       "notPaired": "Not paired yet",

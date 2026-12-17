@@ -72,7 +72,7 @@ La cible maximale est 4K à 165 i/s en 4:4:4 10 bits ; un Mac moins puissant re�
 ### Prérequis
 
 - [Rust](https://rustup.rs) stable (édition 2024).
-- [Node.js](https://nodejs.org) 22 et Corepack (`corepack enable`), qui fournit la version de Yarn fixée dans `app/package.json`.
+- [Node.js](https://nodejs.org) LTS (26) et Corepack, qui fournit la version de Yarn fixée dans `app/package.json` : `npm install --global corepack` puis `corepack enable` (Node 25 et suivants ne le livrent plus).
 - **Mac** : Xcode Command Line Tools.
 - **PC Windows** (serveur) : une carte NVIDIA avec NVENC et un pilote récent.
 - **Linux** (développement seul) : WebKitGTK pour compiler l'app Tauri (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev`).

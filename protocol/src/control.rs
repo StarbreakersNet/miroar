@@ -145,6 +145,8 @@ pub enum ErrorKind {
     VersionMismatch,
     NotPaired,
     WrongPin,
+    /// Too many wrong codes in a row, or another pairing in progress.
+    PairingLocked,
     AuthFailed,
     Busy,
     CaptureFailed,

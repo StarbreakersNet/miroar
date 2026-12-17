@@ -7,6 +7,8 @@
 //! secret, which both sides keep for later sessions.
 
 use std::fmt;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use hkdf::Hkdf;
 use sha2::Sha256;
@@ -15,6 +17,11 @@ use spake2::{Ed25519Group, Identity, Password, Spake2};
 use crate::crypto::{self, CryptoError, KEY_LEN, Key, MessageCipher};
 
 pub const PIN_DIGITS: usize = 6;
+
+/// Wrong or abandoned codes in a row before pairing is locked.
+pub const MAX_FAILED_PAIRINGS: u32 = 5;
+/// About 700 guesses a day at most: half the codes would take years.
+pub const PAIRING_LOCKOUT: Duration = Duration::from_secs(10 * 60);
 
 const CLIENT_IDENTITY: &[u8] = b"miroar client";
 const SERVER_IDENTITY: &[u8] = b"miroar server";
@@ -39,6 +46,83 @@ pub fn generate_pin() -> String {
         if value < LIMIT {
             return format!("{:06}", value % 1_000_000);
         }
+    }
+}
+
+/// Why the server refuses to start a pairing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingRefusal {
+    InProgress,
+    Locked { remaining: Duration },
+}
+
+/// Limits online guessing of the PIN: one pairing at a time, and none for
+/// [`PAIRING_LOCKOUT`] after [`MAX_FAILED_PAIRINGS`] failures in a row.
+#[derive(Debug, Default)]
+pub struct PairingLimiter(Mutex<LimiterState>);
+
+#[derive(Debug, Default)]
+struct LimiterState {
+    is_pairing: bool,
+    failures: u32,
+    locked_until: Option<Instant>,
+}
+
+impl PairingLimiter {
+    pub fn begin(&self) -> Result<PairingAttempt<'_>, PairingRefusal> {
+        self.begin_at(Instant::now())
+    }
+
+    fn begin_at(&self, now: Instant) -> Result<PairingAttempt<'_>, PairingRefusal> {
+        let mut state = self.state();
+        if let Some(until) = state.locked_until {
+            if now < until {
+                return Err(PairingRefusal::Locked { remaining: until - now });
+            }
+            state.locked_until = None;
+            state.failures = 0;
+        }
+        if state.is_pairing {
+            return Err(PairingRefusal::InProgress);
+        }
+        state.is_pairing = true;
+        Ok(PairingAttempt { limiter: self, has_succeeded: false })
+    }
+
+    fn end(&self, has_succeeded: bool, now: Instant) {
+        let mut state = self.state();
+        state.is_pairing = false;
+        if has_succeeded {
+            state.failures = 0;
+            return;
+        }
+        state.failures += 1;
+        if state.failures >= MAX_FAILED_PAIRINGS {
+            state.locked_until = Some(now + PAIRING_LOCKOUT);
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, LimiterState> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// A pairing in progress: dropped without [`PairingAttempt::succeed`], it counts as a failure
+/// (wrong code, but also a client that leaves or stays silent).
+pub struct PairingAttempt<'a> {
+    limiter: &'a PairingLimiter,
+    has_succeeded: bool,
+}
+
+impl PairingAttempt<'_> {
+    pub fn succeed(mut self) {
+        self.has_succeeded = true;
+    }
+}
+
+impl Drop for PairingAttempt<'_> {
+    fn drop(&mut self) {
+        self.limiter.end(self.has_succeeded, Instant::now());
     }
 }
 
@@ -129,5 +213,29 @@ mod tests {
             assert_eq!(pin.len(), PIN_DIGITS);
             assert!(pin.chars().all(|c| c.is_ascii_digit()));
         }
+    }
+
+    #[test]
+    fn one_pairing_at_a_time() {
+        let limiter = PairingLimiter::default();
+        let attempt = limiter.begin().unwrap();
+        assert_eq!(limiter.begin().err(), Some(PairingRefusal::InProgress));
+        attempt.succeed();
+        assert!(limiter.begin().is_ok());
+    }
+
+    #[test]
+    fn failures_in_a_row_lock_pairing_for_a_while() {
+        let limiter = PairingLimiter::default();
+        for _ in 0..MAX_FAILED_PAIRINGS - 1 {
+            drop(limiter.begin().unwrap());
+        }
+        limiter.begin().unwrap().succeed();
+        for _ in 0..MAX_FAILED_PAIRINGS {
+            drop(limiter.begin().unwrap());
+        }
+        let now = Instant::now();
+        assert!(matches!(limiter.begin_at(now), Err(PairingRefusal::Locked { .. })));
+        assert!(limiter.begin_at(now + PAIRING_LOCKOUT + Duration::from_secs(1)).is_ok());
     }
 }

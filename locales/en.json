@@ -87,6 +87,7 @@
       "unknown": "Unexpected error with \"{address}\"",
       "unreachable": "Can't reach \"{address}\": is the Miroar server running?",
       "wrongPin": "Wrong code",
+      "pairingLocked": "\"{address}\" is not accepting pairing right now (too many wrong codes, or another pairing in progress): try again in a few minutes",
       "notPaired": "This client is no longer paired with \"{address}\": try again to pair it",
       "busy": "\"{address}\" is already streaming to another client",
       "authFailed": "Authentication with \"{address}\" failed: try again to pair it",

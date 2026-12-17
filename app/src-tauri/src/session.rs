@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
 use miroar_client_core::hosts;
-use miroar_client_core::platform::{NullPlatform, Platform};
+use miroar_client_core::platform::Platform;
 use miroar_client_core::protocol::video::VideoFormat;
 use miroar_client_core::session::{EventHandler, Session, SessionConfig, SessionError, SessionEvent};
 use serde::Serialize;
@@ -110,7 +110,7 @@ fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInf
         }
     });
 
-    let platform = native_platform();
+    let platform = native_platform().map_err(|error| CommandError::new("output", error))?;
     let result = Session::connect(config, platform.as_ref(), &mut ask_pin, on_event);
     active.pin.lock().unwrap_or_else(|e| e.into_inner()).take();
     let (session, connected) = result.map_err(|error| {
@@ -137,8 +137,15 @@ fn command_error(error: &SessionError) -> CommandError {
     CommandError::new(error.code(), error)
 }
 
-fn native_platform() -> Box<dyn Platform> {
-    Box::new(NullPlatform::default())
+#[cfg(target_os = "macos")]
+fn native_platform() -> Result<Box<dyn Platform>, miroar_client_core::platform::OutputError> {
+    Ok(Box::new(miroar_client_core::macos::MacPlatform::new()?))
+}
+
+/// Sans affichage natif (Linux, Windows) : le flux est reçu et compté, les stats arrivent quand même.
+#[cfg(not(target_os = "macos"))]
+fn native_platform() -> Result<Box<dyn Platform>, miroar_client_core::platform::OutputError> {
+    Ok(Box::new(miroar_client_core::platform::NullPlatform::default()))
 }
 
 /// Nom de ce Mac, montré par le serveur pendant l'appairage.

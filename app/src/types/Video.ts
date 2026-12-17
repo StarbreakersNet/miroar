@@ -30,11 +30,14 @@ export type WindowMode = "windowed" | "borderless" | "fullscreen";
 
 export type WindowPlacement = "center" | "topHalf" | "bottomHalf" | "remembered";
 
+export type Scaling = "fit" | "fill" | "stretch" | "integer" | "native";
+
 export interface WindowOptions {
   mode: WindowMode;
   placement: WindowPlacement;
   showStats: boolean;
   hdrPeakNits: number;
+  scaling: Scaling;
 }
 
 export interface StreamSettings {

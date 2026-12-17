@@ -1,10 +1,11 @@
-//! Position and size of the stream window on the client's display, in points, origin at the bottom left
-//! (AppKit coordinates). No system dependency: tested on Linux, used by `macos::window`.
+//! Position and size of the stream window on the client's display, and of the picture in the window,
+//! in points, origin at the bottom left (AppKit coordinates). No system dependency: tested on Linux,
+//! used by `macos::window`.
 //!
 //! Main use case: a 3840 × 1080 stream placed borderless on the bottom half of a
 //! 3840 × 2160 display, pixel-exact.
 
-use crate::platform::{WindowMode, WindowPlacement};
+use crate::platform::{Scaling, WindowMode, WindowPlacement};
 
 /// Largest share of the display taken by a centered window.
 const CENTERED_SHARE: f64 = 0.9;
@@ -51,26 +52,38 @@ pub struct Screen {
 
 /// Content rectangle (the stream, without the title bar) for a video of `video_width` ×
 /// `video_height` pixels. `title_bar` is the title bar height in windowed mode.
+///
+/// Fit keeps the stream's proportions; on a half, fill and stretch take the whole half;
+/// native and integer scaling size the window to whole stream pixels.
 pub fn content_rect(
     screen: &Screen,
     video_width: u32,
     video_height: u32,
     mode: WindowMode,
     placement: WindowPlacement,
+    scaling: Scaling,
     title_bar: f64,
 ) -> Rect {
     let region = region(screen, mode, placement);
     let chrome = if mode == WindowMode::Windowed { title_bar } else { 0.0 };
     let available = Rect { height: (region.height - chrome).max(1.0), ..region };
-    let aspect = f64::from(video_width.max(1)) / f64::from(video_height.max(1));
-    let (width, height) = match placement {
-        WindowPlacement::Center | WindowPlacement::Remembered => {
-            let natural = (f64::from(video_width) / screen.scale, f64::from(video_height) / screen.scale);
-            let limit = (available.width * CENTERED_SHARE, available.height * CENTERED_SHARE);
-            fit(aspect, natural.0.min(limit.0), natural.1.min(limit.1))
+    let video = Video::new(video_width, video_height, screen.scale);
+    let is_half = matches!(placement, WindowPlacement::TopHalf | WindowPlacement::BottomHalf);
+    let (width, height) = match scaling {
+        Scaling::Native | Scaling::Integer => {
+            let factor = if scaling == Scaling::Native { 1.0 } else { video.integer_factor(available).max(1.0) };
+            (video.natural.0 * factor, video.natural.1 * factor)
         }
-        WindowPlacement::TopHalf | WindowPlacement::BottomHalf => fit(aspect, available.width, available.height),
+        Scaling::Fill | Scaling::Stretch if is_half => (available.width, available.height),
+        Scaling::Fit | Scaling::Fill | Scaling::Stretch if is_half => {
+            fit(video.aspect, available.width, available.height)
+        }
+        Scaling::Fit | Scaling::Fill | Scaling::Stretch => {
+            let limit = (available.width * CENTERED_SHARE, available.height * CENTERED_SHARE);
+            fit(video.aspect, video.natural.0.min(limit.0), video.natural.1.min(limit.1))
+        }
     };
+    let (width, height) = (width.min(available.width), height.min(available.height));
     let x = available.x + (available.width - width) / 2.0;
     let y = match placement {
         WindowPlacement::Center | WindowPlacement::Remembered => available.y + (available.height - height) / 2.0,
@@ -78,6 +91,51 @@ pub fn content_rect(
         WindowPlacement::BottomHalf => available.y,
     };
     Rect::new(x.round(), y.round(), width.round(), height.round())
+}
+
+/// The picture inside a window content of `view_width` × `view_height` points, centered. It can
+/// overflow the window (fill, native): the window cuts it. Integer scaling that does not fit even
+/// once falls back to fit.
+pub fn image_rect(
+    view_width: f64,
+    view_height: f64,
+    scale: f64,
+    video_width: u32,
+    video_height: u32,
+    scaling: Scaling,
+) -> Rect {
+    let video = Video::new(video_width, video_height, scale);
+    let view = Rect::new(0.0, 0.0, view_width.max(1.0), view_height.max(1.0));
+    let (width, height) = match scaling {
+        Scaling::Fit => fit(video.aspect, view.width, view.height),
+        Scaling::Fill => cover(video.aspect, view.width, view.height),
+        Scaling::Stretch => (view.width, view.height),
+        Scaling::Native => video.natural,
+        Scaling::Integer => match video.integer_factor(view) {
+            factor if factor >= 1.0 => (video.natural.0 * factor, video.natural.1 * factor),
+            _ => fit(video.aspect, view.width, view.height),
+        },
+    };
+    let snap = |value: f64| (value * scale).round() / scale;
+    Rect::new(snap((view.width - width) / 2.0), snap((view.height - height) / 2.0), snap(width), snap(height))
+}
+
+struct Video {
+    aspect: f64,
+    /// One stream pixel per screen pixel, in points.
+    natural: (f64, f64),
+}
+
+impl Video {
+    fn new(width: u32, height: u32, scale: f64) -> Self {
+        let (width, height) = (f64::from(width.max(1)), f64::from(height.max(1)));
+        Self { aspect: width / height, natural: (width / scale, height / scale) }
+    }
+
+    /// How many whole times the stream fits in `area`; 0 if not even once.
+    fn integer_factor(&self, area: Rect) -> f64 {
+        (area.width / self.natural.0).min(area.height / self.natural.1).floor()
+    }
 }
 
 /// Borderless, halves are computed on the whole display (pixel-exact), without going under the
@@ -100,6 +158,11 @@ fn fit(aspect: f64, width: f64, height: f64) -> (f64, f64) {
     if width / height > aspect { (height * aspect, height) } else { (width, width / aspect) }
 }
 
+/// The smallest rectangle with the `aspect` ratio that covers `width` × `height`.
+fn cover(aspect: f64, width: f64, height: f64) -> (f64, f64) {
+    if width / height > aspect { (width, width / aspect) } else { (height * aspect, height) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,13 +174,15 @@ mod tests {
 
     #[test]
     fn borderless_ultrawide_fills_the_bottom_half_pixel_for_pixel() {
-        let rect = content_rect(&ark(), 3840, 1080, WindowMode::Borderless, WindowPlacement::BottomHalf, 28.0);
+        let rect =
+            content_rect(&ark(), 3840, 1080, WindowMode::Borderless, WindowPlacement::BottomHalf, Scaling::Fit, 28.0);
         assert_eq!(rect, Rect::new(0.0, 0.0, 1920.0, 540.0));
     }
 
     #[test]
     fn borderless_top_half_stays_below_the_menu_bar() {
-        let rect = content_rect(&ark(), 3840, 1080, WindowMode::Borderless, WindowPlacement::TopHalf, 28.0);
+        let rect =
+            content_rect(&ark(), 3840, 1080, WindowMode::Borderless, WindowPlacement::TopHalf, Scaling::Fit, 28.0);
         assert_eq!(rect.y + rect.height, 1055.0);
         assert!(rect.y >= 540.0);
         assert!((rect.width / rect.height - 32.0 / 9.0).abs() < 0.01);
@@ -125,7 +190,8 @@ mod tests {
 
     #[test]
     fn windowed_bottom_half_leaves_room_for_the_title_bar() {
-        let rect = content_rect(&ark(), 3840, 1080, WindowMode::Windowed, WindowPlacement::BottomHalf, 28.0);
+        let rect =
+            content_rect(&ark(), 3840, 1080, WindowMode::Windowed, WindowPlacement::BottomHalf, Scaling::Fit, 28.0);
         assert_eq!(rect.y, 0.0);
         assert!(rect.y + rect.height + 28.0 <= 527.5 + 0.5);
         assert!((rect.width / rect.height - 32.0 / 9.0).abs() < 0.01);
@@ -133,14 +199,58 @@ mod tests {
 
     #[test]
     fn centered_window_keeps_its_natural_size_when_it_fits() {
-        let rect = content_rect(&ark(), 1920, 1080, WindowMode::Windowed, WindowPlacement::Center, 28.0);
+        let rect = content_rect(&ark(), 1920, 1080, WindowMode::Windowed, WindowPlacement::Center, Scaling::Fit, 28.0);
         assert_eq!((rect.width, rect.height), (960.0, 540.0));
         assert_eq!(rect.x, 480.0);
     }
 
     #[test]
+    fn fill_and_stretch_take_the_whole_half() {
+        for scaling in [Scaling::Fill, Scaling::Stretch] {
+            let rect =
+                content_rect(&ark(), 1920, 1080, WindowMode::Borderless, WindowPlacement::BottomHalf, scaling, 28.0);
+            assert_eq!(rect, Rect::new(0.0, 0.0, 1920.0, 540.0));
+        }
+        let fit =
+            content_rect(&ark(), 1920, 1080, WindowMode::Borderless, WindowPlacement::BottomHalf, Scaling::Fit, 28.0);
+        assert_eq!(fit, Rect::new(480.0, 0.0, 960.0, 540.0));
+    }
+
+    #[test]
+    fn integer_scaling_sizes_the_window_to_whole_pixels() {
+        let rect =
+            content_rect(&ark(), 1280, 720, WindowMode::Borderless, WindowPlacement::Center, Scaling::Integer, 28.0);
+        assert_eq!((rect.width, rect.height), (1280.0, 720.0));
+        let native =
+            content_rect(&ark(), 1280, 720, WindowMode::Borderless, WindowPlacement::Center, Scaling::Native, 28.0);
+        assert_eq!((native.width, native.height), (640.0, 360.0));
+    }
+
+    #[test]
+    fn picture_in_a_fullscreen_window() {
+        let fit = image_rect(1920.0, 1080.0, 2.0, 3840, 1080, Scaling::Fit);
+        assert_eq!(fit, Rect::new(0.0, 270.0, 1920.0, 540.0));
+        let fill = image_rect(1920.0, 1080.0, 2.0, 3840, 1080, Scaling::Fill);
+        assert_eq!(fill, Rect::new(-960.0, 0.0, 3840.0, 1080.0));
+        let stretch = image_rect(1920.0, 1080.0, 2.0, 3840, 1080, Scaling::Stretch);
+        assert_eq!(stretch, Rect::new(0.0, 0.0, 1920.0, 1080.0));
+        let native = image_rect(1920.0, 1080.0, 2.0, 1920, 1080, Scaling::Native);
+        assert_eq!(native, Rect::new(480.0, 270.0, 960.0, 540.0));
+    }
+
+    #[test]
+    fn integer_scaling_doubles_1080p_on_a_4k_display() {
+        let rect = image_rect(1920.0, 1080.0, 2.0, 1920, 1080, Scaling::Integer);
+        assert_eq!(rect, Rect::new(0.0, 0.0, 1920.0, 1080.0));
+        let odd = image_rect(1920.0, 1080.0, 2.0, 1280, 1024, Scaling::Integer);
+        assert_eq!((odd.width, odd.height), (1280.0, 1024.0));
+        let too_large = image_rect(960.0, 540.0, 2.0, 3840, 2160, Scaling::Integer);
+        assert_eq!(too_large, Rect::new(0.0, 0.0, 960.0, 540.0));
+    }
+
+    #[test]
     fn centered_window_shrinks_to_the_screen() {
-        let rect = content_rect(&ark(), 7680, 2160, WindowMode::Windowed, WindowPlacement::Center, 28.0);
+        let rect = content_rect(&ark(), 7680, 2160, WindowMode::Windowed, WindowPlacement::Center, Scaling::Fit, 28.0);
         assert_eq!(rect.width, 1728.0);
         assert_eq!(rect.height, 486.0);
     }

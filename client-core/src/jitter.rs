@@ -11,6 +11,10 @@
 //! (underrun, overflow, lost packet) goes through a fade or a crossfade
 //! of about a millisecond.
 //!
+//! A short loss is filled with the audio just before it, repeated: without
+//! this fill, each lost packet would take its length out of the buffer, faster
+//! than the drift correction puts it back, until an underrun.
+//!
 //! The margin above the output block follows the measured jitter (see
 //! [`MarginControl`]): it rises as soon as the level dips close to empty, and
 //! only comes down slowly, after minutes without a deep dip. A margin probed
@@ -35,6 +39,13 @@ const CATCH_UP_FROM_MS: f64 = 10.0;
 const CATCH_UP_PER_MS: f64 = 200e-6;
 pub const MAX_CATCH_UP: f64 = 5e-3;
 const LEVEL_SMOOTHING_SECONDS: f64 = 1.0;
+/// Longest loss filled in: beyond, the buffer has emptied anyway and refills.
+const MAX_CONCEALED_SECONDS: f64 = 0.04;
+/// The fill repeats at most this much of the audio before the loss.
+const CONCEAL_PERIOD_SECONDS: f64 = 0.01;
+/// The fill keeps its level this long, then fades out: a waveform repeated longer buzzes.
+const CONCEAL_HOLD_SECONDS: f64 = 0.01;
+const CONCEAL_FADE_SECONDS: f64 = 0.02;
 /// A shorter silence after an underrun is a network delay, not a pause in the audio.
 const SHORT_GAP_SECONDS: f64 = 0.2;
 /// The deepest dip of each window is kept for [`HISTORY_WINDOWS`] windows: two minutes.
@@ -75,6 +86,10 @@ pub struct JitterBuffer {
     level: Option<f64>,
     fade_len: usize,
     fade_in_left: usize,
+    max_concealed: usize,
+    conceal_period: usize,
+    conceal_hold: usize,
+    conceal_fade: usize,
     last_frame: Vec<f32>,
     underruns: u64,
     overflows: u64,
@@ -83,6 +98,7 @@ pub struct JitterBuffer {
 impl JitterBuffer {
     pub fn new(config: JitterConfig) -> Self {
         let frames = |ms: u32| (u64::from(config.sample_rate) * u64::from(ms) / 1000) as usize;
+        let seconds = |seconds: f64| (f64::from(config.sample_rate) * seconds) as usize;
         let channels = config.channels.max(1);
         let capacity = frames(config.max_margin_ms + config.headroom_ms + 250) * channels;
         Self {
@@ -100,6 +116,10 @@ impl JitterBuffer {
             level: None,
             fade_len: ((f64::from(config.sample_rate) * FADE_SECONDS) as usize).max(1),
             fade_in_left: 0,
+            max_concealed: seconds(MAX_CONCEALED_SECONDS),
+            conceal_period: seconds(CONCEAL_PERIOD_SECONDS),
+            conceal_hold: seconds(CONCEAL_HOLD_SECONDS),
+            conceal_fade: seconds(CONCEAL_FADE_SECONDS).max(1),
             last_frame: vec![0.0; channels],
             underruns: 0,
             overflows: 0,
@@ -124,8 +144,13 @@ impl JitterBuffer {
         self.drop_excess();
     }
 
-    /// Adds a packet that follows a loss: its head fades into the end of the previous one.
-    pub fn push_after_gap(&mut self, samples: &[i16]) {
+    /// Adds a packet that follows `lost_packets` missing packets of the same length: a
+    /// short loss is filled in first, then the packet's head fades into what precedes it.
+    pub fn push_after_loss(&mut self, samples: &[i16], lost_packets: u32) {
+        let lost_frames = (samples.len() / self.channels).saturating_mul(lost_packets as usize);
+        if lost_frames <= self.max_concealed {
+            self.conceal(lost_frames + SPLICE_FRAMES);
+        }
         let before = self.frames();
         self.queue.extend(samples);
         let is_safe = before >= self.first_editable() + SPLICE_FRAMES && samples.len() / self.channels >= SPLICE_FRAMES;
@@ -264,6 +289,34 @@ impl JitterBuffer {
     /// While reading, frames below the position are still used for interpolation.
     fn first_editable(&self) -> usize {
         if self.is_filling { 0 } else { CONTEXT_FRAMES }
+    }
+
+    /// Appends `count` frames repeating the end of the queue, crossfaded at each
+    /// repetition, at full level for [`CONCEAL_HOLD_SECONDS`] then fading out.
+    fn conceal(&mut self, count: usize) {
+        let available = self.frames().saturating_sub(self.first_editable() + SPLICE_FRAMES);
+        let period = available.min(self.conceal_period);
+        if period < SPLICE_FRAMES {
+            return;
+        }
+        let start = self.frames();
+        while self.frames() < start + count {
+            let len = self.frames();
+            for index in (len - period - SPLICE_FRAMES) * self.channels..len * self.channels {
+                let sample = self.queue[index];
+                self.queue.push_back(sample);
+            }
+            self.remove_with_splice(len - SPLICE_FRAMES, SPLICE_FRAMES);
+        }
+        self.queue.truncate((start + count) * self.channels);
+        for frame in 0..count {
+            let faded = frame.saturating_sub(self.conceal_hold);
+            let gain = 1.0 - (faded as f32 / self.conceal_fade as f32).min(1.0);
+            for channel in 0..self.channels {
+                let index = (start + frame) * self.channels + channel;
+                self.queue[index] = to_i16(f32::from(self.queue[index]) * gain);
+            }
+        }
     }
 
     /// Removes `count` frames starting at `at`, fading the following ones into the removed ones.
@@ -553,6 +606,8 @@ mod tests {
         /// A delivery held back by `stall_ms` every `stall_every_s` seconds (0: never).
         stall_every_s: u64,
         stall_ms: u64,
+        /// One packet in `lose_every` never arrives (0: none).
+        lose_every: u64,
     }
 
     /// 48 kHz output in 512-frame blocks, host delivering two packets every 10 ms on
@@ -575,13 +630,21 @@ mod tests {
         let stall_period = scenario.stall_every_s * 48_000 / BLOCK;
         let stall_blocks = (scenario.stall_ms * 48 / BLOCK).max(1);
         let (mut pushed, mut drift_sum) = (0.0f64, 0.0);
+        let (mut sent, mut lost) = (0u64, 0u32);
         for block in 0..blocks {
             let is_stalled = stall_period > 0 && block % stall_period >= stall_period - stall_blocks;
             let produced = (block + 1) as f64 * BLOCK as f64 * (1.0 + scenario.pc_ppm * 1e-6);
-            while !is_stalled && pushed + 480.0 <= produced {
-                buffer.push(&packet);
-                buffer.push(&packet);
-                pushed += 480.0;
+            while !is_stalled && pushed + 240.0 <= produced {
+                sent += 1;
+                if scenario.lose_every > 0 && sent % scenario.lose_every == 0 {
+                    lost += 1;
+                } else if lost > 0 {
+                    buffer.push_after_loss(&packet, lost);
+                    lost = 0;
+                } else {
+                    buffer.push(&packet);
+                }
+                pushed += 240.0;
             }
             buffer.pull(&mut out);
             if block >= blocks * 2 / 3 {
@@ -594,7 +657,8 @@ mod tests {
     #[test]
     fn clock_drift_settles_without_underrun_or_overflow() {
         for pc_ppm in [-100.0, 100.0] {
-            let scenario = Scenario { pc_ppm, min_margin_ms: 20, seconds: 180, stall_every_s: 0, stall_ms: 0 };
+            let scenario =
+                Scenario { pc_ppm, min_margin_ms: 20, seconds: 180, stall_every_s: 0, stall_ms: 0, lose_every: 0 };
             let (stats, drift_ppm) = simulate(&scenario);
             assert_eq!((stats.underruns, stats.overflows), (0, 0), "{pc_ppm} ppm : {stats:?}");
             assert!((drift_ppm - pc_ppm).abs() < 5.0, "{pc_ppm} ppm : {drift_ppm} ppm");
@@ -603,7 +667,8 @@ mod tests {
 
     #[test]
     fn steady_network_settles_low() {
-        let scenario = Scenario { pc_ppm: 50.0, min_margin_ms: 8, seconds: 600, stall_every_s: 0, stall_ms: 0 };
+        let scenario =
+            Scenario { pc_ppm: 50.0, min_margin_ms: 8, seconds: 600, stall_every_s: 0, stall_ms: 0, lose_every: 0 };
         let (stats, _) = simulate(&scenario);
         assert_eq!((stats.underruns, stats.overflows), (0, 0), "{stats:?}");
         assert!(stats.target_ms < 25.0, "{stats:?}");
@@ -611,10 +676,53 @@ mod tests {
 
     #[test]
     fn recurring_stalls_cost_at_most_one_underrun() {
-        let scenario = Scenario { pc_ppm: -50.0, min_margin_ms: 8, seconds: 900, stall_every_s: 37, stall_ms: 30 };
+        let scenario =
+            Scenario { pc_ppm: -50.0, min_margin_ms: 8, seconds: 900, stall_every_s: 37, stall_ms: 30, lose_every: 0 };
         let (stats, _) = simulate(&scenario);
         assert!(stats.underruns <= 1, "{stats:?}");
         assert!(stats.target_ms < 60.0, "{stats:?}");
+    }
+
+    #[test]
+    fn scattered_losses_do_not_drain_the_buffer() {
+        let scenario =
+            Scenario { pc_ppm: -50.0, min_margin_ms: 10, seconds: 600, stall_every_s: 0, stall_ms: 0, lose_every: 250 };
+        let (stats, drift_ppm) = simulate(&scenario);
+        assert!(stats.underruns <= 2, "{stats:?}");
+        assert!(drift_ppm.abs() < 200.0, "{drift_ppm} ppm");
+        assert!(stats.target_ms < 30.0, "{stats:?}");
+    }
+
+    fn sine(frames: std::ops::Range<usize>) -> Vec<i16> {
+        frames
+            .flat_map(|frame| {
+                let value = (8000.0 * (frame as f64 * 440.0 * std::f64::consts::TAU / 48_000.0).sin()) as i16;
+                [value, value]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_lost_packet_is_filled_smoothly_without_losing_its_length() {
+        let mut buffer = JitterBuffer::new(JitterConfig {
+            sample_rate: 48_000,
+            channels: 2,
+            margin_ms: 20,
+            min_margin_ms: 20,
+            max_margin_ms: 60,
+            margin_step_ms: 5,
+            headroom_ms: 60,
+        });
+        buffer.push(&sine(0..1440));
+        let mut out = vec![0; 2 * 240];
+        buffer.pull(&mut out);
+        let before = buffer.frames();
+        buffer.push_after_loss(&sine(1680..1920), 1);
+        assert_eq!(buffer.frames(), before + 480);
+        let mut out = vec![0; 2 * buffer.frames()];
+        buffer.pull(&mut out);
+        let largest_step = out.windows(4).step_by(2).map(|pair| (pair[2] - pair[0]).abs()).max();
+        assert!(largest_step < Some(800), "{largest_step:?}");
     }
 
     #[test]
@@ -633,7 +741,7 @@ mod tests {
         buffer.push(&[0; 100]);
         pull(&mut buffer, 1);
         let before = buffer.frames();
-        buffer.push_after_gap(&[6400; 100]);
+        buffer.push_after_loss(&[6400; 100], u32::MAX);
         assert_eq!(buffer.frames(), before + 100 - SPLICE_FRAMES);
         let out = pull(&mut buffer, before + 2);
         let joint = &out[before - SPLICE_FRAMES - 2..before + 2];

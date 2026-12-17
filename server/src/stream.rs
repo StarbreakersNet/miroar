@@ -25,6 +25,7 @@ pub struct PacketSender {
     cipher: PacketCipher,
     fec: FecEncoder,
     datagram: Vec<u8>,
+    previous: Vec<u8>,
     batch: DatagramBatch,
 }
 
@@ -32,7 +33,13 @@ impl PacketSender {
     pub fn new(socket: UdpSocket, peer: SocketAddr, cipher: PacketCipher) -> Self {
         enlarge_send_buffer(&socket);
         let batch = DatagramBatch::new(socket, peer);
-        Self { cipher, fec: FecEncoder::default(), datagram: Vec::with_capacity(MAX_DATAGRAM_LEN), batch }
+        Self {
+            cipher,
+            fec: FecEncoder::default(),
+            datagram: Vec::with_capacity(MAX_DATAGRAM_LEN),
+            previous: Vec::with_capacity(MAX_DATAGRAM_LEN),
+            batch,
+        }
     }
 
     /// Sends a frame (or an audio packet); returns the number of datagrams.
@@ -44,6 +51,26 @@ impl PacketSender {
         }
         self.batch.flush()?;
         Ok(encoded.len())
+    }
+
+    /// Sends a packet of one datagram right after a copy of the previous one: a lost
+    /// packet arrives one packet later, in order, and the client ignores the copies it
+    /// already has. The copy is the same ciphertext under the same nonce, like a
+    /// duplicate made by the network.
+    pub fn send_after_previous(&mut self, frame: FrameInfo, data: &[u8]) -> io::Result<()> {
+        let encoded = self.fec.encode(frame, data, 0).map_err(io::Error::other)?;
+        let mut shards = encoded.shards();
+        let (Some((header, shard)), None) = (shards.next(), shards.next()) else {
+            return Err(io::Error::other(format!("packet of {} bytes needs several datagrams", data.len())));
+        };
+        if !self.previous.is_empty() {
+            self.batch.push(&self.previous)?;
+        }
+        self.cipher.seal_datagram(&header, shard, &mut self.datagram);
+        self.batch.push(&self.datagram)?;
+        self.batch.flush()?;
+        self.previous.clone_from(&self.datagram);
+        Ok(())
     }
 }
 
@@ -358,7 +385,7 @@ pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, o
             encode_pcm(&samples, &mut bytes);
             let info =
                 FrameInfo { kind: PacketKind::Audio, frame_index: sequence, capture_time_us, is_keyframe: false };
-            if let Err(error) = sender.send(info, &bytes, 0) {
+            if let Err(error) = sender.send_after_previous(info, &bytes) {
                 log::warn!("Cannot send audio: {error}");
             }
             sequence = sequence.wrapping_add(1);
@@ -450,5 +477,25 @@ mod tests {
         let audio = FrameInfo { kind: PacketKind::Audio, frame_index: 0, capture_time_us: 6, is_keyframe: false };
         assert_eq!(sender.send(audio, &[1, 2, 3, 4], 0).unwrap(), 1);
         assert_eq!(receive_frame(&receiver, &cipher, 1), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn audio_packets_repeat_the_previous_one_first() {
+        let cipher = PacketCipher::new(&[6; 32]);
+        let (receiver, mut sender) = loopback(&cipher);
+        for index in 0..3u32 {
+            let info =
+                FrameInfo { kind: PacketKind::Audio, frame_index: index, capture_time_us: 0, is_keyframe: false };
+            sender.send_after_previous(info, &[index as u8; 960]).unwrap();
+        }
+        let mut buffer = [0u8; MAX_DATAGRAM_LEN];
+        let received: Vec<(u32, u8)> = (0..5)
+            .map(|_| {
+                let len = receiver.recv(&mut buffer).unwrap();
+                let (header, payload) = cipher.open_datagram(&mut buffer[..len]).unwrap();
+                (header.frame_index, payload[0])
+            })
+            .collect();
+        assert_eq!(received, [(0, 0), (0, 0), (1, 1), (1, 1), (2, 2)]);
     }
 }

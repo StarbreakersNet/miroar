@@ -1,8 +1,8 @@
 //! Audio format: 16-bit PCM, 48 kHz, stereo, in 5 ms packets.
 //!
-//! No compression on the local network: 1.5 Mbit/s, negligible next to
-//! the video, without a codec's latency or loss. Opus will come for
-//! remote access.
+//! No compression on the local network: 1.5 Mbit/s, sent twice (each
+//! packet travels again with the next one), negligible next to the video,
+//! without a codec's latency or loss. Opus will come for remote access.
 
 use serde::{Deserialize, Serialize};
 

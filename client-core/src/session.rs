@@ -476,7 +476,7 @@ impl MediaReceiver {
         if let Some(audio) = &mut self.audio {
             self.samples.clear();
             self.samples.extend(decode_pcm(&frame.data));
-            audio.push(&self.samples, frame.capture_time_us, missing > 0);
+            audio.push(&self.samples, frame.capture_time_us, missing);
         }
     }
 

@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Sound dropouts every second or two, even when nothing plays on the host: sound arriving ahead is now caught up by playing slightly faster instead of being dropped
+- Sound dropouts every few seconds, even when nothing plays on the host: each sound packet now travels a second time with the next one, so an isolated network loss is repaired, and a loss that remains is filled in instead of emptying the client's sound buffer
+- Sound arriving ahead is caught up by playing slightly faster instead of being dropped
 
 ### Changed
 

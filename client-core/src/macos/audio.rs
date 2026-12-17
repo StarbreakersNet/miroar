@@ -102,13 +102,13 @@ impl CoreAudioOutput {
 }
 
 impl AudioOutput for CoreAudioOutput {
-    fn push(&mut self, samples: &[i16], _capture_time_us: u64, follows_loss: bool) {
+    fn push(&mut self, samples: &[i16], _capture_time_us: u64, lost_packets: u32) {
         self.arrival_gap.record(&mut self.last_arrival);
         let mut buffer = self.lock();
-        if follows_loss {
-            buffer.push_after_gap(samples);
-        } else {
+        if lost_packets == 0 {
             buffer.push(samples);
+        } else {
+            buffer.push_after_loss(samples, lost_packets);
         }
     }
 

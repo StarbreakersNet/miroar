@@ -1,0 +1,27 @@
+[package]
+name = "miroar-protocol"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Protocole de Miroar, commun au serveur et au client : format vidéo, paquets, FEC, chiffrement, appairage, contrôle"
+
+[lints]
+workspace = true
+
+[lib]
+name = "miroar_protocol"
+path = "src/lib.rs"
+
+[dependencies]
+aes-gcm = "0.11.1"
+getrandom = "0.4.4"
+hkdf = "0.13.0"
+hmac = "0.13.0"
+reed-solomon-simd = "3.1.0"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11.3"
+spake2 = "0.4.0"
+subtle = "2.6.1"
+

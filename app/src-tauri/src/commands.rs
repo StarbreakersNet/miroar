@@ -1,0 +1,90 @@
+//! Commandes appelées par le front (app/src/utils/clientCore.ts). Elles relaient le cœur du client.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use miroar_client_core::capabilities;
+use miroar_client_core::hosts;
+use miroar_client_core::protocol::capabilities::DecoderCapabilities;
+use miroar_client_core::protocol::video::VideoFormat;
+use miroar_client_core::store::{ClientStore, HostEntry, StreamSettings};
+use serde::Serialize;
+use tauri::State;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    version: &'static str,
+    os: &'static str,
+    capabilities: DecoderCapabilities,
+    default_format: VideoFormat,
+    log_dir: Option<PathBuf>,
+}
+
+/// Erreur rendue au front, qui affiche le texte traduit de `kind`.
+#[derive(Serialize)]
+pub struct CommandError {
+    kind: String,
+    message: String,
+}
+
+impl CommandError {
+    pub fn new(kind: impl Into<String>, message: impl ToString) -> Self {
+        Self { kind: kind.into(), message: message.to_string() }
+    }
+}
+
+pub struct Store(Mutex<ClientStore>);
+
+impl Store {
+    pub fn open() -> Self {
+        Self(Mutex::new(ClientStore::open(ClientStore::default_path())))
+    }
+
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, ClientStore> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+#[tauri::command]
+pub fn app_info() -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        os: std::env::consts::OS,
+        capabilities: capabilities::detect(),
+        default_format: VideoFormat::default(),
+        log_dir: miroar_logging::dir(),
+    }
+}
+
+#[tauri::command]
+pub fn list_hosts(store: State<'_, Store>) -> Vec<HostEntry> {
+    store.lock().hosts()
+}
+
+#[tauri::command]
+pub fn add_host(name: String, address: String, store: State<'_, Store>) -> Result<Vec<HostEntry>, CommandError> {
+    let address = hosts::parse_address(&address).map_err(|error| CommandError::new("invalidAddress", error))?;
+    let mut store = store.lock();
+    store.add_host(name.trim(), address);
+    Ok(store.hosts())
+}
+
+#[tauri::command]
+pub fn remove_host(address: String, store: State<'_, Store>) -> Vec<HostEntry> {
+    let mut store = store.lock();
+    if let Ok(address) = hosts::parse_address(&address) {
+        store.remove_host(address);
+    }
+    store.hosts()
+}
+
+#[tauri::command]
+pub fn stream_settings(store: State<'_, Store>) -> StreamSettings {
+    store.lock().settings()
+}
+
+#[tauri::command]
+pub fn save_stream_settings(settings: StreamSettings, store: State<'_, Store>) {
+    store.lock().save_settings(settings);
+}

@@ -1,0 +1,30 @@
+[workspace]
+members = ["protocol", "logging", "update", "server", "client-core", "app/src-tauri"]
+resolver = "3"
+
+# Version commune aux crates : le serveur et le client d'une même version se
+# comprennent toujours (voir protocol::PROTOCOL_VERSION pour la compatibilité).
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Règles communes aux crates (docs/conventions/rust.md).
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[workspace.dependencies]
+miroar-protocol = { path = "protocol" }
+miroar-client-core = { path = "client-core" }
+miroar-logging = { path = "logging" }
+miroar-update = { path = "update" }
+log = "0.4.35"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

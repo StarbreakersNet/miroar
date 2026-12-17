@@ -1,0 +1,36 @@
+@use "@/assets/variables";
+
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono,
+.mono input,
+code {
+  font-family: variables.$font-mono;
+}
+
+.help-text {
+  margin: 8px 0 0;
+  font-size: variables.$font-size-help;
+  opacity: 0.75;
+}
+
+// Transitions partagées (docs/conventions/composants.md, "Rien n'apparaît d'un coup")
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: none;
+  }
+}

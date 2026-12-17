@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { formatSummary, statsRows } from "@/utils/sessionStats";
+
+describe("statsRows", () => {
+  it("formate les valeurs et laisse vides celles qui manquent", () => {
+    const rows = statsRows({
+      fps: 164.6,
+      decodedFps: 164.6,
+      presentedFps: 163.2,
+      displayHz: 165,
+      bitrateMbps: 498.4,
+      framesLost: 2,
+      framesRecovered: 15,
+      networkLatencyMs: 1.26,
+      decodeMs: null,
+      rttMs: 0.4,
+      host: {
+        screenFps: 165,
+        encodedFps: 165,
+        encodeUs: 3140,
+        encodeUsMax: 5020,
+        sendUs: 880,
+        qpAverage: 14,
+        qpMax: 21,
+        hasGpuPriority: true,
+      },
+      audio: {
+        bufferMs: 25.4,
+        targetMs: 25.7,
+        driftPpm: -42.4,
+        underruns: 1,
+        overflows: 0,
+        packetsLost: 3,
+        outputMs: 9.2,
+      },
+    });
+    expect(rows).toEqual([
+      { key: "hostFps", value: "165 / 165" },
+      { key: "fps", value: "165" },
+      { key: "clientFps", value: "165 / 163 (165 Hz)" },
+      { key: "encode", value: "3.1 ms (max 5.0)" },
+      { key: "send", value: "0.9 ms" },
+      { key: "bitrate", value: "498 Mbit/s" },
+      { key: "latency", value: "1.3 ms" },
+      { key: "decode", value: null },
+      { key: "rtt", value: "0.4 ms" },
+      { key: "qp", value: "14 (max 21)" },
+      { key: "lost", value: "2 / 15" },
+      { key: "audio", value: "25 + 9 ms · -42 ppm" },
+      { key: "audioGlitches", value: "1 / 0 / 3" },
+    ]);
+  });
+
+  it("laisse vides les lignes du son sans son", () => {
+    const rows = statsRows({
+      fps: 60,
+      decodedFps: null,
+      presentedFps: null,
+      displayHz: null,
+      bitrateMbps: 10,
+      framesLost: 0,
+      framesRecovered: 0,
+      networkLatencyMs: null,
+      decodeMs: null,
+      rttMs: null,
+      host: null,
+      audio: null,
+    });
+    expect(rows.slice(-2)).toEqual([
+      { key: "audio", value: null },
+      { key: "audioGlitches", value: null },
+    ]);
+  });
+});
+
+describe("formatSummary", () => {
+  it("résume le format négocié", () => {
+    expect(
+      formatSummary({
+        resolution: { width: 3840, height: 1080 },
+        fps: 165,
+        codec: "hevc",
+        chroma: "yuv444",
+        bitDepth: "10",
+        hdr: false,
+        bitrateKbps: 500000,
+      })
+    ).toBe("3840 × 1080 · 165 i/s · 4:4:4 10 bits");
+  });
+});

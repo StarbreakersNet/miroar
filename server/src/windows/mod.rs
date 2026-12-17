@@ -1,0 +1,48 @@
+//! Capture DXGI, encodage NVENC et son WASAPI, sous Windows.
+
+mod audio;
+mod capture;
+mod color;
+mod convert;
+mod cuda;
+mod cursor;
+mod d3d;
+mod display;
+mod dll;
+mod nvenc;
+#[allow(
+    clippy::all,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unsafe_op_in_unsafe_fn,
+    dead_code,
+    unused_imports
+)]
+#[allow(clippy::undocumented_unsafe_blocks, reason = "liaisons produites par bindgen")]
+mod nvenc_sys;
+mod video;
+
+use miroar_protocol::video::VideoFormat;
+
+use crate::media::{AudioStream, MediaBackend, MediaError, VideoStream};
+
+pub struct WindowsBackend {
+    display: u32,
+}
+
+impl WindowsBackend {
+    pub fn new(display: u32) -> Self {
+        Self { display }
+    }
+}
+
+impl MediaBackend for WindowsBackend {
+    fn open_video(&self, requested: &VideoFormat) -> Result<Box<dyn VideoStream>, MediaError> {
+        Ok(Box::new(video::WindowsVideo::open(self.display, requested)?))
+    }
+
+    fn open_audio(&self) -> Result<Box<dyn AudioStream>, MediaError> {
+        audio::open_loopback()
+    }
+}

@@ -1,0 +1,54 @@
+# Serveur de Miroar : tourne sur l'hôte Windows, capture l'écran, l'encode avec
+# NVENC et l'envoie en UDP au client.
+[package]
+name = "miroar-server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Serveur Windows de Miroar : capture de l'écran, encodage NVENC, son, envoi UDP, appairage"
+
+[lints]
+workspace = true
+
+[lib]
+name = "miroar_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "miroar-server"
+path = "src/main.rs"
+
+[dependencies]
+dirs = "7.0.0"
+log.workspace = true
+miroar-logging.workspace = true
+miroar-protocol.workspace = true
+miroar-update.workspace = true
+quinn-udp = { version = "0.6.3", default-features = false, features = ["log"] }
+serde.workspace = true
+serde_json.workspace = true
+socket2 = "0.6.7"
+toml = "1.2.3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", features = [
+  "Win32_Devices_Display",
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Direct3D_Fxc",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_Multimedia",
+  "Win32_Security",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Performance",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_HiDpi",
+] }

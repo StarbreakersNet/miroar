@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { computed, h, onMounted, type Component } from "vue";
+import { RouterView, useRoute, useRouter } from "vue-router";
+import { useMessage, type MenuOption } from "naive-ui";
+import { IconDeviceDesktop, IconLogs, IconSettings } from "@tabler/icons-vue";
+import { useI18n } from "vue-i18n";
+import HButton from "@/components/c/hButton.vue";
+import HFlex from "@/components/c/hFlex.vue";
+import HIcon from "@/components/c/hIcon.vue";
+import HLayout from "@/components/c/hLayout.vue";
+import HLayoutContent from "@/components/c/hLayoutContent.vue";
+import HLayoutSider from "@/components/c/hLayoutSider.vue";
+import HMenu from "@/components/c/hMenu.vue";
+import HText from "@/components/c/hText.vue";
+import PinDialog from "@/components/PinDialog.vue";
+import logo from "@/assets/logo.svg";
+import { registerMessageApi } from "@/composables/useAppMessage";
+import { useAppStore } from "@/stores/app";
+import { useHostsStore } from "@/stores/hosts";
+import { useSessionStore } from "@/stores/session";
+import { useStreamStore } from "@/stores/stream";
+import { useUpdateStore } from "@/stores/update";
+
+registerMessageApi(useMessage());
+
+const appStore = useAppStore();
+const hostsStore = useHostsStore();
+const streamStore = useStreamStore();
+const sessionStore = useSessionStore();
+const updateStore = useUpdateStore();
+const route = useRoute();
+const router = useRouter();
+const { t } = useI18n();
+
+const menuOptions = computed<MenuOption[]>(() => [
+  { key: "hosts", label: t("nav.hosts"), icon: renderIcon(IconDeviceDesktop) },
+  { key: "settings", label: t("nav.settings"), icon: renderIcon(IconSettings) },
+  { key: "logs", label: t("nav.logs"), icon: renderIcon(IconLogs) },
+]);
+
+// Vide tant que le routeur n'a pas résolu la première page
+const title = computed(() => (route.meta.title ? t(route.meta.title) : ""));
+
+function renderIcon(icon: Component) {
+  return () => h(HIcon, null, { default: () => h(icon, { stroke: 1.75 }) });
+}
+
+function navigate(name: string) {
+  router.push({ name });
+}
+
+onMounted(async () => {
+  await Promise.all([
+    appStore.init(),
+    streamStore.load(),
+    hostsStore.load(),
+    sessionStore.listen(),
+    updateStore.listen(),
+  ]);
+});
+</script>
+
+<template>
+  <h-layout has-sider position="absolute">
+    <h-layout-sider bordered :width="200">
+      <h-flex align="center" class="layout-brand" :size="10" :wrap="false">
+        <img alt="" class="layout-logo" :src="logo" />
+        <h-text strong>Miroar</h-text>
+      </h-flex>
+      <h-menu :options="menuOptions" :value="String(route.name)" @update:value="navigate($event)" />
+      <transition name="fade">
+        <h-button
+          v-if="updateStore.readyVersion"
+          class="layout-update"
+          secondary
+          size="small"
+          type="primary"
+          @click="navigate('settings')">
+          {{ t("update.readyShort", { version: updateStore.readyVersion }) }}
+        </h-button>
+      </transition>
+    </h-layout-sider>
+    <h-layout-content content-class="layout-content">
+      <h1 class="layout-title">{{ title }}</h1>
+      <router-view v-slot="{ Component: page }">
+        <transition mode="out-in" name="fade">
+          <component :is="page" />
+        </transition>
+      </router-view>
+    </h-layout-content>
+    <pin-dialog />
+  </h-layout>
+</template>
+
+<style scoped lang="scss">
+@use "@/assets/variables";
+
+.layout-brand {
+  padding: variables.$panel-gap 16px;
+}
+
+.layout-logo {
+  width: 28px;
+  height: 28px;
+}
+
+.layout-update {
+  margin: variables.$panel-gap 16px 0;
+}
+
+.layout-title {
+  margin: 0 0 variables.$panel-gap;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+:deep(.layout-content) {
+  padding: 20px 24px;
+}
+</style>

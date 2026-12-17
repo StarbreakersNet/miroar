@@ -1,0 +1,266 @@
+// Faux cœur Rust pour `yarn dev:mock` : le front tourne seul dans un navigateur, sans Tauri.
+// Code d'appairage des hôtes pas encore appairés : 123456.
+// Chargé par main.ts dans ce mode seulement, jamais dans le build.
+import { emit } from "@tauri-apps/api/event";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { InvokeArgs } from "@tauri-apps/api/core";
+import type { AppInfo, CommandError } from "@/types/App";
+import type { HostEntry } from "@/types/Host";
+import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
+import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
+import type { UpdateInfo, UpdateState } from "@/types/Update";
+import type { StreamSettings } from "@/types/Video";
+
+const DEFAULT_PORT = 47300;
+
+const APP_INFO: AppInfo = {
+  version: "0.1.0",
+  os: "macos",
+  capabilities: {
+    maxResolution: { width: 8192, height: 4320 },
+    maxFps: 240,
+    maxPixelRate: 3840 * 2160 * 165,
+    maxChroma: "yuv444",
+    maxBitDepth: "10",
+    hdr: true,
+  },
+  defaultFormat: {
+    resolution: { width: 3840, height: 1080 },
+    fps: 165,
+    codec: "hevc",
+    chroma: "yuv444",
+    bitDepth: "10",
+    hdr: false,
+    bitrateKbps: 500000,
+  },
+  logDir: "~/Library/Logs/Miroar",
+};
+
+let hosts: HostEntry[] = [
+  { name: "PC de jeu", address: `192.168.1.20:${DEFAULT_PORT}`, isPaired: true },
+];
+
+let settings: StreamSettings = {
+  format: structuredClone(APP_INFO.defaultFormat),
+  window: { mode: "borderless", placement: "remembered", showStats: true },
+  audio: true,
+  parityPercent: 10,
+};
+
+let update: UpdateInfo = {
+  state: "upToDate",
+  current: APP_INFO.version,
+  checkedAt: Date.now(),
+  canInstall: true,
+  releasesUrl: "https://github.com/StarbreakersNet/miroar/releases",
+};
+
+const MOCK_PIN = "123456";
+let pendingPin: ((pin: string | null) => void) | undefined;
+let statsTimer: ReturnType<typeof setInterval> | undefined;
+
+function withPort(address: string) {
+  return address.includes(":") ? address : `${address}:${DEFAULT_PORT}`;
+}
+
+function addHost({ name, address }: { name: string; address: string }) {
+  if (!/^[\d.]+(:\d+)?$/.test(address.trim())) {
+    const error: CommandError = { kind: "invalidAddress", message: address };
+    throw error;
+  }
+  const entry = { name, address: withPort(address.trim()), isPaired: false };
+  hosts = [...hosts.filter(host => host.address !== entry.address), entry];
+  return hosts;
+}
+
+function askPin(host: HostEntry) {
+  const request: PinRequest = { address: host.address, hostName: host.name };
+  void emit("session-pin-requested", request);
+  return new Promise<string | null>(resolve => {
+    pendingPin = resolve;
+  });
+}
+
+function sendSessionEvent(event: SessionEvent) {
+  void emit("session-event", event);
+}
+
+function stopSession() {
+  if (statsTimer) {
+    clearInterval(statsTimer);
+    statsTimer = undefined;
+    sendSessionEvent({ type: "ended", end: { reason: "stopped" } });
+  }
+}
+
+async function connect(address: string): Promise<ConnectedInfo> {
+  const host = hosts.find(entry => entry.address === address);
+  if (!host) {
+    const error: CommandError = { kind: "unreachable", message: address };
+    throw error;
+  }
+  if (!host.isPaired) {
+    const pin = await askPin(host);
+    if (pin !== MOCK_PIN) {
+      const error: CommandError = { kind: pin === null ? "cancelled" : "wrongPin", message: "" };
+      throw error;
+    }
+    host.isPaired = true;
+  }
+  statsTimer = setInterval(() => {
+    sendSessionEvent({
+      type: "stats",
+      stats: {
+        fps: 164 + Math.random(),
+        decodedFps: 164 + Math.random(),
+        presentedFps: 164 + Math.random(),
+        displayHz: 165,
+        bitrateMbps: 480 + Math.random() * 40,
+        framesLost: 0,
+        framesRecovered: Math.floor(Math.random() * 3),
+        networkLatencyMs: 0.8 + Math.random() * 0.4,
+        decodeMs: 2.1 + Math.random() * 0.3,
+        rttMs: 0.3 + Math.random() * 0.1,
+        host: {
+          screenFps: 165,
+          encodedFps: 165,
+          encodeUs: 3100 + Math.random() * 400,
+          encodeUsMax: 4200,
+          sendUs: 900 + Math.random() * 200,
+          qpAverage: 14,
+          qpMax: 20,
+          hasGpuPriority: true,
+        },
+        audio: settings.audio
+          ? {
+              bufferMs: 16 + Math.random() * 3,
+              targetMs: 17.3,
+              driftPpm: -40 + Math.random() * 5,
+              underruns: 0,
+              overflows: 0,
+              packetsLost: 0,
+              outputMs: 9.2,
+            }
+          : null,
+      },
+    });
+  }, 1000);
+  return { address, serverName: host.name, format: settings.format, hasAudio: settings.audio };
+}
+
+const MOCK_LOG_MESSAGES: Omit<LogEntry, "time">[] = [
+  { level: "info", target: "session", message: "UDP receive buffer: 7168 KB" },
+  { level: "info", target: "audio", message: "Audio output opened, output latency 9.2 ms" },
+  {
+    level: "warn",
+    target: "decoder",
+    message: "VideoToolbox session invalidated by the system, recreating it",
+  },
+  { level: "debug", target: "macos", message: "Hardware HEVC decoder: true" },
+  {
+    level: "error",
+    target: "session",
+    message: "Connection to 192.168.1.20:47300 failed: cannot connect",
+  },
+];
+
+function pad(value: number, length = 2) {
+  return String(value).padStart(length, "0");
+}
+
+// Fake log files: one line per second, numbered so that pages line up
+function mockLogLine(index: number): LogEntry {
+  const time = new Date(Date.now() - (MOCK_LOG_LINES - index) * 1000);
+  const stamp = `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}.${pad(time.getMilliseconds(), 3)}`;
+  return { time: stamp, ...MOCK_LOG_MESSAGES[index % MOCK_LOG_MESSAGES.length] };
+}
+
+const MOCK_LOG_LINES = 1200;
+const MOCK_LOG_PAGE = 300;
+
+function readLogs({ side, query }: { side: LogSide; query: LogQuery }): LogPage {
+  if (side === "host" && !statsTimer) {
+    const error: CommandError = { kind: "notConnected", message: "" };
+    throw error;
+  }
+  const end = MOCK_LOG_LINES;
+  if (query.type === "after") {
+    return { entries: [], older: null, newer: query.cursor };
+  }
+  const before = query.cursor?.offset ?? end;
+  const start = Math.max(0, before - MOCK_LOG_PAGE);
+  const entries = Array.from({ length: before - start }, (_, index) => mockLogLine(start + index));
+  const file = `${side}-mock.log`;
+  return {
+    entries,
+    older: start > 0 ? { file, offset: start } : null,
+    newer: query.cursor ? null : { file, offset: end },
+  };
+}
+
+function setUpdate(state: UpdateState) {
+  update = { ...update, ...state, checkedAt: Date.now() } as UpdateInfo;
+  void emit("update-state", update);
+}
+
+// Recherche simulée : une version 0.2.0 se télécharge en deux secondes, puis est prête
+function checkUpdate() {
+  const release = { version: "0.2.0", notes: "", url: `${update.releasesUrl}/tag/0.2.0` };
+  setUpdate({ state: "checking" });
+  const total = 48_000_000;
+  let done = 0;
+  const timer = setInterval(() => {
+    done += total / 8;
+    if (done < total) {
+      setUpdate({ state: "downloading", version: release.version, done, total });
+    } else {
+      clearInterval(timer);
+      setUpdate({ state: "ready", ...release });
+    }
+  }, 250);
+  return update;
+}
+
+function handle(command: string, args: InvokeArgs | undefined) {
+  const params = args as Record<string, string>;
+  switch (command) {
+    case "app_info":
+      return APP_INFO;
+    case "list_hosts":
+      return hosts;
+    case "add_host":
+      return addHost({ name: params.name, address: params.address });
+    case "remove_host":
+      hosts = hosts.filter(host => host.address !== params.address);
+      return hosts;
+    case "stream_settings":
+      return settings;
+    case "save_stream_settings":
+      settings = (args as { settings: StreamSettings }).settings;
+      return null;
+    case "connect":
+      return connect(params.address);
+    case "submit_pin":
+      pendingPin?.((args as { pin: string | null }).pin);
+      pendingPin = undefined;
+      return null;
+    case "disconnect":
+      stopSession();
+      return null;
+    case "read_logs":
+      return readLogs(args as { side: LogSide; query: LogQuery });
+    case "update_info":
+      return update;
+    case "update_check":
+      return checkUpdate();
+    case "update_install":
+      return null;
+    default:
+      throw new Error(`commande inconnue : ${command}`);
+  }
+}
+
+export function installTauriMock() {
+  mockWindows("main");
+  mockIPC((command, args) => handle(command, args), { shouldMockEvents: true });
+}

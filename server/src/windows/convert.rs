@@ -1,0 +1,268 @@
+//! Conversion de l'image du bureau en plans YUV sur la carte (compute shader D3D11), pointeur compris.
+
+use std::mem;
+
+use windows::Win32::Graphics::Direct3D::Fxc::{
+    D3DCOMPILE_ENABLE_STRICTNESS, D3DCOMPILE_OPTIMIZATION_LEVEL3, D3DCompile,
+};
+use windows::Win32::Graphics::Direct3D::ID3DBlob;
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_SHADER_RESOURCE, D3D11_BIND_UNORDERED_ACCESS, D3D11_BUFFER_DESC,
+    D3D11_SUBRESOURCE_DATA, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_IMMUTABLE, ID3D11Buffer,
+    ID3D11ComputeShader, ID3D11Device, ID3D11DeviceContext, ID3D11ShaderResourceView, ID3D11Texture2D,
+    ID3D11UnorderedAccessView,
+};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8_UINT, DXGI_FORMAT_R16_UINT, DXGI_SAMPLE_DESC,
+};
+use windows::core::s;
+
+use super::capture::Pointer;
+use super::color::{Colorimetry, PlaneLayout};
+use super::cursor::{BlendMode, CursorImage};
+use super::d3d::capture_error;
+use crate::media::MediaError;
+
+const SHADER: &str = include_str!("convert.hlsl");
+/// `numthreads` du shader.
+const GROUP_SIZE: u32 = 16;
+
+const CURSOR_NONE: u32 = 0;
+const CURSOR_BLEND: u32 = 1;
+const CURSOR_XOR: u32 = 2;
+
+/// `cbuffer Params` de convert.hlsl, champ pour champ (registres de 16 octets).
+#[repr(C)]
+#[derive(Default)]
+struct Constants {
+    cursor_origin: [i32; 2],
+    cursor_size: [u32; 2],
+    cursor_mode: u32,
+    is_444: u32,
+    max_value: u32,
+    shift: u32,
+    is_linear_input: u32,
+    is_pq_output: u32,
+    sdr_white_nits: f32,
+    padding: u32,
+    y: [f32; 4],
+    u: [f32; 4],
+    v: [f32; 4],
+}
+
+const _: () = assert!(mem::size_of::<Constants>().is_multiple_of(16));
+
+struct Cursor {
+    view: ID3D11ShaderResourceView,
+    size: [u32; 2],
+    mode: u32,
+}
+
+/// Ce que le shader reçoit et ce qu'il doit produire.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColorPath {
+    /// Bureau en scRGB linéaire FP16 (écran en HDR) plutôt qu'en BGRA sRGB.
+    pub is_linear_input: bool,
+    pub output: Colorimetry,
+    pub sdr_white_nits: f32,
+}
+
+pub struct Converter {
+    device: ID3D11Device,
+    context: ID3D11DeviceContext,
+    shader: ID3D11ComputeShader,
+    constants: ID3D11Buffer,
+    planes: ID3D11Texture2D,
+    planes_view: ID3D11UnorderedAccessView,
+    cursor: Option<Cursor>,
+    layout: PlaneLayout,
+    values: Constants,
+}
+
+impl Converter {
+    pub fn new(
+        device: &ID3D11Device,
+        context: &ID3D11DeviceContext,
+        layout: PlaneLayout,
+        color: ColorPath,
+    ) -> Result<Self, MediaError> {
+        let shader = compile(device)?;
+        let constants = constant_buffer(device)?;
+        let planes = planes_texture(device, layout)?;
+        let mut planes_view = None;
+        // SAFETY: la texture porte D3D11_BIND_UNORDERED_ACCESS ; vue par défaut (niveau 0, format de la texture).
+        unsafe { device.CreateUnorderedAccessView(&planes, None, Some(&mut planes_view)) }
+            .map_err(capture_error("CreateUnorderedAccessView"))?;
+        let planes_view = planes_view.ok_or_else(|| empty("CreateUnorderedAccessView"))?;
+        let coefficients = layout.coefficients(color.output);
+        let values = Constants {
+            is_444: u32::from(layout.texture_height() == layout.height * 3),
+            max_value: coefficients.max_value,
+            shift: coefficients.shift,
+            is_linear_input: u32::from(color.is_linear_input),
+            is_pq_output: u32::from(color.output == Colorimetry::Hdr10),
+            sdr_white_nits: color.sdr_white_nits,
+            y: coefficients.y,
+            u: coefficients.u,
+            v: coefficients.v,
+            ..Default::default()
+        };
+        Ok(Self {
+            device: device.clone(),
+            context: context.clone(),
+            shader,
+            constants,
+            planes,
+            planes_view,
+            cursor: None,
+            layout,
+            values,
+        })
+    }
+
+    /// La texture des plans, enregistrée auprès de CUDA.
+    pub fn planes(&self) -> &ID3D11Texture2D {
+        &self.planes
+    }
+
+    pub fn set_cursor(&mut self, image: Option<&CursorImage>) -> Result<(), MediaError> {
+        self.cursor = image.map(|image| self.upload_cursor(image)).transpose()?;
+        Ok(())
+    }
+
+    fn upload_cursor(&self, image: &CursorImage) -> Result<Cursor, MediaError> {
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: image.width,
+            Height: image.height,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: D3D11_USAGE_IMMUTABLE,
+            BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+            ..Default::default()
+        };
+        let data = D3D11_SUBRESOURCE_DATA {
+            pSysMem: image.pixels.as_ptr().cast(),
+            SysMemPitch: image.width * 4,
+            SysMemSlicePitch: 0,
+        };
+        let mut texture = None;
+        // SAFETY: `pixels` contient `height` lignes de `width * 4` octets (voir CursorImage), lues pendant l'appel.
+        unsafe { self.device.CreateTexture2D(&desc, Some(&data), Some(&mut texture)) }
+            .map_err(capture_error("CreateTexture2D (pointeur)"))?;
+        let texture = texture.ok_or_else(|| empty("CreateTexture2D (pointeur)"))?;
+        let mut view = None;
+        // SAFETY: texture lisible par les shaders ; vue par défaut.
+        unsafe { self.device.CreateShaderResourceView(&texture, None, Some(&mut view)) }
+            .map_err(capture_error("CreateShaderResourceView (pointeur)"))?;
+        let mode = match image.mode {
+            BlendMode::Blend => CURSOR_BLEND,
+            BlendMode::Xor => CURSOR_XOR,
+        };
+        Ok(Cursor {
+            view: view.ok_or_else(|| empty("CreateShaderResourceView (pointeur)"))?,
+            size: [image.width, image.height],
+            mode,
+        })
+    }
+
+    /// Écrit les plans de `desktop`, pointeur compris, dans la texture des plans.
+    pub fn convert(&mut self, desktop: &ID3D11ShaderResourceView, pointer: &Pointer) -> Result<(), MediaError> {
+        let cursor = self.cursor.as_ref().filter(|_| pointer.visible);
+        self.values.cursor_mode = cursor.map_or(CURSOR_NONE, |cursor| cursor.mode);
+        self.values.cursor_size = cursor.map_or([0, 0], |cursor| cursor.size);
+        self.values.cursor_origin = [pointer.position.0, pointer.position.1];
+        let views = [Some(desktop.clone()), cursor.map(|cursor| cursor.view.clone())];
+        let context = &self.context;
+        // SAFETY: toutes les ressources liées vivent pendant l'appel ; `values` suit `cbuffer Params`.
+        unsafe {
+            context.UpdateSubresource(&self.constants, 0, None, (&raw const self.values).cast(), 0, 0);
+            context.CSSetShader(&self.shader, None);
+            context.CSSetConstantBuffers(0, Some(&[Some(self.constants.clone())]));
+            context.CSSetShaderResources(0, Some(&views));
+            context.CSSetUnorderedAccessViews(0, 1, Some(&Some(self.planes_view.clone())), None);
+            context.Dispatch(self.layout.width.div_ceil(GROUP_SIZE), self.layout.height.div_ceil(GROUP_SIZE), 1);
+            context.CSSetUnorderedAccessViews(0, 1, Some(&None), None);
+            context.CSSetShaderResources(0, Some(&[None, None]));
+            // Soumet le travail tout de suite : CUDA attend la fin de la conversion avant de copier les plans.
+            context.Flush();
+        }
+        Ok(())
+    }
+}
+
+fn empty(call: &str) -> MediaError {
+    MediaError::Capture(format!("{call}: no object returned"))
+}
+
+fn compile(device: &ID3D11Device) -> Result<ID3D11ComputeShader, MediaError> {
+    let (mut code, mut errors): (Option<ID3DBlob>, Option<ID3DBlob>) = (None, None);
+    // SAFETY: `SHADER` est lu pendant l'appel ; les blobs de sortie vivent après.
+    let compiled = unsafe {
+        D3DCompile(
+            SHADER.as_ptr().cast(),
+            SHADER.len(),
+            s!("convert.hlsl"),
+            None,
+            None,
+            s!("main"),
+            s!("cs_5_0"),
+            D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_ENABLE_STRICTNESS,
+            0,
+            &mut code,
+            Some(&mut errors),
+        )
+    };
+    if let Err(error) = compiled {
+        let detail = errors.as_ref().map(blob_bytes).map(String::from_utf8_lossy).unwrap_or_default();
+        return Err(MediaError::Capture(format!("convert.hlsl compilation: {error} {detail}")));
+    }
+    let code = code.ok_or_else(|| empty("D3DCompile"))?;
+    let mut shader = None;
+    // SAFETY: `code` est le binaire cs_5_0 que vient de produire D3DCompile.
+    unsafe { device.CreateComputeShader(blob_bytes(&code), None, Some(&mut shader)) }
+        .map_err(capture_error("CreateComputeShader"))?;
+    shader.ok_or_else(|| empty("CreateComputeShader"))
+}
+
+fn blob_bytes(blob: &ID3DBlob) -> &[u8] {
+    // SAFETY: un blob garde `GetBufferSize` octets à `GetBufferPointer` tant qu'il vit.
+    unsafe { std::slice::from_raw_parts(blob.GetBufferPointer().cast(), blob.GetBufferSize()) }
+}
+
+fn constant_buffer(device: &ID3D11Device) -> Result<ID3D11Buffer, MediaError> {
+    let desc = D3D11_BUFFER_DESC {
+        ByteWidth: mem::size_of::<Constants>() as u32,
+        Usage: D3D11_USAGE_DEFAULT,
+        BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+        ..Default::default()
+    };
+    let mut buffer = None;
+    // SAFETY: `desc` décrit un tampon de constantes de taille multiple de 16.
+    unsafe { device.CreateBuffer(&desc, None, Some(&mut buffer)) }.map_err(capture_error("CreateBuffer"))?;
+    buffer.ok_or_else(|| empty("CreateBuffer"))
+}
+
+fn planes_texture(device: &ID3D11Device, layout: PlaneLayout) -> Result<ID3D11Texture2D, MediaError> {
+    let format: DXGI_FORMAT = match layout.bytes_per_sample() {
+        1 => DXGI_FORMAT_R8_UINT,
+        _ => DXGI_FORMAT_R16_UINT,
+    };
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: layout.width,
+        Height: layout.texture_height(),
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: format,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Usage: D3D11_USAGE_DEFAULT,
+        BindFlags: D3D11_BIND_UNORDERED_ACCESS.0 as u32,
+        ..Default::default()
+    };
+    let mut texture = None;
+    // SAFETY: `desc` décrit une texture 2D ordinaire ; sortie dans `texture`.
+    unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) }
+        .map_err(capture_error("CreateTexture2D (plans)"))?;
+    texture.ok_or_else(|| empty("CreateTexture2D (plans)"))
+}

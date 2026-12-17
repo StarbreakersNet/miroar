@@ -1,0 +1,236 @@
+//! Hôtes connus, appairages et identité de ce client, dans le dossier de données de l'app.
+//!
+//! Le secret d'appairage y est en clair, lisible par l'utilisateur du client
+//! seulement : le Trousseau (Keychain) serait plus sûr, c'est une amélioration
+//! prévue.
+
+use std::fs;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+use miroar_protocol::crypto::{self, Key};
+use miroar_protocol::handshake::Identity;
+use miroar_protocol::video::VideoFormat;
+use serde::{Deserialize, Serialize};
+
+use crate::platform::{WindowMode, WindowOptions, WindowPlacement};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredHost {
+    name: String,
+    address: SocketAddr,
+    #[serde(default)]
+    server_id: Option<String>,
+    #[serde(default)]
+    secret: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredState {
+    client_id: String,
+    hosts: Vec<StoredHost>,
+    #[serde(default)]
+    settings: StreamSettings,
+}
+
+/// Réglages du flux choisis dans l'app, demandés au serveur à chaque connexion.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StreamSettings {
+    pub format: VideoFormat,
+    pub window: WindowOptions,
+    pub audio: bool,
+    /// Paquets de correction ajoutés à chaque image, en % de ses paquets de données.
+    pub parity_percent: u8,
+}
+
+impl Default for StreamSettings {
+    fn default() -> Self {
+        Self {
+            format: VideoFormat::default(),
+            window: WindowOptions {
+                mode: WindowMode::Borderless,
+                placement: WindowPlacement::Remembered,
+                show_stats: true,
+            },
+            audio: true,
+            parity_percent: 10,
+        }
+    }
+}
+
+/// Un hôte, tel que le montre l'app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostEntry {
+    pub name: String,
+    pub address: SocketAddr,
+    pub is_paired: bool,
+}
+
+pub struct ClientStore {
+    path: Option<PathBuf>,
+    state: StoredState,
+}
+
+impl ClientStore {
+    /// `None` : en mémoire seulement (tests).
+    pub fn open(path: Option<PathBuf>) -> Self {
+        let state = path.as_deref().and_then(read_state).unwrap_or_default();
+        let mut store = Self { path, state };
+        if store.state.client_id.is_empty() {
+            store.state.client_id = hex(&crypto::random_bytes::<16>());
+            store.persist();
+        }
+        store
+    }
+
+    /// `~/Library/Application Support/Miroar/client.json` sur macOS.
+    pub fn default_path() -> Option<PathBuf> {
+        dirs::data_dir().map(|dir| dir.join("Miroar").join("client.json"))
+    }
+
+    pub fn identity(&self, name: &str) -> Identity {
+        Identity { id: self.state.client_id.clone(), name: name.to_owned() }
+    }
+
+    pub fn hosts(&self) -> Vec<HostEntry> {
+        self.state
+            .hosts
+            .iter()
+            .map(|host| HostEntry { name: host.name.clone(), address: host.address, is_paired: host.secret.is_some() })
+            .collect()
+    }
+
+    /// Ajoute un hôte, ou le renomme s'il est déjà connu à cette adresse (son appairage est gardé).
+    pub fn add_host(&mut self, name: &str, address: SocketAddr) {
+        match self.state.hosts.iter_mut().find(|host| host.address == address) {
+            Some(host) => host.name = name.to_owned(),
+            None => self.state.hosts.push(StoredHost { name: name.to_owned(), address, server_id: None, secret: None }),
+        }
+        self.persist();
+    }
+
+    pub fn remove_host(&mut self, address: SocketAddr) {
+        self.state.hosts.retain(|host| host.address != address);
+        self.persist();
+    }
+
+    pub fn host_name(&self, address: SocketAddr) -> Option<String> {
+        self.find(address).map(|host| host.name.clone())
+    }
+
+    pub fn secret(&self, address: SocketAddr) -> Option<Key> {
+        self.find(address)?.secret.as_deref().and_then(parse_hex)
+    }
+
+    pub fn save_pairing(&mut self, address: SocketAddr, server_id: &str, secret: &Key) {
+        if let Some(host) = self.state.hosts.iter_mut().find(|host| host.address == address) {
+            host.server_id = Some(server_id.to_owned());
+            host.secret = Some(hex(secret));
+            self.persist();
+        }
+    }
+
+    pub fn forget_pairing(&mut self, address: SocketAddr) {
+        if let Some(host) = self.state.hosts.iter_mut().find(|host| host.address == address) {
+            host.secret = None;
+            self.persist();
+        }
+    }
+
+    pub fn settings(&self) -> StreamSettings {
+        self.state.settings
+    }
+
+    pub fn save_settings(&mut self, settings: StreamSettings) {
+        self.state.settings = settings;
+        self.persist();
+    }
+
+    fn find(&self, address: SocketAddr) -> Option<&StoredHost> {
+        self.state.hosts.iter().find(|host| host.address == address)
+    }
+
+    fn persist(&self) {
+        let Some(path) = &self.path else {
+            return;
+        };
+        let written = path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(path, serde_json::to_vec_pretty(&self.state).unwrap_or_default()));
+        if let Err(error) = written {
+            log::error!("Cannot save {path:?}: {error}");
+        }
+    }
+}
+
+fn read_state(path: &Path) -> Option<StoredState> {
+    let bytes = fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).inspect_err(|error| log::error!("Ignoring unreadable {path:?}: {error}")).ok()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn parse_hex(text: &str) -> Option<Key> {
+    let mut key = [0u8; 32];
+    if text.len() != 64 {
+        return None;
+    }
+    for (index, byte) in key.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(text.get(index * 2..index * 2 + 2)?, 16).ok()?;
+    }
+    Some(key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn address() -> SocketAddr {
+        "192.168.1.20:47300".parse().unwrap()
+    }
+
+    #[test]
+    fn renaming_keeps_the_pairing() {
+        let mut store = ClientStore::open(None);
+        store.add_host("PC", address());
+        store.save_pairing(address(), "server", &[3; 32]);
+        store.add_host("PC de jeu", address());
+        assert_eq!(store.hosts(), [HostEntry { name: "PC de jeu".into(), address: address(), is_paired: true }]);
+        assert_eq!(store.secret(address()), Some([3; 32]));
+        store.forget_pairing(address());
+        assert_eq!(store.secret(address()), None);
+    }
+
+    #[test]
+    fn persists_identity_and_hosts() {
+        let path = std::env::temp_dir().join(format!("miroar-client-{}.json", hex(&crypto::random_bytes::<4>())));
+        let mut store = ClientStore::open(Some(path.clone()));
+        store.add_host("PC", address());
+        let mut settings = StreamSettings::default();
+        settings.window.mode = WindowMode::Fullscreen;
+        settings.format.fps = 120;
+        store.save_settings(settings);
+        let reopened = ClientStore::open(Some(path.clone()));
+        assert_eq!(reopened.identity("Mac").id, store.identity("Mac").id);
+        assert_eq!(reopened.hosts().len(), 1);
+        assert_eq!(reopened.settings().window.mode, WindowMode::Fullscreen);
+        assert_eq!(reopened.settings().format.fps, 120);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_file_without_settings_gets_the_defaults() {
+        let state: StoredState = serde_json::from_str(r#"{"clientId":"abc","hosts":[]}"#).unwrap();
+        assert_eq!(state.settings, StreamSettings::default());
+        let partial: StreamSettings = serde_json::from_str(r#"{"audio":false}"#).unwrap();
+        assert!(!partial.audio);
+        assert_eq!(partial.parity_percent, 10);
+    }
+}

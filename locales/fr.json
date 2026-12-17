@@ -1,0 +1,164 @@
+{
+  "app": {
+    "nav": {
+      "hosts": "Hôtes",
+      "settings": "Réglages",
+      "logs": "Journaux"
+    },
+    "hosts": {
+      "addTitle": "Ajouter un hôte",
+      "name": "Nom",
+      "namePlaceholder": "PC de jeu",
+      "address": "Adresse IP",
+      "addressPlaceholder": "192.168.1.20",
+      "add": "Ajouter",
+      "remove": "Retirer",
+      "watch": "Regarder",
+      "empty": "Aucun hôte pour l'instant : ajoutez l'ordinateur qui fait tourner le serveur Miroar.",
+      "watching": "En cours",
+      "paired": "Appairé",
+      "notPaired": "Pas encore appairé"
+    },
+    "settings": {
+      "formatTitle": "Flux vidéo",
+      "resolution": "Définition",
+      "fps": "Images par seconde",
+      "chroma": "Couleur",
+      "chroma444": "4:4:4 (texte net)",
+      "chroma420": "4:2:0 (plus léger)",
+      "bitDepth": "Profondeur",
+      "bits": "{bits} bits",
+      "hdr": "HDR",
+      "hdrHelp": "Le HDR suit l'écran de l'hôte : il faut l'activer dans Windows (Paramètres > Affichage > Utiliser le HDR), sinon le flux reste en SDR.",
+      "bitrate": "Débit",
+      "decoder": "Décodeur de ce client : {fps} i/s au plus, {chroma}, {bits} bits.",
+      "exceedsDecoder": "Au-delà de ce que ce client décode : l'hôte baissera la cadence.",
+      "reset": "Valeurs par défaut",
+      "windowTitle": "Fenêtre du flux",
+      "windowMode": {
+        "windowed": "Fenêtre",
+        "borderless": "Sans barre de titre",
+        "fullscreen": "Plein écran"
+      },
+      "windowHelp": "Sans barre de titre, seule l'image de l'hôte est visible : pratique pour poser un flux ultra-large sur une moitié d'écran.",
+      "windowModeLabel": "Présentation",
+      "placementLabel": "Position",
+      "placement": {
+        "center": "Centre",
+        "topHalf": "Moitié haute",
+        "bottomHalf": "Moitié basse",
+        "remembered": "Dernière position"
+      },
+      "showStats": "Statistiques sur le flux",
+      "audio": "Son de l'hôte",
+      "fpsValue": "{fps} i/s",
+      "interfaceTitle": "Interface",
+      "language": "Langue",
+      "systemLanguage": "Celle du système"
+    },
+    "errors": {
+      "invalidAddress": "Adresse invalide : \"{address}\"",
+      "unknown": "Erreur inattendue avec \"{address}\"",
+      "unreachable": "Impossible de joindre \"{address}\" : le serveur Miroar tourne-t-il ?",
+      "wrongPin": "Code incorrect",
+      "notPaired": "Ce client n'est plus appairé avec \"{address}\" : relancez pour l'appairer à nouveau",
+      "busy": "\"{address}\" diffuse déjà vers un autre client",
+      "authFailed": "Échec de l'authentification avec \"{address}\" : relancez pour l'appairer à nouveau",
+      "versionMismatch": "Le serveur de \"{address}\" n'a pas la même version que l'app",
+      "captureFailed": "\"{address}\" n'arrive pas à capturer l'écran",
+      "encoderFailed": "\"{address}\" n'arrive pas à encoder la vidéo",
+      "streamEnded": "\"{address}\" a arrêté le flux",
+      "protocol": "Réponse inattendue de \"{address}\"",
+      "output": "Impossible d'afficher le flux de \"{address}\" sur ce client",
+      "updateFailed": "Mise à jour impossible : {detail}",
+      "notConnected": "Aucun hôte connecté",
+      "hostLogsUnavailable": "L'hôte n'a pas envoyé ses journaux"
+    },
+    "pairing": {
+      "title": "Appairer ce client",
+      "help": "Tapez le code à 6 chiffres affiché par le serveur Miroar de \"{name}\".",
+      "cancel": "Annuler",
+      "submit": "Appairer"
+    },
+    "session": {
+      "waiting": "En attente des premières images…",
+      "stop": "Arrêter",
+      "stats": {
+        "hostFps": "Hôte : images de l'écran / encodées",
+        "fps": "Images reçues par seconde",
+        "clientFps": "Client : décodées / affichées",
+        "encode": "Encodage sur l'hôte",
+        "send": "Envoi d'une image",
+        "bitrate": "Débit",
+        "latency": "Latence réseau",
+        "decode": "Décodage",
+        "rtt": "Aller-retour",
+        "qp": "QP de l'encodeur (moyen, max)",
+        "lost": "Images perdues / réparées",
+        "audio": "Son en attente (+ sortie du client) · dérive d'horloge",
+        "audioGlitches": "Coupures du son : manques / trop-pleins / pertes",
+        "unknown": "—"
+      },
+      "ended": {
+        "serverClosed": "\"{name}\" a arrêté le flux",
+        "networkError": "Connexion perdue avec \"{name}\""
+      }
+    },
+    "update": {
+      "title": "Mises à jour",
+      "current": "Version installée : {version}",
+      "check": "Rechercher maintenant",
+      "install": "Redémarrer pour installer",
+      "readyShort": "Version {version} prête",
+      "checkedAt": "Dernière recherche : {date}",
+      "manual": "À installer à la main depuis {url}",
+      "status": {
+        "idle": "Recherche automatique peu après le démarrage, puis toutes les six heures.",
+        "checking": "Recherche d'une nouvelle version…",
+        "upToDate": "Miroar est à jour.",
+        "available": "La version {version} est disponible.",
+        "downloading": "Téléchargement de la version {version} : {percent} %",
+        "ready": "La version {version} est prête : elle s'installe au redémarrage, ou à la fermeture de Miroar.",
+        "installing": "Installation de la version {version}…"
+      },
+      "errors": {
+        "unreachable": "Impossible de joindre GitHub pour chercher une mise à jour.",
+        "notPublished": "Aucune version publiée pour l'instant.",
+        "invalidResponse": "Réponse inattendue de GitHub.",
+        "downloadFailed": "Le téléchargement de la mise à jour a échoué.",
+        "checksumMismatch": "La mise à jour téléchargée est abîmée (empreinte incorrecte) : elle a été écartée.",
+        "installFailed": "L'installation de la mise à jour a échoué.",
+        "nothingToInstall": "Aucune mise à jour prête."
+      }
+    },
+    "common": {
+      "copied": "Copié",
+      "copyFailed": "Copie impossible : sélectionnez le texte et copiez-le à la main."
+    },
+    "logs": {
+      "client": "Client",
+      "host": "Hôte",
+      "follow": "Suivre",
+      "search": "Rechercher",
+      "loadOlder": "Plus ancien",
+      "copyVisible": "Copier",
+      "copied": "Lignes affichées copiées",
+      "lineCount": "Aucune ligne | {n} ligne | {n} lignes",
+      "lineCountFiltered": "{n} sur {total} lignes",
+      "empty": "Aucune ligne pour l'instant",
+      "noMatch": "Aucune ligne ne correspond aux filtres",
+      "hostNotConnected": "Regardez un hôte pour lire ses journaux : ils sont lus à la demande, sur l'hôte lui-même.",
+      "hostOffline": "Hôte déconnecté",
+      "errors": {
+        "host": "L'hôte n'a pas répondu à temps.",
+        "read": "Lecture des journaux impossible."
+      },
+      "level": {
+        "error": "Erreurs",
+        "warn": "Avertissements",
+        "info": "Infos",
+        "debug": "Débogage"
+      }
+    }
+  }
+}

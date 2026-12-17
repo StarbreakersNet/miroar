@@ -1,8 +1,8 @@
 name: build
 
 # Programmes de Windows (serveur) et de macOS (client), dans les "artifacts"
-# de l'exécution. Jamais automatique : les runners Windows (×2) et macOS (×10)
-# coûtent cher en quota d'Actions sur un dépôt privé.
+# de l'exécution. Jamais automatique : un build par lot de changements, lancé
+# à la main.
 #
 # À la main (onglet Actions → build → Run workflow) : build de test, rapide,
 # un système au choix, optimisations allégées (sans LTO). Les tests natifs
@@ -50,7 +50,7 @@ jobs:
     if: inputs.platforms == 'tous' || inputs.platforms == 'windows'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -63,7 +63,7 @@ jobs:
           Copy-Item target/release/miroar-server.exe dist/
           Copy-Item server/miroar-server.example.toml dist/miroar-server.toml
           Compress-Archive -Path dist/* -DestinationPath Miroar-Server-Windows.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Miroar-Server-Windows
           path: Miroar-Server-Windows.zip
@@ -73,17 +73,16 @@ jobs:
     if: inputs.platforms == 'tous' || inputs.platforms == 'macos'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: build-macos-${{ inputs.release_profile }}
-      - run: corepack enable
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: yarn
-          cache-dependency-path: app/yarn.lock
+          node-version: lts/*
+      # Node 25 et suivants ne livrent plus Corepack, qui fournit la version de Yarn du projet
+      - run: npm install --global corepack && corepack enable
       # Dont le test VideoToolbox : un flux HEVC encodé par le Mac, relu par le décodeur de Miroar
       - run: cargo test -p miroar-protocol -p miroar-client-core
       - run: yarn install --immutable
@@ -96,7 +95,7 @@ jobs:
           app=target/release/bundle/macos/Miroar.app
           codesign --force --deep --sign - "$app"
           ditto -c -k --keepParent "$app" Miroar-macOS.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Miroar-macOS
           path: Miroar-macOS.zip

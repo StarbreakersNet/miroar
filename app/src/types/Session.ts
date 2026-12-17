@@ -1,0 +1,59 @@
+import type { VideoFormat } from "@/types/Video";
+
+export interface StreamStats {
+  fps: number;
+  decodedFps: number | null;
+  presentedFps: number | null;
+  displayHz: number | null;
+  bitrateMbps: number;
+  framesLost: number;
+  framesRecovered: number;
+  networkLatencyMs: number | null;
+  decodeMs: number | null;
+  rttMs: number | null;
+  host: HostStats | null;
+  audio: AudioStats | null;
+}
+
+export interface HostStats {
+  screenFps: number | null;
+  encodedFps: number;
+  encodeUs: number;
+  encodeUsMax: number;
+  sendUs: number;
+  qpAverage: number | null;
+  qpMax: number | null;
+  hasGpuPriority: boolean;
+}
+
+export interface AudioStats {
+  bufferMs: number;
+  targetMs: number;
+  driftPpm: number;
+  underruns: number;
+  overflows: number;
+  packetsLost: number;
+  outputMs: number | null;
+}
+
+export type EndReason =
+  | { reason: "stopped" }
+  | { reason: "serverClosed" }
+  | { reason: "serverError"; kind: string }
+  | { reason: "windowClosed" }
+  | { reason: "networkError"; detail: string };
+
+export type SessionEvent =
+  { type: "stats"; stats: StreamStats } | { type: "ended"; end: EndReason };
+
+export interface ConnectedInfo {
+  address: string;
+  serverName: string;
+  format: VideoFormat;
+  hasAudio: boolean;
+}
+
+export interface PinRequest {
+  address: string;
+  hostName: string;
+}

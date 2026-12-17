@@ -1,0 +1,34 @@
+/* Miroar, palette « Aube ». Pour ce qui n'est pas rendu par Naive UI (barre de titre, overlay de stats, splash). */
+:root {
+  --mr-dawn-light: #f9a8d4;
+  --mr-dawn-deep: #c026d3;
+  --mr-dawn-bright: #d946ef;
+  --mr-dawn-gradient: linear-gradient(180deg, #f9a8d4 0%, #c026d3 100%);
+  --mr-info: #22d3ee;
+}
+:root,
+[data-theme="dark"] {
+  --mr-bg: #110b0e;
+  --mr-surface: #1a1417;
+  --mr-elevated: #251e22;
+  --mr-border: #352e32;
+  --mr-text: #f3ecf0;
+  --mr-text-2: #b2a7ad;
+  --mr-text-3: #8c8388;
+  --mr-primary: #f9a8d4;
+  --mr-primary-hover: #ffc5e3;
+  --mr-on-primary: #110b0e;
+}
+[data-theme="light"] {
+  --mr-bg: #faf5f8;
+  --mr-surface: #ffffff;
+  --mr-elevated: #ffffff;
+  --mr-border: #e3dbdf;
+  --mr-text: #22171d;
+  --mr-text-2: #5e5158;
+  --mr-text-3: #7d7077;
+  --mr-primary: #9a19a9;
+  --mr-primary-hover: #b02dc0;
+  --mr-on-primary: #ffffff;
+  --mr-info: #00768a;
+}

@@ -1,0 +1,43 @@
+# Cœur du client : tout ce qui ne dépend pas de l'interface. L'app Tauri
+# l'utilise aujourd'hui ; une interface native (SwiftUI) pourra le reprendre.
+[package]
+name = "miroar-client-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Cœur du client Miroar : réception UDP, réassemblage, décodage VideoToolbox, rendu natif, statistiques"
+
+[lints]
+workspace = true
+
+[lib]
+name = "miroar_client_core"
+path = "src/lib.rs"
+
+[dependencies]
+dirs = "7.0.0"
+log.workspace = true
+miroar-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+socket2 = "0.6.7"
+
+[dev-dependencies]
+miroar-server = { path = "../server" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+coreaudio-rs = { version = "0.14.2", default-features = false, features = ["audio_unit", "core_audio"] }
+dispatch2 = "0.3.1"
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-core-audio = { version = "0.3.2", default-features = false, features = ["std", "AudioHardware"] }
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-core-media = "0.3.2"
+objc2-core-video = "0.3.2"
+objc2-foundation = "0.3.2"
+objc2-metal = "0.3.2"
+objc2-quartz-core = "0.3.2"
+objc2-video-toolbox = "0.3.2"

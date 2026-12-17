@@ -125,6 +125,12 @@ fn wrong_pin_is_refused_and_a_second_viewer_is_busy() {
         on_event.clone(),
     )
     .expect("premier client");
-    let busy = Session::connect(config(&store, server.address), &platform, &mut || None, on_event);
-    assert!(matches!(busy, Err(SessionError::Handshake(error)) if error.kind() == Some(ErrorKind::Busy)));
+    // Only an authenticated client learns that the host is busy.
+    let busy = Session::connect(
+        config(&store, server.address),
+        &platform,
+        &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
+        on_event,
+    );
+    assert!(matches!(busy, Err(SessionError::Refused(ErrorKind::Busy))));
 }

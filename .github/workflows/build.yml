@@ -56,6 +56,31 @@ jobs:
           shared-key: build-windows-${{ inputs.release_profile }}
       - run: cargo test -p miroar-protocol -p miroar-server
       - run: cargo build --release -p miroar-server
+      # Signed with Miroar's self-signed certificate, the same as the macOS client
+      # (secrets CODE_SIGNING_CERTIFICATE and CODE_SIGNING_PASSWORD, see README >
+      # Signing certificate): the same publisher on every version. SmartScreen
+      # still warns, it only trusts certificates from a recognized authority.
+      # Without these secrets: unsigned.
+      - name: Signature
+        shell: pwsh
+        env:
+          CERT_PFX: ${{ secrets.CODE_SIGNING_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.CODE_SIGNING_PASSWORD }}
+        run: |
+          if (-not $env:CERT_PFX) {
+            Write-Output "::warning::CODE_SIGNING_CERTIFICATE secret missing: the server is not signed"
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP miroar.pfx
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          & $signtool.FullName sign /f $pfx /p $env:CERT_PASSWORD /fd SHA256 `
+            /tr http://timestamp.digicert.com /td SHA256 target/release/miroar-server.exe
+          $status = $LASTEXITCODE
+          Remove-Item $pfx
+          if ($status -ne 0) { exit $status }
+          Get-AuthenticodeSignature target/release/miroar-server.exe | Format-List SignerCertificate, Status
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
@@ -86,13 +111,47 @@ jobs:
       - run: cargo test -p miroar-protocol -p miroar-client-core
       - run: yarn install --immutable
         working-directory: app
+      # Signed with Miroar's certificate (secrets CODE_SIGNING_CERTIFICATE and
+      # CODE_SIGNING_PASSWORD, see README > Signing certificate): the
+      # app keeps the same identity from one version to the next, so macOS keeps
+      # its permissions (local network, incoming connections, keychain) after an
+      # update. Without these secrets (fork…), ad hoc signature: they are asked
+      # again after every update.
+      - name: Signing certificate
+        env:
+          CERT_P12: ${{ secrets.CODE_SIGNING_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.CODE_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$CERT_P12" ]; then
+            echo "::warning::CODE_SIGNING_CERTIFICATE secret missing: ad hoc signature, macOS will ask for its permissions again after the update"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/miroar.keychain-db"
+          keychain_password=$(openssl rand -hex 16)
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/miroar.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/miroar.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/miroar.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          # Self-signed, so not trusted on the runner: picked by its SHA-1 fingerprint, its name is not enough
+          identity=$(security find-identity -p codesigning "$keychain" | awk '/[0-9]+\)/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::no signing identity in CODE_SIGNING_CERTIFICATE"
+            exit 1
+          fi
+          echo "CODESIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
       # Apple Silicon only: the client targets M1 and later
       - run: yarn tauri build --bundles app
         working-directory: app
-      # Ad hoc signature: on first launch, right-click → Open
+      # Not notarized either way: on first launch, right-click → Open
       - run: |
           app=target/release/bundle/macos/Miroar.app
-          codesign --force --deep --sign - "$app"
+          codesign --force --deep --sign "${CODESIGN_IDENTITY:--}" "$app"
+          codesign --verify --deep --verbose "$app"
+          codesign --display --requirements - "$app"
           ditto -c -k --keepParent "$app" Miroar-macOS.zip
       - uses: actions/upload-artifact@v7
         with:

@@ -3,8 +3,9 @@
 //!
 //! Le calque garde la résolution du flux (`drawableSize`) ; Core Animation le met à l'échelle de
 //! la fenêtre en gardant les proportions. En SDR, l'image est celle du bureau Windows, en sRGB.
-//! In HDR, the PQ signal is handed to macOS untouched, as a native HDR video player does; the
-//! host display's peak luminance guides macOS's tone mapping (EDR metadata).
+//! In HDR, the PQ signal is handed to macOS untouched and without EDR metadata: macOS then clips
+//! at the client display's peak like a direct output, whereas a mastering peak makes it compress
+//! the highlights below that peak.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -12,7 +13,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use block2::RcBlock;
-use miroar_protocol::video::SourceColor;
 use miroar_protocol::video::{BitDepth, VideoFormat};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
@@ -32,10 +32,10 @@ use objc2_metal::{
     MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
     MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStoreAction,
 };
-use objc2_quartz_core::{CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResizeAspect};
+use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer, kCAGravityResizeAspect};
 
 use super::frame::{DecodedFrame, FrameSlot};
-use crate::platform::{DEFAULT_HDR_PEAK_NITS, OutputError};
+use crate::platform::OutputError;
 
 const SHADER: &str = include_str!("ycbcr.metal");
 
@@ -48,9 +48,6 @@ pub fn default_device() -> Result<Device, OutputError> {
     MTLCreateSystemDefaultDevice().ok_or_else(|| OutputError::Failed("no Metal GPU".to_owned()))
 }
 
-const DEFAULT_BLACK_NITS: f32 = 0.005;
-const PQ_PEAK_NITS: f32 = 10000.0;
-
 /// Ce que le calque affiche : 10 bits sans HDR pour éviter les aplats en dégradé, PQ en HDR.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Output {
@@ -58,28 +55,15 @@ pub struct Output {
     pub height: u32,
     pub is_hdr: bool,
     pub is_ten_bit: bool,
-    /// Mastering luminances announced to macOS: the host display's.
-    pub peak_nits: f32,
-    pub black_nits: f32,
 }
 
 impl Output {
-    pub fn of(format: &VideoFormat, color: Option<&SourceColor>) -> Self {
-        let known = |value: f32, default: f32| if value > 0.0 { value } else { default };
-        let color = color.filter(|color| color.is_hdr_display);
+    pub fn of(format: &VideoFormat) -> Self {
         Self {
             width: format.resolution.width,
             height: format.resolution.height,
             is_hdr: format.hdr,
             is_ten_bit: format.bit_depth == BitDepth::Ten,
-            peak_nits: known(
-                color.map_or(0.0, |color| f32::from(color.max_luminance_nits)),
-                f32::from(DEFAULT_HDR_PEAK_NITS),
-            ),
-            black_nits: known(
-                color.map_or(0.0, |color| color.min_luminance_millinits as f32 / 1000.0),
-                DEFAULT_BLACK_NITS,
-            ),
         }
     }
 
@@ -107,15 +91,6 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     let space_name = unsafe { if output.is_hdr { kCGColorSpaceITUR_2100_PQ } else { kCGColorSpaceSRGB } };
     layer.setColorspace(CGColorSpace::with_name(Some(space_name)).as_deref());
     layer.setWantsExtendedDynamicRangeContent(output.is_hdr);
-    if output.is_hdr && CAEDRMetadata::isAvailable() {
-        let metadata = CAEDRMetadata::HDR10MetadataWithMinLuminance_maxLuminance_opticalOutputScale(
-            output.black_nits,
-            output.peak_nits,
-            // Apple's rule for a normalized PQ signal: 1.0 stands for 10,000 nits.
-            PQ_PEAK_NITS,
-        );
-        layer.setEDRMetadata(Some(&metadata));
-    }
 }
 
 pub struct Renderer {
@@ -372,22 +347,6 @@ mod tests {
         // Rouge pur BT.709 en 10 bits, plage limitée : Y 250, Cb 409, Cr 960.
         let red = apply(&conversion, [unorm(250.0), unorm(409.0), unorm(960.0)]);
         assert!(close(red, [1.0, 0.0, 0.0]), "{red:?}");
-    }
-
-    #[test]
-    fn hdr_announces_the_host_peak_or_a_default() {
-        let format = VideoFormat { hdr: true, ..VideoFormat::default() };
-        let color = SourceColor {
-            is_hdr_display: true,
-            is_hdr_capture: true,
-            sdr_white_nits: 250,
-            max_luminance_nits: 1400,
-            max_full_frame_nits: 600,
-            min_luminance_millinits: 20,
-        };
-        let output = Output::of(&format, Some(&color));
-        assert_eq!((output.peak_nits, output.black_nits), (1400.0, 0.02));
-        assert_eq!(Output::of(&format, None).peak_nits, f32::from(DEFAULT_HDR_PEAK_NITS));
     }
 
     #[test]

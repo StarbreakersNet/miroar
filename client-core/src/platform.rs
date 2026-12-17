@@ -34,9 +34,6 @@ pub enum WindowPlacement {
     Remembered,
 }
 
-/// Peak luminance announced to the client's tone mapping when the host display does not report one.
-pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowOptions {

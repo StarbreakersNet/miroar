@@ -40,7 +40,7 @@ impl MacVideo {
         color: Option<&SourceColor>,
         options: &WindowOptions,
     ) -> Result<Self, OutputError> {
-        let output = Output::of(format, color);
+        let output = Output::of(format);
         let device = render::default_device()?;
         let is_closed = Arc::new(AtomicBool::new(false));
         let opened = {

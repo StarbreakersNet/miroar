@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::now_us;
-use miroar_protocol::video::{HostDisplay, VideoFormat};
+use miroar_protocol::video::{HostDisplay, Resolution, VideoFormat};
 
 use crate::media::{AudioStream, EncodedFrame, MediaBackend, MediaError, VideoStream};
 
@@ -28,13 +28,14 @@ impl Default for TestPatternBackend {
 }
 
 const DISPLAY_ID: &str = "test-pattern";
+const DISPLAY_RESOLUTION: Resolution = Resolution::DUAL_FHD;
 
 impl MediaBackend for TestPatternBackend {
     fn displays(&self) -> Vec<HostDisplay> {
         vec![HostDisplay {
             id: DISPLAY_ID.to_owned(),
             name: String::new(),
-            resolution: VideoFormat::default().resolution,
+            resolution: DISPLAY_RESOLUTION,
             refresh_hz: None,
             is_primary: true,
             is_hdr: false,
@@ -44,7 +45,7 @@ impl MediaBackend for TestPatternBackend {
 
     fn open_video(&self, requested: &VideoFormat, _display: Option<&str>) -> Result<Box<dyn VideoStream>, MediaError> {
         Ok(Box::new(TestPatternVideo {
-            format: *requested,
+            format: VideoFormat { resolution: DISPLAY_RESOLUTION.fit_within(requested.resolution), ..*requested },
             frame_len: self.frame_len,
             next_due: Instant::now(),
             index: 0,

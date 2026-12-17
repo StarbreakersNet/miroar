@@ -157,6 +157,9 @@ impl Server {
     ) -> Result<(ServerMessage, Vec<Worker>), MediaError> {
         let mut wanted = negotiate(&request.format, &request.capabilities);
         wanted.bitrate_kbps = wanted.bitrate_kbps.min(self.config.max_bitrate_kbps);
+        if wanted.resolution.is_native() {
+            wanted.resolution = request.capabilities.max_resolution;
+        }
         let video = self.backend.open_video(&wanted, request.display.as_deref())?;
         let format = negotiate(&video.format(), &request.capabilities);
         let color = video.source_color();

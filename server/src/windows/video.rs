@@ -38,7 +38,12 @@ impl WindowsVideo {
             display_color.sdr_white_nits
         );
         let capture = DesktopCapture::new(&gpu, display_color.is_hdr)?;
-        let (width, height) = capture.size();
+        let source = capture.size();
+        let Resolution { width, height } =
+            Resolution { width: source.0, height: source.1 }.fit_within(requested.resolution);
+        if (width, height) != source {
+            log::info!("Reducing the display's {}x{} to {width}x{height}", source.0, source.1);
+        }
         let mut cuda = CudaInterop::new(&gpu.adapter)?;
         let mut encoder = Encoder::open(Api::load()?, cuda.context())?;
         let capabilities = encoder.capabilities()?;
@@ -57,7 +62,7 @@ impl WindowsVideo {
             output: colorimetry,
             sdr_white_nits: display_color.sdr_white_nits,
         };
-        let converter = Converter::new(&gpu.device, &gpu.context, layout, color)?;
+        let converter = Converter::new(&gpu.device, &gpu.context, source, layout, color)?;
         cuda.register(converter.planes(), layout)?;
         let settings = Settings { layout, colorimetry, fps: requested.fps, bitrate_kbps: requested.bitrate_kbps };
         encoder.initialize(&settings, cuda.buffer(), cuda.pitch())?;

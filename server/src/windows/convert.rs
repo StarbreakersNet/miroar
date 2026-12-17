@@ -1,4 +1,5 @@
-//! Converts the desktop image to YUV planes on the GPU (D3D11 compute shader), pointer included.
+//! Converts the desktop image to YUV planes on the GPU (D3D11 compute shader), pointer included,
+//! reduced to the stream's resolution when it is smaller than the desktop's.
 
 use std::mem;
 
@@ -48,6 +49,9 @@ struct Constants {
     y: [f32; 4],
     u: [f32; 4],
     v: [f32; 4],
+    output_size: [u32; 2],
+    /// Desktop pixels per stream pixel, horizontally and vertically (1 when not reduced).
+    source_scale: [f32; 2],
 }
 
 const _: () = assert!(mem::size_of::<Constants>().is_multiple_of(16));
@@ -80,9 +84,11 @@ pub struct Converter {
 }
 
 impl Converter {
+    /// `source`: the desktop's size; `layout`: the stream's, at most as large.
     pub fn new(
         device: &ID3D11Device,
         context: &ID3D11DeviceContext,
+        source: (u32, u32),
         layout: PlaneLayout,
         color: ColorPath,
     ) -> Result<Self, MediaError> {
@@ -105,6 +111,8 @@ impl Converter {
             y: coefficients.y,
             u: coefficients.u,
             v: coefficients.v,
+            output_size: [layout.width, layout.height],
+            source_scale: [source.0 as f32 / layout.width as f32, source.1 as f32 / layout.height as f32],
             ..Default::default()
         };
         Ok(Self {

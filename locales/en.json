@@ -30,7 +30,9 @@
     },
     "settings": {
       "formatTitle": "Video stream",
-      "resolution": "Resolution",
+      "resolution": "Maximum resolution",
+      "resolutionNative": "Native (the host display's)",
+      "resolutionHelp": "A larger host display is reduced by the host before sending, keeping its proportions: less bitrate, softer picture. Never enlarged.",
       "fps": "Frames per second",
       "chroma": "Color",
       "chroma444": "4:4:4 (sharp text)",

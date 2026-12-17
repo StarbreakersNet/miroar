@@ -30,7 +30,9 @@
     },
     "settings": {
       "formatTitle": "Flux vidéo",
-      "resolution": "Définition",
+      "resolution": "Définition maximale",
+      "resolutionNative": "Native (celle de l'écran de l'hôte)",
+      "resolutionHelp": "Un écran de l'hôte plus grand est réduit par l'hôte avant l'envoi, en gardant ses proportions : moins de débit, image plus douce. Jamais agrandi.",
       "fps": "Images par seconde",
       "chroma": "Couleur",
       "chroma444": "4:4:4 (texte net)",

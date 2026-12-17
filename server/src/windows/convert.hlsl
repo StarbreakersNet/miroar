@@ -1,6 +1,9 @@
 // Desktop image + pointer -> YUV planes read by NVENC, in a single texture (see color.rs).
 // Compiled when the stream opens by D3DCompile (cs_5_0); Params matches Constants in convert.rs.
 //
+// The stream can be smaller than the desktop: each stream pixel then averages up to 4 × 4 desktop
+// pixels spread over its footprint (an exact box filter for whole ratios such as 2:1).
+//
 // The desktop arrives as 8-bit BGRA sRGB (SDR display), or as linear scRGB FP16 (HDR display:
 // 1.0 = 80 nits, SDR app white at sdr_white_nits). The pointer is blended in the
 // sRGB domain, relative to SDR white, as Windows draws it.
@@ -24,12 +27,15 @@ cbuffer Params : register(b0)
     float4 y_coef;
     float4 u_coef;
     float4 v_coef;
+    uint2 output_size;
+    float2 source_scale;
 };
 
 static const uint CURSOR_NONE = 0;
 static const uint CURSOR_BLEND = 1;
 static const float SCRGB_WHITE_NITS = 80.0;
 static const float PQ_PEAK_NITS = 10000.0;
+static const uint MAX_TAPS = 4;
 
 static const float3x3 BT709_TO_BT2020 = {
     0.627404, 0.329283, 0.043313,
@@ -108,6 +114,28 @@ float3 pixel(int2 position)
     return to_output(with_cursor(desktop_pixel(position), position));
 }
 
+uint taps(float scale)
+{
+    return clamp((uint)ceil(scale - 0.001), 1u, MAX_TAPS);
+}
+
+// A stream pixel: the desktop pixel at the same place, or the average over its footprint.
+float3 stream_pixel(int2 position)
+{
+    if (all(source_scale <= 1.0))
+        return pixel(position);
+    uint2 count = uint2(taps(source_scale.x), taps(source_scale.y));
+    float2 origin = (float2)position * source_scale;
+    float2 step = source_scale / (float2)count;
+    float3 sum = 0.0;
+    for (uint j = 0; j < count.y; j++)
+    {
+        for (uint i = 0; i < count.x; i++)
+            sum += pixel(int2(origin + step * (float2(i, j) + 0.5)));
+    }
+    return sum / (float)(count.x * count.y);
+}
+
 uint quantize(float3 rgb, float4 coef)
 {
     float value = clamp(round(dot(rgb, coef.xyz) + coef.w), 0.0, (float)max_value);
@@ -117,11 +145,11 @@ uint quantize(float3 rgb, float4 coef)
 [numthreads(16, 16, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    uint width, height;
-    desktop.GetDimensions(width, height);
+    uint width = output_size.x;
+    uint height = output_size.y;
     if (id.x >= width || id.y >= height)
         return;
-    float3 rgb = pixel(int2(id.xy));
+    float3 rgb = stream_pixel(int2(id.xy));
     planes[id.xy] = quantize(rgb, y_coef);
     if (is_444)
     {
@@ -131,7 +159,8 @@ void main(uint3 id : SV_DispatchThreadID)
     else if ((id.x & 1) == 0 && (id.y & 1) == 0)
     {
         // 4:2:0: one thread in four averages its 2×2 block and writes U then V, interleaved (NV12, P010).
-        float3 block = rgb + pixel(int2(id.x + 1, id.y)) + pixel(int2(id.x, id.y + 1)) + pixel(int2(id.x + 1, id.y + 1));
+        float3 block = rgb + stream_pixel(int2(id.x + 1, id.y)) + stream_pixel(int2(id.x, id.y + 1))
+            + stream_pixel(int2(id.x + 1, id.y + 1));
         uint row = height + id.y / 2;
         planes[uint2(id.x, row)] = quantize(block * 0.25, u_coef);
         planes[uint2(id.x + 1, row)] = quantize(block * 0.25, v_coef);

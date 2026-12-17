@@ -25,7 +25,7 @@ const APP_INFO: AppInfo = {
     hdr: true,
   },
   defaultFormat: {
-    resolution: { width: 3840, height: 1080 },
+    resolution: { width: 0, height: 0 },
     fps: 165,
     codec: "hevc",
     chroma: "yuv444",

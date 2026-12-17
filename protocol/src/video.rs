@@ -34,6 +34,24 @@ impl Resolution {
     pub const UHD: Self = Self { width: 3840, height: 2160 };
     /// 32:9 ultrawide, two Full HD displays side by side.
     pub const DUAL_FHD: Self = Self { width: 3840, height: 1080 };
+    /// Requested by the client: the host display's own resolution, reduced only to fit the decoder.
+    pub const NATIVE: Self = Self { width: 0, height: 0 };
+
+    pub const fn is_native(self) -> bool {
+        self.width == 0 || self.height == 0
+    }
+
+    /// Reduced to fit in `limit`, keeping its proportions; never enlarged. A reduced size is even,
+    /// as 4:2:0 and encoders require.
+    pub fn fit_within(self, limit: Self) -> Self {
+        if limit.is_native() || self.fits_in(limit) {
+            return self;
+        }
+        let scale =
+            (f64::from(limit.width) / f64::from(self.width)).min(f64::from(limit.height) / f64::from(self.height));
+        let even = |value: u32| ((f64::from(value) * scale) as u32 & !1).max(2);
+        Self { width: even(self.width), height: even(self.height) }
+    }
 
     pub const fn pixels(self) -> u64 {
         self.width as u64 * self.height as u64
@@ -107,7 +125,7 @@ impl VideoFormat {
 impl Default for VideoFormat {
     fn default() -> Self {
         Self {
-            resolution: Resolution::DUAL_FHD,
+            resolution: Resolution::NATIVE,
             fps: 165,
             codec: Codec::Hevc,
             chroma: ChromaSampling::Yuv444,
@@ -123,12 +141,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_resolution_is_reduced_keeping_its_proportions() {
+        let uhd = Resolution::UHD;
+        assert_eq!(uhd.fit_within(Resolution::NATIVE), uhd);
+        assert_eq!(uhd.fit_within(Resolution { width: 7680, height: 4320 }), uhd);
+        assert_eq!(uhd.fit_within(Resolution { width: 1920, height: 1080 }), Resolution { width: 1920, height: 1080 });
+        assert_eq!(
+            Resolution::DUAL_FHD.fit_within(Resolution { width: 1920, height: 1080 }),
+            Resolution { width: 1920, height: 540 }
+        );
+        assert_eq!(
+            Resolution { width: 3440, height: 1440 }.fit_within(Resolution { width: 2560, height: 1440 }),
+            Resolution { width: 2560, height: 1070 }
+        );
+    }
+
+    #[test]
     fn serializes_for_the_front() {
         let json = serde_json::to_value(VideoFormat::default()).unwrap();
         assert_eq!(
             json,
             serde_json::json!({
-                "resolution": { "width": 3840, "height": 1080 },
+                "resolution": { "width": 0, "height": 0 },
                 "fps": 165,
                 "codec": "hevc",
                 "chroma": "yuv444",

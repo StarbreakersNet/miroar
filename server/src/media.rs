@@ -38,7 +38,7 @@ pub struct EncodedFrame<'a> {
 
 /// Capture and encoding of a display, together: on Windows, the captured texture goes to NVENC as is.
 pub trait VideoStream: Send {
-    /// The format actually produced: the resolution is the captured display's.
+    /// The format actually produced: the captured display's resolution, reduced if requested.
     fn format(&self) -> VideoFormat;
 
     fn source_color(&self) -> Option<SourceColor> {
@@ -78,8 +78,8 @@ pub trait MediaBackend: Send + Sync {
         Vec::new()
     }
 
-    /// `requested`: what the client asks for, already brought within its capabilities; the actual
-    /// resolution stays the display's. `display`: a [`HostDisplay::id`], the default display otherwise.
+    /// `requested`: what the client asks for, already brought within its capabilities; its
+    /// resolution is a limit: the display's is reduced to fit in it, never enlarged. `display`: a [`HostDisplay::id`], the default display otherwise.
     fn open_video(&self, requested: &VideoFormat, display: Option<&str>) -> Result<Box<dyn VideoStream>, MediaError>;
 
     fn open_audio(&self) -> Result<Box<dyn AudioStream>, MediaError>;

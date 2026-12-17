@@ -290,18 +290,18 @@ impl Updater {
             let (version, notes) = (release.version.clone(), release.notes.clone());
             self.set_state(State::Downloading { version, notes, done, total });
         };
-        fetch::file(&archive.browser_download_url, &path, &self.user_agent(), progress)?;
-        verify(&path, archive.size, expected.as_deref())?;
+        fetch::file(release_url(archive)?, &path, &self.user_agent(), progress)?;
+        verify(&path, archive.size, &expected)?;
         Ok(path)
     }
 
-    fn expected_checksum(&self, release: &release::Release, name: &str) -> Result<Option<String>, Error> {
+    /// An archive without its checksum is never installed: the update would run unverified code.
+    fn expected_checksum(&self, release: &release::Release, name: &str) -> Result<String, Error> {
         let Some(sums) = &release.sums else {
-            log::warn!("No {} file in the release: only the size is checked", release::SUMS);
-            return Ok(None);
+            return Err(Error::new(ErrorKind::ChecksumMismatch, format!("no {} file in the release", release::SUMS)));
         };
-        let text = fetch::text(&sums.browser_download_url, &self.user_agent())?;
-        release::checksum_for(&text, name).map(Some).ok_or_else(|| {
+        let text = fetch::text(release_url(sums)?, &self.user_agent())?;
+        release::checksum_for(&text, name).ok_or_else(|| {
             Error::new(ErrorKind::ChecksumMismatch, format!("{}: no checksum for {name}", release::SUMS))
         })
     }
@@ -320,13 +320,23 @@ impl Updater {
     }
 }
 
-fn verify(path: &Path, size: u64, expected: Option<&str>) -> Result<(), Error> {
+/// Only this repository's release assets are downloaded, whatever the API answered.
+fn release_url(asset: &release::GhAsset) -> Result<&str, Error> {
+    let url = asset.browser_download_url.as_str();
+    if url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) {
+        Ok(url)
+    } else {
+        Err(Error::new(ErrorKind::InvalidResponse, format!("unexpected download address {url:?}")))
+    }
+}
+
+fn verify(path: &Path, size: u64, expected: &str) -> Result<(), Error> {
     let data = std::fs::read(path).map_err(|error| Error::new(ErrorKind::DownloadFailed, error))?;
     if data.len() as u64 != size {
         let message = format!("{} bytes instead of {size}", data.len());
         return Err(Error::new(ErrorKind::DownloadFailed, message));
     }
-    if expected.is_some_and(|expected| release::hex(&Sha256::digest(&data)) != expected) {
+    if release::hex(&Sha256::digest(&data)) != expected {
         let _ = std::fs::remove_file(path);
         return Err(Error::new(ErrorKind::ChecksumMismatch, path.display()));
     }
@@ -346,10 +356,22 @@ mod tests {
         let path = std::env::temp_dir().join(format!("miroar-update-verify-{}", std::process::id()));
         std::fs::write(&path, b"abc").unwrap();
         let good = release::hex(&Sha256::digest(b"abc"));
-        assert_eq!(verify(&path, 4, None).unwrap_err().kind, ErrorKind::DownloadFailed);
-        verify(&path, 3, Some(&good)).unwrap();
-        assert_eq!(verify(&path, 3, Some(&"0".repeat(64))).unwrap_err().kind, ErrorKind::ChecksumMismatch);
+        assert_eq!(verify(&path, 4, &good).unwrap_err().kind, ErrorKind::DownloadFailed);
+        verify(&path, 3, &good).unwrap();
+        assert_eq!(verify(&path, 3, &"0".repeat(64)).unwrap_err().kind, ErrorKind::ChecksumMismatch);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn only_this_repository_releases_are_downloaded() {
+        let asset = |url: &str| release::GhAsset { name: "a.zip".into(), size: 1, browser_download_url: url.into() };
+        let ours = format!("https://github.com/{REPO}/releases/download/0.2.0/a.zip");
+        assert_eq!(release_url(&asset(&ours)).unwrap(), ours);
+        for other in
+            ["https://github.com/someone/else/releases/download/0.2.0/a.zip", "http://github.com/x", "https://x/a.zip"]
+        {
+            assert_eq!(release_url(&asset(other)).unwrap_err().kind, ErrorKind::InvalidResponse);
+        }
     }
 
     #[test]

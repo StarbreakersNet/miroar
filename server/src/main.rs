@@ -61,7 +61,8 @@ fn run() -> Result<(), String> {
 
 /// Sans client : capture, encodage et son quelques secondes, puis un compte rendu.
 fn run_check(backend: &dyn MediaBackend) -> Result<(), String> {
-    let requested = VideoFormat::default();
+    // HDR demandé : le serveur ne le garde que si Windows affiche cet écran en HDR.
+    let requested = VideoFormat { hdr: true, ..VideoFormat::default() };
     log::info!("vérification de la vidéo, format demandé : {requested:?}");
     let video = check::check_video(backend, &requested);
     match &video {

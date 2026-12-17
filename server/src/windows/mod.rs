@@ -7,6 +7,7 @@ mod convert;
 mod cuda;
 mod cursor;
 mod d3d;
+mod display;
 mod dll;
 mod nvenc;
 #[allow(

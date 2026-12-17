@@ -18,7 +18,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::core::s;
 
 use super::capture::Pointer;
-use super::color::PlaneLayout;
+use super::color::{Colorimetry, PlaneLayout};
 use super::cursor::{BlendMode, CursorImage};
 use super::d3d::capture_error;
 use crate::media::MediaError;
@@ -41,6 +41,10 @@ struct Constants {
     is_444: u32,
     max_value: u32,
     shift: u32,
+    is_linear_input: u32,
+    is_pq_output: u32,
+    sdr_white_nits: f32,
+    padding: u32,
     y: [f32; 4],
     u: [f32; 4],
     v: [f32; 4],
@@ -52,6 +56,15 @@ struct Cursor {
     view: ID3D11ShaderResourceView,
     size: [u32; 2],
     mode: u32,
+}
+
+/// Ce que le shader reçoit et ce qu'il doit produire.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColorPath {
+    /// Bureau en scRGB linéaire FP16 (écran en HDR) plutôt qu'en BGRA sRGB.
+    pub is_linear_input: bool,
+    pub output: Colorimetry,
+    pub sdr_white_nits: f32,
 }
 
 pub struct Converter {
@@ -67,7 +80,12 @@ pub struct Converter {
 }
 
 impl Converter {
-    pub fn new(device: &ID3D11Device, context: &ID3D11DeviceContext, layout: PlaneLayout) -> Result<Self, MediaError> {
+    pub fn new(
+        device: &ID3D11Device,
+        context: &ID3D11DeviceContext,
+        layout: PlaneLayout,
+        color: ColorPath,
+    ) -> Result<Self, MediaError> {
         let shader = compile(device)?;
         let constants = constant_buffer(device)?;
         let planes = planes_texture(device, layout)?;
@@ -76,11 +94,14 @@ impl Converter {
         unsafe { device.CreateUnorderedAccessView(&planes, None, Some(&mut planes_view)) }
             .map_err(capture_error("CreateUnorderedAccessView"))?;
         let planes_view = planes_view.ok_or_else(|| empty("CreateUnorderedAccessView"))?;
-        let coefficients = layout.coefficients();
+        let coefficients = layout.coefficients(color.output);
         let values = Constants {
             is_444: u32::from(layout.texture_height() == layout.height * 3),
             max_value: coefficients.max_value,
             shift: coefficients.shift,
+            is_linear_input: u32::from(color.is_linear_input),
+            is_pq_output: u32::from(color.output == Colorimetry::Hdr10),
+            sdr_white_nits: color.sdr_white_nits,
             y: coefficients.y,
             u: coefficients.u,
             v: coefficients.v,

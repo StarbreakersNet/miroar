@@ -3,7 +3,11 @@
 //! L'image dupliquée est rendue à DXGI aussitôt copiée, pour ne pas retenir la composition de
 //! Windows. L'accès est perdu à chaque changement de mode, au passage sur le bureau sécurisé
 //! (UAC, verrouillage) ou en plein écran exclusif : on recrée alors la duplication, et tant
-//! que c'est impossible le flux attend sans erreur. Seul un changement de définition arrête le flux.
+//! que c'est impossible le flux attend sans erreur. Seul un changement de définition ou
+//! l'activation (ou l'arrêt) du HDR dans Windows arrête le flux.
+//!
+//! Écran en HDR, le bureau est demandé tel que Windows le compose, en scRGB linéaire FP16 :
+//! l'ancienne duplication le convertit elle-même en 8 bits, sans tenir compte du blanc SDR.
 
 use std::thread;
 use std::time::Duration;
@@ -12,16 +16,20 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_SHADER_RESOURCE, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, ID3D11Device, ID3D11DeviceContext,
     ID3D11ShaderResourceView, ID3D11Texture2D,
 };
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_MODE_ROTATION_IDENTITY, DXGI_MODE_ROTATION_UNSPECIFIED};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_MODE_ROTATION_IDENTITY, DXGI_MODE_ROTATION_UNSPECIFIED,
+};
 use windows::Win32::Graphics::Dxgi::{
     DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO, DXGI_OUTDUPL_POINTER_SHAPE_INFO,
     DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR, DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR,
-    DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME, IDXGIOutput1, IDXGIOutputDuplication, IDXGIResource,
+    DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME, IDXGIOutput1, IDXGIOutput5, IDXGIOutputDuplication, IDXGIResource,
 };
+use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
 use windows::core::Interface;
 
 use super::cursor::{self, CursorImage, RawShape, ShapeKind};
 use super::d3d::{Gpu, capture_error};
+use super::display;
 use crate::media::MediaError;
 
 #[derive(Debug, Default)]
@@ -49,6 +57,8 @@ pub struct DesktopCapture {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     duplication: Option<IDXGIOutputDuplication>,
+    is_hdr_display: bool,
+    is_linear: bool,
     width: u32,
     height: u32,
     desktop: Option<Desktop>,
@@ -58,14 +68,16 @@ pub struct DesktopCapture {
 }
 
 impl DesktopCapture {
-    pub fn new(gpu: &Gpu) -> Result<Self, MediaError> {
-        let duplication = duplicate(&gpu.output, &gpu.device)?;
+    pub fn new(gpu: &Gpu, is_hdr_display: bool) -> Result<Self, MediaError> {
+        let (duplication, is_linear) = duplicate(&gpu.output, &gpu.device, is_hdr_display)?;
         let (width, height) = duplication_size(&duplication);
         Ok(Self {
             output: gpu.output.clone(),
             device: gpu.device.clone(),
             context: gpu.context.clone(),
             duplication: Some(duplication),
+            is_hdr_display,
+            is_linear,
             width,
             height,
             desktop: None,
@@ -77,6 +89,11 @@ impl DesktopCapture {
 
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    /// Le bureau arrive en scRGB linéaire FP16, et non en BGRA sRGB.
+    pub fn is_linear(&self) -> bool {
+        self.is_linear
     }
 
     /// L'image du bureau, `None` tant qu'aucune n'est arrivée.
@@ -219,14 +236,20 @@ impl DesktopCapture {
     }
 
     fn reconnect(&mut self, timeout: Duration) -> Result<(), MediaError> {
-        match duplicate(&self.output, &self.device) {
-            Ok(duplication) => {
+        if display::query(&self.output).is_hdr != self.is_hdr_display {
+            return Err(MediaError::Capture("le HDR de l'écran a été activé ou coupé dans Windows".to_owned()));
+        }
+        match duplicate(&self.output, &self.device, self.is_hdr_display) {
+            Ok((duplication, is_linear)) => {
                 let size = duplication_size(&duplication);
                 if size != (self.width, self.height) {
                     return Err(MediaError::Capture(format!(
                         "la définition de l'écran est passée de {}×{} à {}×{}",
                         self.width, self.height, size.0, size.1
                     )));
+                }
+                if is_linear != self.is_linear {
+                    return Err(MediaError::Capture("format du bureau changé pendant le flux".to_owned()));
                 }
                 self.duplication = Some(duplication);
                 self.is_waiting_for_access = false;
@@ -243,15 +266,44 @@ impl DesktopCapture {
     }
 }
 
-fn duplicate(output: &IDXGIOutput1, device: &ID3D11Device) -> Result<IDXGIOutputDuplication, MediaError> {
+/// Rend la duplication, et `true` si le bureau arrive en scRGB FP16.
+fn duplicate(
+    output: &IDXGIOutput1,
+    device: &ID3D11Device,
+    is_hdr_display: bool,
+) -> Result<(IDXGIOutputDuplication, bool), MediaError> {
+    if is_hdr_display {
+        match duplicate_fp16(output, device) {
+            Ok(duplication) => return Ok((check_rotation(duplication), true)),
+            Err(error) => log::warn!("capture HDR impossible, repli sur la capture 8 bits : {error}"),
+        }
+    }
     // SAFETY: `device` est un périphérique D3D11 de la carte qui affiche `output`.
     let duplication = unsafe { output.DuplicateOutput(device) }.map_err(capture_error("DuplicateOutput"))?;
+    Ok((check_rotation(duplication), false))
+}
+
+/// DuplicateOutput1 n'accepte qu'un fil « per monitor DPI aware v2 ».
+fn duplicate_fp16(output: &IDXGIOutput1, device: &ID3D11Device) -> Result<IDXGIOutputDuplication, MediaError> {
+    let output: IDXGIOutput5 = output.cast().map_err(capture_error("IDXGIOutput5"))?;
+    // SAFETY: change seulement la prise en compte du DPI de ce fil ; l'ancienne valeur est remise après l'appel.
+    let previous = unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    // SAFETY: `device` est un périphérique D3D11 de la carte qui affiche `output` ; un seul format proposé.
+    let duplication = unsafe { output.DuplicateOutput1(device, 0, &[DXGI_FORMAT_R16G16B16A16_FLOAT]) };
+    if !previous.0.is_null() {
+        // SAFETY: remet le contexte rendu par l'appel précédent.
+        unsafe { SetThreadDpiAwarenessContext(previous) };
+    }
+    duplication.map_err(capture_error("DuplicateOutput1"))
+}
+
+fn check_rotation(duplication: IDXGIOutputDuplication) -> IDXGIOutputDuplication {
     // SAFETY: duplication valide.
     let desc = unsafe { duplication.GetDesc() };
     if desc.Rotation != DXGI_MODE_ROTATION_IDENTITY && desc.Rotation != DXGI_MODE_ROTATION_UNSPECIFIED {
         log::warn!("écran tourné ({:?}) : l'image part sans être redressée", desc.Rotation);
     }
-    Ok(duplication)
+    duplication
 }
 
 fn duplication_size(duplication: &IDXGIOutputDuplication) -> (u32, u32) {

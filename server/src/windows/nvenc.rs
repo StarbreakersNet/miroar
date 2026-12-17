@@ -10,7 +10,7 @@ use std::ptr;
 
 use miroar_protocol::video::{BitDepth, ChromaSampling};
 
-use super::color::{PlaneLayout, VUI_MATRIX_BT709, VUI_PRIMARIES_BT709, VUI_TRANSFER_BT709};
+use super::color::{Colorimetry, PlaneLayout};
 use super::cuda::{CuContext, CuDevicePtr};
 use super::dll::Library;
 use super::nvenc_sys::*;
@@ -151,6 +151,7 @@ impl Capabilities {
 
 pub struct Settings {
     pub layout: PlaneLayout,
+    pub colorimetry: Colorimetry,
     pub fps: u16,
     pub bitrate_kbps: u32,
 }
@@ -438,9 +439,10 @@ fn configure(config: &mut NV_ENC_CONFIG, settings: &Settings) {
     vui.videoFormat = NV_ENC_VUI_VIDEO_FORMAT_UNSPECIFIED;
     vui.videoFullRangeFlag = 0;
     vui.colourDescriptionPresentFlag = 1;
-    vui.colourPrimaries = VUI_PRIMARIES_BT709 as NV_ENC_VUI_COLOR_PRIMARIES;
-    vui.transferCharacteristics = VUI_TRANSFER_BT709 as NV_ENC_VUI_TRANSFER_CHARACTERISTIC;
-    vui.colourMatrix = VUI_MATRIX_BT709 as NV_ENC_VUI_MATRIX_COEFFS;
+    let color = settings.colorimetry.vui();
+    vui.colourPrimaries = color.primaries as NV_ENC_VUI_COLOR_PRIMARIES;
+    vui.transferCharacteristics = color.transfer as NV_ENC_VUI_TRANSFER_CHARACTERISTIC;
+    vui.colourMatrix = color.matrix as NV_ENC_VUI_MATRIX_COEFFS;
 }
 
 impl Drop for Encoder {
@@ -473,7 +475,12 @@ mod tests {
     use super::*;
 
     fn settings(chroma: ChromaSampling, bit_depth: BitDepth) -> Settings {
-        Settings { layout: PlaneLayout::new(3840, 1080, chroma, bit_depth).unwrap(), fps: 165, bitrate_kbps: 500_000 }
+        Settings {
+            layout: PlaneLayout::new(3840, 1080, chroma, bit_depth).unwrap(),
+            colorimetry: Colorimetry::Sdr,
+            fps: 165,
+            bitrate_kbps: 500_000,
+        }
     }
 
     #[test]

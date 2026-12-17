@@ -3,14 +3,14 @@
 use std::time::Duration;
 
 use miroar_protocol::now_us;
-use miroar_protocol::video::{Codec, Resolution, VideoFormat};
+use miroar_protocol::video::{BitDepth, Codec, Resolution, VideoFormat};
 
 use super::capture::DesktopCapture;
-use super::color::PlaneLayout;
-use super::convert::Converter;
+use super::color::{Colorimetry, PlaneLayout};
+use super::convert::{ColorPath, Converter};
 use super::cuda::CudaInterop;
-use super::d3d;
 use super::nvenc::{Api, Encoder, Settings};
+use super::{d3d, display};
 use crate::media::{EncodedFrame, MediaError, VideoStream};
 
 /// L'ordre des champs est celui de leur libération : la session NVENC avant le tampon CUDA
@@ -28,7 +28,13 @@ pub struct WindowsVideo {
 impl WindowsVideo {
     pub fn open(display: u32, requested: &VideoFormat) -> Result<Self, MediaError> {
         let gpu = d3d::open(display)?;
-        let capture = DesktopCapture::new(&gpu)?;
+        let display_color = display::query(&gpu.output);
+        log::info!(
+            "écran {} dans Windows, blanc SDR à {:.0} nits",
+            if display_color.is_hdr { "en HDR" } else { "en SDR" },
+            display_color.sdr_white_nits
+        );
+        let capture = DesktopCapture::new(&gpu, display_color.is_hdr)?;
         let (width, height) = capture.size();
         let mut cuda = CudaInterop::new(&gpu.adapter)?;
         let mut encoder = Encoder::open(Api::load()?, cuda.context())?;
@@ -41,16 +47,23 @@ impl WindowsVideo {
         }
         let (chroma, bit_depth) = capabilities.clamp(requested.chroma, requested.bit_depth);
         let layout = PlaneLayout::new(width, height, chroma, bit_depth).map_err(MediaError::Encoder)?;
-        let converter = Converter::new(&gpu.device, &gpu.context, layout)?;
+        let hdr = hdr_output(requested, bit_depth, display_color.is_hdr, capture.is_linear());
+        let colorimetry = if hdr { Colorimetry::Hdr10 } else { Colorimetry::Sdr };
+        let color = ColorPath {
+            is_linear_input: capture.is_linear(),
+            output: colorimetry,
+            sdr_white_nits: display_color.sdr_white_nits,
+        };
+        let converter = Converter::new(&gpu.device, &gpu.context, layout, color)?;
         cuda.register(converter.planes(), layout)?;
-        let settings = Settings { layout, fps: requested.fps, bitrate_kbps: requested.bitrate_kbps };
+        let settings = Settings { layout, colorimetry, fps: requested.fps, bitrate_kbps: requested.bitrate_kbps };
         encoder.initialize(&settings, cuda.buffer(), cuda.pitch())?;
         let format = VideoFormat {
             resolution: Resolution { width, height },
             codec: Codec::Hevc,
             chroma,
             bit_depth,
-            hdr: false,
+            hdr,
             ..*requested
         };
         log::info!("vidéo : {format:?}");
@@ -63,6 +76,27 @@ impl WindowsVideo {
         self.cuda.copy_texture()?;
         self.encoder.encode(force_keyframe, &mut self.buffer)
     }
+}
+
+/// Le HDR n'a de sens que si Windows compose le bureau en HDR, et demande 10 bits.
+fn hdr_output(requested: &VideoFormat, bit_depth: BitDepth, is_hdr_display: bool, is_linear: bool) -> bool {
+    if !requested.hdr {
+        return false;
+    }
+    let is_possible = bit_depth == BitDepth::Ten && is_hdr_display && is_linear;
+    if !is_possible {
+        log::warn!(
+            "HDR demandé mais impossible : {}",
+            if !is_hdr_display {
+                "le HDR n'est pas activé dans Windows pour cet écran"
+            } else if bit_depth != BitDepth::Ten {
+                "il faut un flux 10 bits"
+            } else {
+                "le bureau HDR n'a pas pu être capturé"
+            }
+        );
+    }
+    is_possible
 }
 
 impl VideoStream for WindowsVideo {
@@ -90,7 +124,7 @@ impl VideoStream for WindowsVideo {
 /// Le chemin complet sur une vraie carte NVIDIA : `cargo test -p miroar-server -- --ignored` sur le PC.
 #[cfg(test)]
 mod tests {
-    use miroar_protocol::video::{BitDepth, ChromaSampling};
+    use miroar_protocol::video::ChromaSampling;
 
     use super::*;
 

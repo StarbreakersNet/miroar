@@ -1,5 +1,9 @@
-// Image du bureau (BGRA) + pointeur -> plans YUV que lit NVENC, dans une seule texture (voir color.rs).
+// Image du bureau + pointeur -> plans YUV que lit NVENC, dans une seule texture (voir color.rs).
 // Compilé à l'ouverture du flux par D3DCompile (cs_5_0) ; Params suit Constants dans convert.rs.
+//
+// Le bureau arrive en BGRA 8 bits sRGB (écran SDR), ou en scRGB linéaire FP16 (écran en HDR :
+// 1.0 = 80 nits, blanc des applications SDR à sdr_white_nits). Le pointeur est mêlé dans le
+// domaine sRGB, relatif au blanc SDR, comme Windows le dessine.
 
 Texture2D<float4> desktop : register(t0);
 Texture2D<float4> cursor : register(t1);
@@ -13,6 +17,10 @@ cbuffer Params : register(b0)
     uint is_444;
     uint max_value;
     uint shift;
+    uint is_linear_input;
+    uint is_pq_output;
+    float sdr_white_nits;
+    uint padding;
     float4 y_coef;
     float4 u_coef;
     float4 v_coef;
@@ -20,6 +28,40 @@ cbuffer Params : register(b0)
 
 static const uint CURSOR_NONE = 0;
 static const uint CURSOR_BLEND = 1;
+static const float SCRGB_WHITE_NITS = 80.0;
+static const float PQ_PEAK_NITS = 10000.0;
+
+static const float3x3 BT709_TO_BT2020 = {
+    0.627404, 0.329283, 0.043313,
+    0.069097, 0.919540, 0.011362,
+    0.016391, 0.088013, 0.895595
+};
+
+// Courbe sRGB prolongée au-delà de 1 et sous 0 (hautes lumières HDR, couleurs hors du gamut sRGB).
+float3 srgb_encode(float3 linear_value)
+{
+    float3 a = abs(linear_value);
+    float3 encoded = a <= 0.0031308 ? a * 12.92 : 1.055 * pow(a, 1.0 / 2.4) - 0.055;
+    return sign(linear_value) * encoded;
+}
+
+float3 srgb_decode(float3 encoded)
+{
+    float3 a = abs(encoded);
+    float3 linear_value = a <= 0.04045 ? a / 12.92 : pow((a + 0.055) / 1.055, 2.4);
+    return sign(encoded) * linear_value;
+}
+
+float3 pq_encode(float3 nits)
+{
+    const float m1 = 0.1593017578125;
+    const float m2 = 78.84375;
+    const float c1 = 0.8359375;
+    const float c2 = 18.8515625;
+    const float c3 = 18.6875;
+    float3 p = pow(saturate(nits / PQ_PEAK_NITS), m1);
+    return pow((c1 + c2 * p) / (1.0 + c3 * p), m2);
+}
 
 float3 xor_color(float3 screen, float3 mask)
 {
@@ -39,9 +81,31 @@ float3 with_cursor(float3 screen, int2 position)
     return shape.a > 0.5 ? shape.rgb : xor_color(screen, shape.rgb);
 }
 
+// Valeur sRGB relative au blanc SDR : 1 est le blanc d'une fenêtre, au-delà des hautes lumières HDR.
+float3 desktop_pixel(int2 position)
+{
+    float3 value = desktop.Load(int3(position, 0)).rgb;
+    if (is_linear_input)
+        return srgb_encode(value * (SCRGB_WHITE_NITS / sdr_white_nits));
+    return value;
+}
+
+float3 to_output(float3 encoded)
+{
+    if (!is_linear_input && !is_pq_output)
+        return encoded;
+    float3 linear_value = srgb_decode(encoded);
+    if (is_pq_output)
+        return pq_encode(max(mul(BT709_TO_BT2020, linear_value), 0.0) * sdr_white_nits);
+    // Flux SDR d'un bureau HDR : hautes lumières écrêtées en gardant la teinte, couleurs ramenées au sRGB.
+    linear_value = max(linear_value, 0.0);
+    float peak = max(max(linear_value.r, linear_value.g), linear_value.b);
+    return srgb_encode(linear_value / max(peak, 1.0));
+}
+
 float3 pixel(int2 position)
 {
-    return with_cursor(desktop.Load(int3(position, 0)).rgb, position);
+    return to_output(with_cursor(desktop_pixel(position), position));
 }
 
 uint quantize(float3 rgb, float4 coef)

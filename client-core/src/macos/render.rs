@@ -2,7 +2,8 @@
 //! convertis en RGB par un shader et présentés dans le CAMetalLayer de la fenêtre du flux.
 //!
 //! Le calque garde la résolution du flux (`drawableSize`) ; Core Animation le met à l'échelle de
-//! la fenêtre en gardant les proportions. En HDR, le calque est en PQ (BT.2100) avec l'EDR activé.
+//! la fenêtre en gardant les proportions. En SDR, l'image est celle du bureau Windows, en sRGB ;
+//! en HDR, le calque est en PQ (BT.2100) avec l'EDR activé.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -12,7 +13,7 @@ use miroar_protocol::video::{BitDepth, VideoFormat};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_core_foundation::{CFRetained, CGSize};
-use objc2_core_graphics::{CGColorSpace, kCGColorSpaceITUR_709, kCGColorSpaceITUR_2100_PQ};
+use objc2_core_graphics::{CGColorSpace, kCGColorSpaceITUR_2100_PQ, kCGColorSpaceSRGB};
 use objc2_core_video::{
     CVImageBuffer, CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture, CVPixelBufferGetHeightOfPlane,
     CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
@@ -83,7 +84,7 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     // SAFETY: constante de Core Animation, valide pendant toute l'exécution.
     layer.setContentsGravity(unsafe { kCAGravityResizeAspect });
     // SAFETY: constantes de Core Graphics, valides pendant toute l'exécution.
-    let space_name = unsafe { if output.is_hdr { kCGColorSpaceITUR_2100_PQ } else { kCGColorSpaceITUR_709 } };
+    let space_name = unsafe { if output.is_hdr { kCGColorSpaceITUR_2100_PQ } else { kCGColorSpaceSRGB } };
     layer.setColorspace(CGColorSpace::with_name(Some(space_name)).as_deref());
     layer.setWantsExtendedDynamicRangeContent(output.is_hdr);
 }

@@ -1,21 +1,47 @@
-//! Image d'entrée de NVENC : YUV planaire en plage limitée (« vidéo »), matrice BT.709, calculée par le shader de conversion.
+//! Image d'entrée de NVENC : YUV planaire en plage limitée (« vidéo »), calculée par le shader de conversion.
 //!
-//! Le client décode avec la même matrice et la même plage (il demande à VideoToolbox des tampons
-//! « VideoRange ») ; elles sont aussi écrites dans le VUI du flux HEVC (`VUI_*`). En 10 bits, la
-//! plage limitée garde 876 niveaux de luminance, plus que les 256 d'un bureau 8 bits : rien n'est perdu. Les plans se suivent dans une seule texture, comme NVENC les attend
+//! En SDR, l'image est celle du bureau (sRGB) avec la matrice BT.709. En HDR, elle est en HDR10 :
+//! courbe PQ, couleurs et matrice BT.2020. Le client décode avec la même matrice et la même plage
+//! (il demande à VideoToolbox des tampons « VideoRange ») ; elles sont aussi écrites dans le VUI
+//! du flux HEVC. En 10 bits, la plage limitée garde 876 niveaux de luminance, plus que les 256
+//! d'un bureau 8 bits : rien n'est perdu. Les plans se suivent dans une seule texture, comme NVENC les attend
 //! dans un tampon CUDA : Y, puis U et V (4:4:4), ou Y puis UV entrelacés (4:2:0, NV12 ou P010).
 //! En 10 bits, chaque échantillon occupe 16 bits, la valeur dans les 10 bits de poids fort.
 
 use miroar_protocol::video::{BitDepth, ChromaSampling};
 
-pub const VUI_PRIMARIES_BT709: u32 = 1;
-/// BT.709, que suppose le client en SDR ; la courbe réelle du bureau (sRGB) en est proche.
-pub const VUI_TRANSFER_BT709: u32 = 1;
-pub const VUI_MATRIX_BT709: u32 = 1;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Colorimetry {
+    /// Le bureau tel quel : couleurs BT.709 (celles du sRGB), courbe sRGB.
+    Sdr,
+    /// HDR10 : couleurs BT.2020, courbe PQ (SMPTE ST 2084).
+    Hdr10,
+}
 
-const KR: f32 = 0.2126;
-const KB: f32 = 0.0722;
-const KG: f32 = 1.0 - KR - KB;
+/// Codes du VUI HEVC (ITU-T H.273).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VuiColor {
+    pub primaries: u32,
+    pub transfer: u32,
+    pub matrix: u32,
+}
+
+impl Colorimetry {
+    pub const fn vui(self) -> VuiColor {
+        match self {
+            Self::Sdr => VuiColor { primaries: 1, transfer: 13, matrix: 1 },
+            Self::Hdr10 => VuiColor { primaries: 9, transfer: 16, matrix: 9 },
+        }
+    }
+
+    /// Poids du rouge et du bleu dans la luminance (KR, KB).
+    const fn weights(self) -> (f32, f32) {
+        match self {
+            Self::Sdr => (0.2126, 0.0722),
+            Self::Hdr10 => (0.2627, 0.0593),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlaneLayout {
@@ -75,17 +101,19 @@ impl PlaneLayout {
         self.width * self.bytes_per_sample()
     }
 
-    /// Plage limitée de la recommandation BT.709 : Y de 16 à 235, U et V de 16 à 240 (en 8 bits).
-    pub fn coefficients(self) -> Coefficients {
+    /// Plage limitée : Y de 16 à 235, U et V de 16 à 240 (en 8 bits).
+    pub fn coefficients(self, colorimetry: Colorimetry) -> Coefficients {
+        let (kr, kb) = colorimetry.weights();
+        let kg = 1.0 - kr - kb;
         let scale = (1u32 << (self.bits() - 8)) as f32;
         let (luma, chroma) = (219.0 * scale, 224.0 * scale);
         let (black, middle) = (16.0 * scale, 128.0 * scale);
-        let cb = 2.0 * (1.0 - KB);
-        let cr = 2.0 * (1.0 - KR);
+        let cb = 2.0 * (1.0 - kb);
+        let cr = 2.0 * (1.0 - kr);
         Coefficients {
-            y: [KR * luma, KG * luma, KB * luma, black],
-            u: [-KR / cb * chroma, -KG / cb * chroma, 0.5 * chroma, middle],
-            v: [0.5 * chroma, -KG / cr * chroma, -KB / cr * chroma, middle],
+            y: [kr * luma, kg * luma, kb * luma, black],
+            u: [-kr / cb * chroma, -kg / cb * chroma, 0.5 * chroma, middle],
+            v: [0.5 * chroma, -kg / cr * chroma, -kb / cr * chroma, middle],
             max_value: (1 << self.bits()) - 1,
             shift: self.bytes_per_sample() * 8 - self.bits(),
         }
@@ -103,7 +131,11 @@ mod tests {
     }
 
     fn yuv(layout: PlaneLayout, rgb: [f32; 3]) -> [u32; 3] {
-        let c = layout.coefficients();
+        yuv_in(layout, Colorimetry::Sdr, rgb)
+    }
+
+    fn yuv_in(layout: PlaneLayout, colorimetry: Colorimetry, rgb: [f32; 3]) -> [u32; 3] {
+        let c = layout.coefficients(colorimetry);
         [quantize(c.y, rgb, &c), quantize(c.u, rgb, &c), quantize(c.v, rgb, &c)]
     }
 
@@ -133,6 +165,15 @@ mod tests {
         assert_eq!((v >> 6, u >> 6), (960, 960));
         let [_, _, v] = yuv(ten, [0.0, 1.0, 1.0]);
         assert_eq!(v >> 6, 64);
+    }
+
+    #[test]
+    fn hdr10_uses_the_bt2020_matrix() {
+        let ten = layout(BitDepth::Ten);
+        // Rouge pur BT.2020 en 10 bits, plage limitée : Y 294, Cb 387, Cr 960.
+        let red = yuv_in(ten, Colorimetry::Hdr10, [1.0, 0.0, 0.0]).map(|value| value >> 6);
+        assert_eq!(red, [294, 387, 960]);
+        assert_eq!(Colorimetry::Hdr10.vui(), VuiColor { primaries: 9, transfer: 16, matrix: 9 });
     }
 
     #[test]

@@ -10,7 +10,9 @@
 
 use std::ffi::c_void;
 use std::ptr::{NonNull, null};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 use coreaudio::audio_unit::audio_format::LinearPcmFlags;
 use coreaudio::audio_unit::macos_helpers::get_default_device_id;
@@ -34,7 +36,7 @@ const MARGIN_MS: u32 = 20;
 const MIN_MARGIN_MS: u32 = 10;
 const MAX_MARGIN_MS: u32 = 60;
 const MARGIN_STEP_MS: u32 = 5;
-const HEADROOM_MS: u32 = 30;
+const HEADROOM_MS: u32 = 60;
 const IO_FRAMES: u32 = 512;
 
 type RenderArgs = render_callback::Args<data::Interleaved<i16>>;
@@ -42,7 +44,29 @@ type RenderArgs = render_callback::Args<data::Interleaved<i16>>;
 struct CoreAudioOutput {
     buffer: Arc<Mutex<JitterBuffer>>,
     output_ms: Option<f64>,
+    last_arrival: Option<Instant>,
+    arrival_gap: MaxGap,
+    render_gap: Arc<MaxGap>,
     _unit: AudioUnit,
+}
+
+/// Longest wait between two events since it was last read, in microseconds.
+#[derive(Default)]
+struct MaxGap(AtomicU64);
+
+impl MaxGap {
+    fn record(&self, last: &mut Option<Instant>) {
+        let now = Instant::now();
+        if let Some(previous) = last.replace(now) {
+            let gap = u64::try_from(now.duration_since(previous).as_micros()).unwrap_or(u64::MAX);
+            self.0.fetch_max(gap, Ordering::Relaxed);
+        }
+    }
+
+    fn take_ms(&self) -> Option<f64> {
+        let gap = self.0.swap(0, Ordering::Relaxed);
+        (gap > 0).then(|| gap as f64 / 1000.0)
+    }
 }
 
 pub fn create_output(format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError> {
@@ -55,12 +79,20 @@ pub fn create_output(format: &AudioFormat) -> Result<Box<dyn AudioOutput>, Outpu
         margin_step_ms: MARGIN_STEP_MS,
         headroom_ms: HEADROOM_MS,
     })));
-    let unit =
-        start_unit(format, buffer.clone()).map_err(|error| OutputError::Failed(format!("CoreAudio: {error}")))?;
+    let render_gap = Arc::new(MaxGap::default());
+    let unit = start_unit(format, buffer.clone(), render_gap.clone())
+        .map_err(|error| OutputError::Failed(format!("CoreAudio: {error}")))?;
     let output_ms = get_default_device_id(false).and_then(output_latency_ms);
     let latency = output_ms.map_or_else(|| "unknown".to_owned(), |ms| format!("{ms:.1} ms"));
     log::info!("Audio output opened ({format:?}), output latency {latency}");
-    Ok(Box::new(CoreAudioOutput { buffer, output_ms, _unit: unit }))
+    Ok(Box::new(CoreAudioOutput {
+        buffer,
+        output_ms,
+        last_arrival: None,
+        arrival_gap: MaxGap::default(),
+        render_gap,
+        _unit: unit,
+    }))
 }
 
 impl CoreAudioOutput {
@@ -71,6 +103,7 @@ impl CoreAudioOutput {
 
 impl AudioOutput for CoreAudioOutput {
     fn push(&mut self, samples: &[i16], _capture_time_us: u64, follows_loss: bool) {
+        self.arrival_gap.record(&mut self.last_arrival);
         let mut buffer = self.lock();
         if follows_loss {
             buffer.push_after_gap(samples);
@@ -80,7 +113,12 @@ impl AudioOutput for CoreAudioOutput {
     }
 
     fn stats(&self) -> Option<AudioStats> {
-        Some(AudioStats { output_ms: self.output_ms, ..self.lock().stats() })
+        Some(AudioStats {
+            output_ms: self.output_ms,
+            arrival_gap_ms: self.arrival_gap.take_ms(),
+            render_gap_ms: self.render_gap.take_ms(),
+            ..self.lock().stats()
+        })
     }
 }
 
@@ -97,7 +135,11 @@ impl Drop for CoreAudioOutput {
     }
 }
 
-fn start_unit(format: &AudioFormat, buffer: Arc<Mutex<JitterBuffer>>) -> Result<AudioUnit, coreaudio::Error> {
+fn start_unit(
+    format: &AudioFormat,
+    buffer: Arc<Mutex<JitterBuffer>>,
+    render_gap: Arc<MaxGap>,
+) -> Result<AudioUnit, coreaudio::Error> {
     let mut unit = AudioUnit::new_uninitialized(IOType::DefaultOutput)?;
     unit.set_stream_format(stream_format(format), Scope::Input, Element::Output)?;
     if let Err(error) =
@@ -105,7 +147,9 @@ fn start_unit(format: &AudioFormat, buffer: Arc<Mutex<JitterBuffer>>) -> Result<
     {
         log::warn!("Audio I/O size of {IO_FRAMES} frames refused, using default: {error}");
     }
+    let mut last_render = None;
     unit.set_render_callback(move |args: RenderArgs| {
+        render_gap.record(&mut last_render);
         buffer.lock().unwrap_or_else(|error| error.into_inner()).pull(args.data.buffer);
         Ok(())
     })?;

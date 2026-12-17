@@ -145,6 +145,7 @@
         "lost": "Frames lost / repaired",
         "audio": "Buffered sound (+ client output) · clock drift",
         "audioGlitches": "Sound dropouts: underruns / overflows / losses",
+        "audioGaps": "Longest audio wait: arrivals / renders",
         "unknown": "—"
       },
       "ended": {

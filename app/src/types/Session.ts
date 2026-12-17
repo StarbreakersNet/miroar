@@ -34,6 +34,8 @@ export interface AudioStats {
   overflows: number;
   packetsLost: number;
   outputMs: number | null;
+  arrivalGapMs: number | null;
+  renderGapMs: number | null;
 }
 
 export type EndReason =

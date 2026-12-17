@@ -216,6 +216,8 @@ async function connect(address: string): Promise<ConnectedInfo> {
               overflows: 0,
               packetsLost: 0,
               outputMs: 9.2,
+              arrivalGapMs: 10 + Math.random() * 6,
+              renderGapMs: 10.7,
             }
           : null,
       },

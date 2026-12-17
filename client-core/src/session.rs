@@ -79,7 +79,7 @@ pub enum EndReason {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SessionEvent {
-    Stats { stats: StreamStats },
+    Stats { stats: Box<StreamStats> },
     Ended { end: EndReason },
 }
 
@@ -486,13 +486,15 @@ impl MediaReceiver {
         if stats.glitches() > self.audio_glitches_logged {
             self.audio_glitches_logged = stats.glitches();
             log::info!(
-                "Audio: {} underruns, {} overflows, {} packets lost; buffer {:.1} ms (target {:.1}), drift {:+.0} ppm",
+                "Audio: {} underruns, {} overflows, {} packets lost; buffer {:.1} ms (target {:.1}), drift {:+.0} ppm, longest gap between arrivals {:.1?} ms, between renders {:.1?} ms",
                 stats.underruns,
                 stats.overflows,
                 stats.packets_lost,
                 stats.buffer_ms,
                 stats.target_ms,
-                stats.drift_ppm
+                stats.drift_ppm,
+                stats.arrival_gap_ms,
+                stats.render_gap_ms
             );
         }
         Some(stats)
@@ -532,6 +534,6 @@ impl MediaReceiver {
         stats.host = *self.shared.host_stats.lock().unwrap_or_else(|e| e.into_inner());
         stats.audio = self.audio_stats();
         self.video.show_stats(&stats);
-        (self.shared.on_event)(SessionEvent::Stats { stats });
+        (self.shared.on_event)(SessionEvent::Stats { stats: Box::new(stats) });
     }
 }

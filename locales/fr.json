@@ -145,6 +145,7 @@
         "lost": "Images perdues / réparées",
         "audio": "Son en attente (+ sortie du client) · dérive d'horloge",
         "audioGlitches": "Coupures du son : manques / trop-pleins / pertes",
+        "audioGaps": "Plus longue attente du son : arrivées / rendus",
         "unknown": "—"
       },
       "ended": {

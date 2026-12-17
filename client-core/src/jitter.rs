@@ -29,6 +29,11 @@ const FADE_SECONDS: f64 = 0.002;
 const DRIFT_PER_MS: f64 = 100e-6;
 /// 1000 ppm: 1.7 cents of pitch, inaudible, and ten times the drift of common clocks.
 pub const MAX_DRIFT: f64 = 1e-3;
+/// Far ahead of the target (audio held back somewhere, then delivered at once), reading
+/// speeds up further rather than dropping audio: 5000 ppm, 8.6 cents, for a few seconds.
+const CATCH_UP_FROM_MS: f64 = 10.0;
+const CATCH_UP_PER_MS: f64 = 200e-6;
+pub const MAX_CATCH_UP: f64 = 5e-3;
 const LEVEL_SMOOTHING_SECONDS: f64 = 1.0;
 /// A shorter silence after an underrun is a network delay, not a pause in the audio.
 const SHORT_GAP_SECONDS: f64 = 0.2;
@@ -162,8 +167,7 @@ impl JitterBuffer {
             drift_ppm: (self.ratio - 1.0) * 1e6,
             underruns: self.underruns,
             overflows: self.overflows,
-            packets_lost: 0,
-            output_ms: None,
+            ..AudioStats::default()
         }
     }
 
@@ -363,7 +367,9 @@ impl MarginControl {
 
 /// Relative read speed for a lead (or a lag, negative) on the target.
 fn reading_speed(lead_ms: f64) -> f64 {
-    1.0 + (lead_ms * DRIFT_PER_MS).clamp(-MAX_DRIFT, MAX_DRIFT)
+    let drift = (lead_ms * DRIFT_PER_MS).clamp(-MAX_DRIFT, MAX_DRIFT);
+    let catch_up = ((lead_ms - CATCH_UP_FROM_MS).max(0.0) * CATCH_UP_PER_MS).min(MAX_CATCH_UP - MAX_DRIFT);
+    1.0 + drift + catch_up
 }
 
 /// Hermite (Catmull-Rom) interpolation between `y1` (t = 0) and `y2` (t = 1).
@@ -534,7 +540,9 @@ mod tests {
         assert!(reading_speed(2.0) > 1.0);
         assert!(reading_speed(-2.0) < 1.0);
         assert_eq!(reading_speed(0.0), 1.0);
-        assert_eq!(reading_speed(1000.0), 1.0 + MAX_DRIFT);
+        assert!((reading_speed(CATCH_UP_FROM_MS) - (1.0 + MAX_DRIFT)).abs() < 1e-12);
+        assert!(reading_speed(20.0) > 1.0 + MAX_DRIFT);
+        assert!((reading_speed(1000.0) - (1.0 + MAX_CATCH_UP)).abs() < 1e-12);
         assert_eq!(reading_speed(-1000.0), 1.0 - MAX_DRIFT);
     }
 

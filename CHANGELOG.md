@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Commands for other apps (Shortcuts, Keyboard Maestro, Raycast, scripts): `miroar watch HOST` starts watching a host, Miroar included, with `--window` and `--display` for this time only; `miroar stop`, `miroar status` and `miroar hosts`
+
+### Changed
+
+- Closing the client app's window no longer stops the stream: Miroar quits once the stream ends
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

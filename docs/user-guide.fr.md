@@ -13,6 +13,7 @@ Miroar affiche l'écran d'un **hôte** (un ordinateur sous Windows) sur un **cli
 - [Ajouter l'hôte sur le client](#ajouter-lhôte-sur-le-client)
 - [Appairer le client avec l'hôte](#appairer-le-client-avec-lhôte)
 - [Regarder l'hôte](#regarder-lhôte)
+- [Commandes pour d'autres applications](#commandes-pour-dautres-applications)
 - [Réglages du client](#réglages-du-client)
 - [Réglages de l'hôte](#réglages-de-lhôte)
 - [Mises à jour](#mises-à-jour)
@@ -118,10 +119,28 @@ L'hôte est alors marqué **Appairé** sur le client et listé dans **Clients ap
 Cliquez sur **Regarder** sur un hôte appairé. Une fenêtre de flux séparée s'ouvre avec l'image et le son de l'hôte ; l'app indique **En cours** à côté de l'hôte.
 
 - **Arrêter** dans l'app, ou la fermeture de la fenêtre du flux, met fin au flux.
+- Fermer la fenêtre de l'app n'arrête pas le flux : Miroar reste ouvert tant que la fenêtre du flux l'est (sur macOS, cliquez sur l'icône de Miroar dans le Dock pour retrouver la fenêtre de l'app). Une fois le flux terminé, Miroar se ferme si sa fenêtre est fermée. **Quitter Miroar** (⌘Q) arrête tout.
 - En plein écran, **Échap** quitte le plein écran. Aucune autre touche ne fait rien : les touches ne sont pas envoyées à l'hôte.
 - **Écran** : quand l'hôte a plusieurs écrans, un menu **Écran** apparaît sur la carte de l'hôte (après une première connexion). Choisissez l'écran à regarder ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
 - Pendant le visionnage, une carte de la page Hôtes montre le format reçu, les statistiques et l'**Encodeur de l'hôte**. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.
 - **Statistiques sur le flux** (voir plus bas) affiche les cadences, le débit, la latence et les pertes par-dessus l'image.
+
+## Commandes pour d'autres applications
+
+Raccourcis, Keyboard Maestro, Raycast ou un script peuvent lancer le visionnage d'un hôte sans ouvrir l'app, avec la commande `miroar` contenue dans l'app : `/Applications/Miroar.app/Contents/MacOS/miroar` sur macOS.
+
+| Commande | Effet |
+|---|---|
+| `miroar watch Tour` | Regarde l'hôte nommé « Tour » (le nom affiché dans l'app, majuscules indifférentes), comme **Regarder**. Son adresse (`192.168.1.20`) ou son identifiant marchent aussi |
+| `miroar watch Tour --window borderless` | Pareil, avec la fenêtre du flux `windowed` (avec barre de titre), `borderless` (sans barre de titre) ou `fullscreen` (plein écran), cette fois seulement |
+| `miroar watch Tour --display 2` | Pareil, sur l'écran n° 2 de l'hôte (son numéro dans le menu **Écran**), ou `--display "Odyssey Ark"` par son nom, cette fois seulement |
+| `miroar stop` | Arrête le visionnage |
+| `miroar status` | Ce qui est regardé, une information par ligne (`running`, `watching`, `host`, `address`, `display`, `connecting`) |
+| `miroar hosts` | Les hôtes enregistrés et ceux annoncés sur le réseau local, un par ligne : nom, adresse, `paired` (appairé), `unpaired` (pas appairé) ou `unsaved` (pas ajouté), `announced` (annoncé) ou `-` |
+
+- `watch` lance Miroar s'il le faut (sans sa fenêtre) et attend que le flux s'affiche. Un hôte annoncé sur le réseau local mais pas encore ajouté est ajouté. Un hôte pas encore appairé affiche d'abord la fenêtre d'appairage.
+- Quand une commande échoue (hôte inconnu, injoignable…), la raison s'écrit sur la sortie d'erreur et le code de sortie vaut 1 ; sinon il vaut 0. Les commandes et leurs réponses sont en anglais.
+- `miroar --help` liste les commandes. Seul l'utilisateur qui lance Miroar peut lui envoyer des commandes.
 
 ## Réglages du client
 

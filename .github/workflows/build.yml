@@ -1,0 +1,102 @@
+name: build
+
+# Programmes de Windows (serveur) et de macOS (client), dans les "artifacts"
+# de l'exécution. Jamais automatique : les runners Windows (×2) et macOS (×10)
+# coûtent cher en quota d'Actions sur un dépôt privé.
+#
+# À la main (onglet Actions → build → Run workflow) : build de test, rapide,
+# un système au choix, optimisations allégées (sans LTO). Les tests natifs
+# (VideoToolbox sur macOS, chaîne du serveur sur Windows) tournent aussi.
+#
+# Appelé par release.yml avec les réglages d'une version publiée.
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: Systèmes à compiler
+        type: choice
+        options: [tous, windows, macos]
+        default: tous
+      release_profile:
+        description: Optimisations complètes, comme une version publiée (plus long)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      platforms:
+        type: string
+        default: tous
+      release_profile:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  CARGO_TERM_COLOR: always
+  # Build de test : sans LTO et compilé en parallèle, plusieurs fois plus rapide à produire
+  CARGO_PROFILE_RELEASE_LTO: ${{ inputs.release_profile && 'thin' || 'false' }}
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.release_profile && '1' || '16' }}
+
+jobs:
+  windows:
+    name: Windows (serveur)
+    if: inputs.platforms == 'tous' || inputs.platforms == 'windows'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-windows-${{ inputs.release_profile }}
+      - run: cargo test -p miroar-protocol -p miroar-server
+      - run: cargo build --release -p miroar-server
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/miroar-server.exe dist/
+          Copy-Item server/miroar-server.example.toml dist/miroar-server.toml
+          Compress-Archive -Path dist/* -DestinationPath Miroar-Server-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Miroar-Server-Windows
+          path: Miroar-Server-Windows.zip
+
+  macos:
+    name: macOS (client)
+    if: inputs.platforms == 'tous' || inputs.platforms == 'macos'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-macos-${{ inputs.release_profile }}
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: app/yarn.lock
+      # Dont le test VideoToolbox : un flux HEVC encodé par le Mac, relu par le décodeur de Miroar
+      - run: cargo test -p miroar-protocol -p miroar-client-core
+      - run: yarn install --immutable
+        working-directory: app
+      # Apple Silicon seulement : le client vise les Mac M1 et suivants
+      - run: yarn tauri build --bundles app
+        working-directory: app
+      # Signature ad hoc : au premier lancement, clic droit → Ouvrir
+      - run: |
+          app=target/release/bundle/macos/Miroar.app
+          codesign --force --deep --sign - "$app"
+          ditto -c -k --keepParent "$app" Miroar-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Miroar-macOS
+          path: Miroar-macOS.zip

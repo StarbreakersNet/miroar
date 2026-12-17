@@ -10,7 +10,7 @@ use crate::audio::AudioFormat;
 use crate::capabilities::DecoderCapabilities;
 use crate::crypto::{Key, MessageCipher};
 use crate::logs::{LogPage, LogQuery};
-use crate::video::{SourceColor, VideoFormat};
+use crate::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
 
 pub const MAX_MESSAGE_LEN: usize = 64 * 1024;
 
@@ -95,6 +95,11 @@ pub enum ServerMessage {
         audio: Option<AudioFormat>,
         /// Absent when the server cannot read the display state (test pattern).
         color: Option<SourceColor>,
+        #[serde(default)]
+        encoder: Option<EncoderInfo>,
+        /// What was lowered in the requested format, and why.
+        #[serde(default)]
+        limits: Vec<FormatLimit>,
     },
     /// Once per second during the stream.
     HostStats(HostStats),

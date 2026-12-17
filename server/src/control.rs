@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use miroar_protocol::capabilities::negotiate;
+use miroar_protocol::capabilities::{decoder_limits, negotiate};
 use miroar_protocol::control::{Channel, ChannelWriter, ClientMessage, ErrorKind, ServerMessage, StreamRequest};
 use miroar_protocol::crypto::PacketCipher;
 use miroar_protocol::handshake::{self, Identity};
 use miroar_protocol::now_us;
+use miroar_protocol::video::{FormatLimit, VideoFormat};
 
 use crate::config::ServerConfig;
 use crate::media::{MediaBackend, MediaError};
@@ -155,12 +156,17 @@ impl Server {
         keyframe_requested: &Arc<AtomicBool>,
         writer: &Writer,
     ) -> Result<(ServerMessage, Vec<Worker>), MediaError> {
-        let mut wanted = negotiate(&request.format, &request.capabilities);
-        wanted.bitrate_kbps = wanted.bitrate_kbps.min(self.config.max_bitrate_kbps);
+        let negotiated = negotiate(&request.format, &request.capabilities);
+        let wanted =
+            VideoFormat { bitrate_kbps: negotiated.bitrate_kbps.min(self.config.max_bitrate_kbps), ..negotiated };
         let video = self.backend.open_video(&wanted)?;
         let format = negotiate(&video.format(), &request.capabilities);
         let color = video.source_color();
+        let encoder = video.encoder();
+        let mut limits = decoder_limits(&request.format, &negotiated);
+        limits.extend(video.limits());
         log::info!("Streaming to {udp_peer}: {format:?}, display {color:?}");
+        log_limits(&limits);
         let on_error = error_handler(writer.clone());
         let socket = || UdpSocket::bind(("0.0.0.0", 0)).map_err(|error| MediaError::Capture(error.to_string()));
         keyframe_requested.store(true, Ordering::Relaxed);
@@ -188,8 +194,21 @@ impl Server {
         } else {
             None
         };
-        let reply = ServerMessage::StreamStarted { format, parity_percent: request.parity_percent, audio, color };
+        let reply = ServerMessage::StreamStarted {
+            format,
+            parity_percent: request.parity_percent,
+            audio,
+            color,
+            encoder,
+            limits,
+        };
         Ok((reply, workers))
+    }
+}
+
+pub fn log_limits(limits: &[FormatLimit]) {
+    for limit in limits {
+        log::warn!("Format lowered: {}", limit.describe());
     }
 }
 

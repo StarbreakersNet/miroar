@@ -3,15 +3,17 @@
 //! [`control`] accepts one client at a time over TCP: handshake
 //! (pairing, authentication), then stream start. [`media`] defines what
 //! a system must provide (encoded frames, audio); [`stream`] sends it over UDP
-//! with FEC and encryption. On Windows, capture (DXGI), encoding (NVENC)
-//! and audio (WASAPI) are in [`windows`]; [`test_pattern`] provides a test pattern
-//! everywhere, for tests and to try the pipeline without an NVIDIA GPU.
+//! with FEC and encryption. On Windows, capture (DXGI), encoding (NVENC, and
+//! experimentally AMF and Quick Sync) and audio (WASAPI) are in [`windows`];
+//! [`fallback`] lowers the format to what the GPU encodes; [`test_pattern`] provides
+//! a test pattern everywhere, for tests and to try the pipeline without a GPU.
 //! [`update`] installs new versions when no client is watching.
 
 pub mod audio_packets;
 pub mod check;
 pub mod config;
 pub mod control;
+pub mod fallback;
 pub mod media;
 pub mod store;
 pub mod stream;

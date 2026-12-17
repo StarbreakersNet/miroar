@@ -24,7 +24,7 @@ use miroar_protocol::handshake::{self, HandshakeError, Identity};
 use miroar_protocol::logs::{LogPage, LogQuery};
 use miroar_protocol::now_us;
 use miroar_protocol::packet::PacketKind;
-use miroar_protocol::video::{SourceColor, VideoFormat};
+use miroar_protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
 use serde::Serialize;
 
 use crate::capabilities;
@@ -127,6 +127,10 @@ pub struct Connected {
     pub format: VideoFormat,
     pub audio: Option<AudioFormat>,
     pub color: Option<SourceColor>,
+    /// The host's encoder, absent with an older host.
+    pub encoder: Option<EncoderInfo>,
+    /// What was lowered in the requested format, and why.
+    pub limits: Vec<FormatLimit>,
 }
 
 type Writer = Arc<Mutex<ChannelWriter<TcpStream>>>;
@@ -197,18 +201,21 @@ impl Session {
             parity_percent: config.parity_percent,
         };
         channel.send(&ClientMessage::StartStream { request }).map_err(SessionError::Connect)?;
-        let (format, parity_percent, audio, color) =
+        let (format, parity_percent, audio, color, encoder, limits) =
             match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
-                ServerMessage::StreamStarted { format, parity_percent, audio, color } => {
-                    (format, parity_percent, audio, color)
+                ServerMessage::StreamStarted { format, parity_percent, audio, color, encoder, limits } => {
+                    (format, parity_percent, audio, color, encoder, limits)
                 }
                 ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
                 _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
             };
         log::info!(
-            "Streaming from {:?}: {format:?}, parity {parity_percent}%, audio {audio:?}, display {color:?}",
+            "Streaming from {:?}: {format:?}, parity {parity_percent}%, audio {audio:?}, display {color:?}, encoder {encoder:?}",
             outcome.server.name
         );
+        for limit in &limits {
+            log::warn!("Format lowered: {}", limit.describe());
+        }
 
         let video = platform.create_video(&format, color.as_ref(), &config.window).map_err(SessionError::Output)?;
         let audio_output = match audio.map(|format| platform.create_audio(&format)) {
@@ -254,7 +261,8 @@ impl Session {
             spawn_control_reader(shared.clone(), reader),
             spawn_pinger(shared.clone()),
         ];
-        let connected = Connected { server: outcome.server, secret: outcome.secret, format, audio, color };
+        let connected =
+            Connected { server: outcome.server, secret: outcome.secret, format, audio, color, encoder, limits };
         Ok((Self { shared, threads }, connected))
     }
 

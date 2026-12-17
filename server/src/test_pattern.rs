@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::now_us;
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{EncoderInfo, EncoderKind, VideoFormat};
 
 use crate::media::{AudioStream, EncodedFrame, MediaBackend, MediaError, VideoStream};
 
@@ -68,6 +68,10 @@ impl TestPatternVideo {
 impl VideoStream for TestPatternVideo {
     fn format(&self) -> VideoFormat {
         self.format
+    }
+
+    fn encoder(&self) -> Option<EncoderInfo> {
+        Some(EncoderInfo { kind: EncoderKind::TestPattern, gpu: String::new() })
     }
 
     fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError> {

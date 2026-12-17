@@ -69,6 +69,10 @@ La cible maximale est 4K à 165 i/s en 4:4:4 10 bits ; un client moins puissant 
 3. **Son et sécurité** : audio WASAPI → CoreAudio, appairage par code PIN et chiffrement, surcouche de statistiques.
 4. **Ensuite** : HDR, écran virtuel aux dimensions du client, découverte mDNS, débit adaptatif, Opus pour l'accès à distance.
 
+Pistes notées pour plus tard :
+- **Pertes en Wi-Fi ou en VPN** : quand une image est perdue, invalider ses références dans NVENC (`nvEncInvalidateRefFrames`) plutôt que de demander une image clé complète. Sans perte en filaire, ce n'est pas encore utile.
+- **Intra-refresh** (rafraîchir l'image par bandes au lieu d'images clés) : écarté pour l'instant. VideoToolbox le supporte mal en 4:4:4, et il n'apporte rien tant que le réseau ne perd rien.
+
 ## Développement
 
 ### Prérequis

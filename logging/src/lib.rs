@@ -1,10 +1,11 @@
 //! Miroar logging, shared by the host and the client.
 //!
 //! `log::info!` and friends never block: the line goes to a thread that writes it
-//! to the day's file and to stderr. If that thread falls behind, the line is dropped
-//! rather than slowing the stream down. [`read`] reads the history back for the
-//! client's Logs page.
+//! to the day's file and to stderr, in color on a terminal. If that thread falls
+//! behind, the line is dropped rather than slowing the stream down. [`read`] reads
+//! the history back for the client's Logs page.
 
+mod console;
 mod files;
 mod line;
 mod read;
@@ -15,7 +16,7 @@ use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::Duration;
 
-use miroar_protocol::logs::{LogPage, LogQuery};
+use miroar_protocol::logs::{LogLevel, LogPage, LogQuery};
 
 use crate::files::{LogDir, Writer};
 
@@ -41,7 +42,7 @@ impl Side {
 }
 
 enum Item {
-    Line { date: String, text: String },
+    Line { time: String, level: LogLevel, target: String, message: String },
     Flush(SyncSender<()>),
 }
 
@@ -63,11 +64,12 @@ impl log::Log for Logger {
 
     fn log(&self, record: &log::Record) {
         if self.enabled(record.metadata()) {
-            let now = chrono::Local::now();
-            let time = now.format("%Y-%m-%d %H:%M:%S%.3f").to_string();
-            let target = line::short_target(record.target());
-            let text = line::format(&time, line::level_of(record.level()), target, &record.args().to_string());
-            let _ = self.sender.try_send(Item::Line { date: time[..10].to_owned(), text });
+            let _ = self.sender.try_send(Item::Line {
+                time: chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
+                level: line::level_of(record.level()),
+                target: line::short_target(record.target()).to_owned(),
+                message: record.args().to_string(),
+            });
         }
     }
 
@@ -115,12 +117,16 @@ pub fn init(side: Side, dir: Option<PathBuf>) {
 
 fn write_lines(receiver: &Receiver<Item>, mut writer: Option<Writer>) {
     let mut has_failed = false;
+    let is_colored = console::is_color_enabled();
     for item in receiver {
         match item {
-            Item::Line { date, text } => {
-                let _ = std::io::stderr().write_all(text.as_bytes());
+            Item::Line { time, level, target, message } => {
+                let text = line::format(&time, level, &target, &message);
+                let console =
+                    if is_colored { line::format_colored(&time, level, &target, &message) } else { text.clone() };
+                let _ = std::io::stderr().write_all(console.as_bytes());
                 if let Some(writer) = writer.as_mut() {
-                    let result = writer.write(&date, &text);
+                    let result = writer.write(&time[..10], &text);
                     if let (Err(error), false) = (result, has_failed) {
                         let _ = writeln!(std::io::stderr(), "Cannot write the log file: {error}");
                         has_failed = true;

@@ -35,7 +35,7 @@ Rules marked **`lint`** are checked by `cargo clippy` or `cargo fmt`. The shared
 - **Displayed text**: the Rust shows none; it returns error codes (`kind`) that the front end translates.
 - **Logs**: `log::error!`, `warn!`, `info!`, `debug!`, **in English**, a sentence that starts with a capital letter, with no final period: `log::info!("Connecting to {name:?}")`. A quoted value uses `{:?}`, which writes it between straight quotes. Say `host` and `client`, never `PC`, `Mac` or `server` in a message.
 - **Levels**: `error` when an expected function fails (stream interrupted, file not saved), `warn` for a fallback or a degradation (sound cut, setting refused), `info` for the steps of a session (connection, negotiated format, end), `debug` for detail useful to a diagnosis. Nothing per frame or per packet above `debug`.
-- **Format**: `miroar-logging` writes `2026-12-17 10:45:47.123 INFO  capture    Capturing display 0` (local time, level and module aligned) to `host-YYYY-MM-DD.log` or `client-YYYY-MM-DD.log`: `%LOCALAPPDATA%\Miroar\logs` on Windows, `~/Library/Logs/Miroar` on macOS. `MIROAR_LOG=debug` shows the detail.
+- **Format**: `miroar-logging` writes `2026-12-17 10:45:47.123 INFO  capture    Capturing display 0` (local time, level and module aligned) to `host-YYYY-MM-DD.log` or `client-YYYY-MM-DD.log`: `%LOCALAPPDATA%\Miroar\logs` on Windows, `~/Library/Logs/Miroar` on macOS. On a terminal (host console, client launched from a shell), the same line is colored: dimmed time, colored level, cyan module; `NO_COLOR=1` turns colors off, and files always stay plain text. `MIROAR_LOG=debug` shows the detail.
 
 ## Comments
 

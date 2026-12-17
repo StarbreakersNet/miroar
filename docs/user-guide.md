@@ -73,7 +73,7 @@ If you dismissed the firewall prompt, allow the app afterwards: Windows Security
 - **Address to type on the client**: the host's IP address, for a client that does not find it on its own.
 - Whether the host is **Ready**. If it says **Not listening**, another program uses the port: close it, or change the **Port** in the settings, then click **Try again**.
 - **Stream**: who is watching, with the host's side of the statistics.
-- **Paired clients**: the clients allowed to watch. **Forget** removes one; it will have to pair again with a code.
+- **Paired clients**: the clients allowed to watch, under the device name of their system settings (updated at each connection). **Forget** removes one; it will have to pair again with a code.
 - **Hardware check**: before the first connection, click **Check**. For a few seconds, Miroar captures the display, encodes it and records the sound without a client, then shows what works: the encoder and graphics card, the format it can send (4:4:4 or 4:2:0, 8 or 10-bit, and why it was lowered), HDR and sound. The details are also in the logs.
 
 ## Install the client

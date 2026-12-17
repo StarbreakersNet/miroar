@@ -176,6 +176,7 @@ impl Server {
             Err(error) => return log::info!("Handshake with {peer:?} failed: {error}"),
         };
         drop(handshake);
+        self.store().update_name(&client);
         if !self.take_slot() {
             let _ = channel.send(&ServerMessage::Error { kind: ErrorKind::Busy });
             return log::info!("Refused client {:?} from {peer:?}: another client is already watching", client.name);

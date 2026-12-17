@@ -30,6 +30,7 @@ serde.workspace = true
 serde_json.workspace = true
 socket2 = "0.6.7"
 toml = "1.2.3"
+whoami.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101.0", features = [

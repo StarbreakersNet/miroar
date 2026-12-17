@@ -203,7 +203,11 @@ fn native_platform() -> Result<Box<dyn Platform>, miroar_client_core::platform::
     Ok(Box::new(miroar_client_core::platform::NullPlatform::default()))
 }
 
-/// Name of this client, shown by the server during pairing.
+/// Shown by the host among its paired clients: the device name of the system settings.
 fn client_name() -> String {
-    std::env::var("HOSTNAME").ok().filter(|name| !name.is_empty()).unwrap_or_else(|| "Client".to_owned())
+    whoami::devicename()
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Client".to_owned())
 }

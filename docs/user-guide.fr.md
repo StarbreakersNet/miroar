@@ -73,7 +73,7 @@ Si vous avez fermé la demande du pare-feu, autorisez l'application après coup 
 - **Adresse à saisir sur le client** : l'adresse IP de l'hôte, pour un client qui ne le trouve pas tout seul.
 - Si l'hôte est **Prêt**. S'il indique **N'écoute pas**, un autre programme utilise le port : fermez-le, ou changez le **Port** dans les réglages, puis cliquez sur **Réessayer**.
 - **Diffusion** : qui regarde, avec les statistiques côté hôte.
-- **Clients appairés** : les clients autorisés à regarder. **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
+- **Clients appairés** : les clients autorisés à regarder, sous le nom d'appareil de leurs réglages système (mis à jour à chaque connexion). **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
 - **Vérification du matériel** : avant la première connexion, cliquez sur **Vérifier**. Pendant quelques secondes, Miroar capture l'écran, l'encode et enregistre le son sans client, puis montre ce qui marche : l'encodeur et la carte graphique, le format qu'il peut envoyer (4:4:4 ou 4:2:0, 8 ou 10 bits, et pourquoi il a été abaissé), le HDR et le son. Le détail est aussi dans les journaux.
 
 ## Installer le client

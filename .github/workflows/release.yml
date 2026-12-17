@@ -22,6 +22,8 @@ jobs:
     with:
       platforms: all
       release_profile: true
+    # Signing certificates
+    secrets: inherit
 
   release:
     name: Release

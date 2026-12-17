@@ -19,3 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Automatic updates of the client and of the server, with the release notes in the settings
 - French and English interface, language chosen in the settings
 - Server: settings in `miroar-server.toml`, `--check` to test the capture, NVENC and the sound without a client, `--test-pattern` to try without an NVIDIA card
+
+### Security
+
+- Pairing locks for 10 minutes after 5 wrong codes in a row, and only one pairing runs at a time: guessing the code from the network would take years
+- The host gives up on a connection that has not authenticated within 2 minutes, and frees its slot when the watching client stays silent for 15 seconds: an unknown device can no longer keep the host "busy"

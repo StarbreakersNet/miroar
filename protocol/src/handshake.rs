@@ -11,7 +11,7 @@ use std::io::{self, Read, Write};
 use crate::PROTOCOL_VERSION;
 use crate::control::{Channel, ClientMessage, ErrorKind, ServerMessage};
 use crate::crypto::{self, Key, SessionKeys};
-use crate::pairing;
+use crate::pairing::{self, PairingAttempt, PairingLimiter};
 
 const CLIENT_ROLE: &[u8] = b"client";
 const SERVER_ROLE: &[u8] = b"server";
@@ -167,6 +167,7 @@ pub fn server_handshake<S: Read + Write>(
     channel: &mut Channel<S>,
     me: &Identity,
     store: &mut dyn PairingStore,
+    limiter: &PairingLimiter,
     show_pin: &mut dyn FnMut(&str),
 ) -> Result<ServerOutcome, HandshakeError> {
     let client = match channel.recv::<ClientMessage>()? {
@@ -186,7 +187,10 @@ pub fn server_handshake<S: Read + Write>(
     })?;
     let client_nonce = match channel.recv::<ClientMessage>()? {
         ClientMessage::PairRequest => {
-            pair_server(channel, &client, store, show_pin)?;
+            let Ok(attempt) = limiter.begin() else {
+                return Err(refuse(channel, ErrorKind::PairingLocked));
+            };
+            pair_server(channel, &client, store, attempt, show_pin)?;
             match channel.recv::<ClientMessage>()? {
                 ClientMessage::Auth { nonce } => nonce,
                 _ => return Err(HandshakeError::Unexpected),
@@ -217,6 +221,7 @@ fn pair_server<S: Read + Write>(
     channel: &mut Channel<S>,
     client: &Identity,
     store: &mut dyn PairingStore,
+    attempt: PairingAttempt<'_>,
     show_pin: &mut dyn FnMut(&str),
 ) -> Result<(), HandshakeError> {
     let pin = pairing::generate_pin();
@@ -231,7 +236,7 @@ fn pair_server<S: Read + Write>(
         return Err(refuse(channel, ErrorKind::WrongPin));
     };
     match channel.recv::<ClientMessage>()? {
-        ClientMessage::PairConfirm { proof } if key.verify(CLIENT_ROLE, &proof) => {}
+        ClientMessage::PairConfirm { proof } if key.verify(CLIENT_ROLE, &proof) => attempt.succeed(),
         _ => return Err(refuse(channel, ErrorKind::WrongPin)),
     }
     let secret: Key = crypto::random_bytes();
@@ -253,7 +258,7 @@ fn refuse<S: Read + Write>(channel: &mut Channel<S>, kind: ErrorKind) -> Handsha
 mod tests {
     use std::collections::HashMap;
     use std::net::{TcpListener, TcpStream};
-    use std::sync::mpsc;
+    use std::sync::{Arc, mpsc};
     use std::thread;
 
     use super::*;
@@ -281,6 +286,15 @@ mod tests {
         secret: Option<Key>,
         typed_pin: Option<&'static str>,
     ) -> (Result<ClientOutcome, HandshakeError>, Result<ServerOutcome, HandshakeError>, MemoryStore) {
+        run_limited(store, secret, typed_pin, Arc::default())
+    }
+
+    fn run_limited(
+        store: MemoryStore,
+        secret: Option<Key>,
+        typed_pin: Option<&'static str>,
+        limiter: Arc<PairingLimiter>,
+    ) -> (Result<ClientOutcome, HandshakeError>, Result<ServerOutcome, HandshakeError>, MemoryStore) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (pin_sender, pin_receiver) = mpsc::channel::<String>();
@@ -288,7 +302,7 @@ mod tests {
             let mut store = store;
             let (stream, _) = listener.accept().unwrap();
             let mut channel = Channel::from_tcp(stream).unwrap();
-            let outcome = server_handshake(&mut channel, &identity("pc"), &mut store, &mut |pin| {
+            let outcome = server_handshake(&mut channel, &identity("pc"), &mut store, &limiter, &mut |pin| {
                 pin_sender.send(pin.to_owned()).unwrap();
             });
             if outcome.is_ok() {
@@ -332,6 +346,18 @@ mod tests {
         assert_eq!(client.err().and_then(|e| e.kind()), Some(ErrorKind::WrongPin));
         assert_eq!(server.err().and_then(|e| e.kind()), Some(ErrorKind::WrongPin));
         assert_eq!(store.secret("mac-id"), None);
+    }
+
+    #[test]
+    fn pairing_locks_after_repeated_wrong_pins() {
+        let limiter = Arc::new(PairingLimiter::default());
+        for _ in 0..pairing::MAX_FAILED_PAIRINGS {
+            let (client, ..) = run_limited(MemoryStore::default(), None, Some("000000"), limiter.clone());
+            assert_eq!(client.err().and_then(|e| e.kind()), Some(ErrorKind::WrongPin));
+        }
+        let (client, server, _) = run_limited(MemoryStore::default(), None, None, limiter);
+        assert_eq!(client.err().and_then(|e| e.kind()), Some(ErrorKind::PairingLocked));
+        assert_eq!(server.err().and_then(|e| e.kind()), Some(ErrorKind::PairingLocked));
     }
 
     #[test]

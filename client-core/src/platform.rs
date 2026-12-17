@@ -39,13 +39,13 @@ pub enum WindowPlacement {
 #[serde(rename_all = "camelCase")]
 pub enum Scaling {
     /// As large as possible, whole, with black bars.
-    #[default]
     Fit,
     /// Covers the window, edges cut off.
     Fill,
     /// Covers the window, deformed.
     Stretch,
     /// The largest whole multiple of the stream's pixels that fits: sharp pixels.
+    #[default]
     Integer,
     /// One stream pixel per screen pixel, edges cut off if it does not fit.
     Native,

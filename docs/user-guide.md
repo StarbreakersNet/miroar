@@ -146,8 +146,8 @@ The line under these settings tells what this client's decoder can handle. If a 
 | Setting | What it does |
 |---|---|
 | **Presentation** | **Window**: a normal window with a title bar. **No title bar**: only the host's picture is visible, handy to place a wide stream (3840 × 1080 for instance) on half of a large screen. **Full screen**: the picture fills the screen. |
-| **Position** | **Last position** (default): the window opens where you left it, remembered separately for each presentation. **Center**, **Top half**, **Bottom half**: the window is placed there on the screen. |
-| **Picture scaling** | **Fit** (default): the whole picture, as large as possible, with black bars if the proportions differ; the window keeps the stream's proportions. **Fill**: the picture covers the whole window, the edges that overflow are cut off. **Stretch**: the picture covers the whole window, deformed. **Integer**: each host pixel becomes 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2), black bars around. **1:1**: one host pixel per screen pixel, edges cut off if the picture is larger than the window. |
+| **Position** | **Last position** (default): the window opens where you left it, remembered separately for each presentation. With **Integer** and **1:1**, only the position is kept: the size follows the stream's pixels. **Center**, **Top half**, **Bottom half**: the window is placed there on the screen. |
+| **Picture scaling** | **Integer** (default): each host pixel becomes 1, 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2), black bars around. **Fit**: the whole picture, as large as possible, with black bars if the proportions differ; the window keeps the stream's proportions. **Fill**: the picture covers the whole window, the edges that overflow are cut off. **Stretch**: the picture covers the whole window, deformed. **1:1**: one host pixel per screen pixel, edges cut off if the picture is larger than the window. |
 | **Stats over the stream** | Shows the statistics on top of the picture. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 

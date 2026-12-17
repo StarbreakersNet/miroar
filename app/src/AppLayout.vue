@@ -54,6 +54,7 @@ onMounted(async () => {
     appStore.init(),
     streamStore.load(),
     hostsStore.load(),
+    hostsStore.listen(),
     sessionStore.listen(),
     updateStore.listen(),
   ]);

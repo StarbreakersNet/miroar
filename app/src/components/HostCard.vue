@@ -38,9 +38,14 @@ async function watchHost() {
       <h-text class="mono" depth="3">{{ host.address }}</h-text>
     </template>
     <h-flex align="center" justify="space-between">
-      <h-tag :bordered="false" size="small" :type="host.isPaired ? 'success' : 'default'">
-        {{ host.isPaired ? t("hosts.paired") : t("hosts.notPaired") }}
-      </h-tag>
+      <h-flex :size="8">
+        <h-tag :bordered="false" size="small" :type="host.isPaired ? 'success' : 'default'">
+          {{ host.isPaired ? t("hosts.paired") : t("hosts.notPaired") }}
+        </h-tag>
+        <h-tag v-if="hostsStore.isOnLocalNetwork(host)" :bordered="false" size="small" type="info">
+          {{ t("hosts.onLocalNetwork") }}
+        </h-tag>
+      </h-flex>
       <h-flex :size="8">
         <h-button
           :disabled="isWatching || isConnecting"

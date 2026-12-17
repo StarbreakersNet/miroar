@@ -6,7 +6,11 @@
       "logs": "Journaux"
     },
     "hosts": {
-      "addTitle": "Ajouter un hôte",
+      "discoveredTitle": "Sur le réseau local",
+      "searching": "Recherche des hôtes Miroar sur le réseau local… Les hôtes déjà ajoutés n'apparaissent pas ici.",
+      "incompatible": "Version {version} incompatible : mettez à jour l'hôte ou le client",
+      "addTitle": "Ajouter un hôte par son adresse",
+      "addHelp": "Pour un hôte qui n'apparaît pas sur le réseau local : à distance par un VPN, ou sur un autre sous-réseau.",
       "name": "Nom",
       "namePlaceholder": "PC de jeu",
       "address": "Adresse IP",
@@ -14,10 +18,11 @@
       "add": "Ajouter",
       "remove": "Retirer",
       "watch": "Regarder",
-      "empty": "Aucun hôte pour l'instant : ajoutez l'ordinateur qui fait tourner le serveur Miroar.",
+      "empty": "Aucun hôte pour l'instant : ajoutez ci-dessous l'ordinateur qui fait tourner le serveur Miroar.",
       "watching": "En cours",
       "paired": "Appairé",
-      "notPaired": "Pas encore appairé"
+      "notPaired": "Pas encore appairé",
+      "onLocalNetwork": "Sur le réseau local"
     },
     "settings": {
       "formatTitle": "Flux vidéo",

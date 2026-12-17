@@ -16,6 +16,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::{CommandError, Store};
+use crate::discovery::{self, LocalNetwork};
 
 /// Without an answer within this delay, pairing is abandoned (the server forgets its code too).
 const PIN_TIMEOUT: Duration = Duration::from_secs(120);
@@ -81,15 +82,45 @@ pub fn current(app: &AppHandle) -> Option<Arc<Session>> {
     app.state::<ActiveSession>().session.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// A paired host unreachable at its saved address but announced elsewhere on the local network is
+/// tried there. An announcement proves nothing: the saved address only changes once the host has
+/// authenticated with the pairing secret at the new one, and no pairing is started there.
 fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInfo, CommandError> {
+    let result = connect_to(address, address, app);
+    match (&result, announced_elsewhere(app, address)) {
+        (Err(error), Some(announced)) if error.kind() == "unreachable" => {
+            log::info!("Host unreachable at {address}, trying the address it announces: {announced}");
+            connect_to(address, announced, app).or(result)
+        }
+        _ => result,
+    }
+}
+
+fn announced_elsewhere(app: &AppHandle, saved: SocketAddr) -> Option<SocketAddr> {
+    let server_id = {
+        let store = app.state::<Store>();
+        let store = store.lock();
+        store.secret(saved)?;
+        store.server_id(saved)?
+    };
+    app.state::<LocalNetwork>()
+        .hosts()
+        .into_iter()
+        .find(|host| host.server_id == server_id && host.address != saved)
+        .map(|host| host.address)
+}
+
+/// `saved`: the host's entry; `target`: where to reach it. Pairing only at the saved address.
+fn connect_to(saved: SocketAddr, target: SocketAddr, app: &AppHandle) -> Result<ConnectedInfo, CommandError> {
+    let can_pair = saved == target;
     let store = app.state::<Store>();
     let (host_name, me, secret, settings) = {
         let store = store.lock();
-        let host_name = store.host_name(address).unwrap_or_else(|| address.to_string());
-        (host_name, store.identity(&client_name()), store.secret(address), store.settings())
+        let host_name = store.host_name(saved).unwrap_or_else(|| saved.to_string());
+        (host_name, store.identity(&client_name()), store.secret(saved), store.settings())
     };
     let config = SessionConfig {
-        address,
+        address: target,
         me,
         secret,
         format: settings.format,
@@ -101,8 +132,11 @@ fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInf
     let active = app.state::<ActiveSession>();
     let (pin_sender, pin_receiver) = mpsc::channel();
     let mut ask_pin = || {
+        if !can_pair {
+            return None;
+        }
         *active.pin.lock().unwrap_or_else(|e| e.into_inner()) = Some(pin_sender.clone());
-        let request = PinRequest { address, host_name: host_name.clone() };
+        let request = PinRequest { address: saved, host_name: host_name.clone() };
         if let Err(error) = app.emit(EVENT_PIN_REQUESTED, request) {
             log::error!("Cannot show the PIN request: {error}");
             return None;
@@ -120,19 +154,25 @@ fn connect_blocking(address: SocketAddr, app: &AppHandle) -> Result<ConnectedInf
     let result = Session::connect(config, platform.as_ref(), &mut ask_pin, on_event);
     active.pin.lock().unwrap_or_else(|e| e.into_inner()).take();
     let (session, connected) = result.map_err(|error| {
-        if matches!(error.code().as_str(), "notPaired" | "authFailed") {
-            store.lock().forget_pairing(address);
+        if can_pair && matches!(error.code().as_str(), "notPaired" | "authFailed") {
+            store.lock().forget_pairing(saved);
         }
-        log::warn!("Connection to {address} failed: {error}");
+        log::warn!("Connection to {target} failed: {error}");
         command_error(&error)
     })?;
 
-    if secret != Some(connected.secret) {
-        store.lock().save_pairing(address, &connected.server.id, &connected.secret);
+    {
+        let mut store = store.lock();
+        if target != saved && store.move_host(saved, target) {
+            discovery::relay_hosts(app, store.hosts());
+        }
+        if secret != Some(connected.secret) {
+            store.save_pairing(target, &connected.server.id, &connected.secret);
+        }
     }
     *active.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(session));
     Ok(ConnectedInfo {
-        address,
+        address: target,
         server_name: connected.server.name,
         format: connected.format,
         has_audio: connected.audio.is_some(),

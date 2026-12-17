@@ -32,6 +32,10 @@ impl CommandError {
     pub fn new(kind: impl Into<String>, message: impl ToString) -> Self {
         Self { kind: kind.into(), message: message.to_string() }
     }
+
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
 }
 
 pub struct Store(Mutex<ClientStore>);
@@ -63,10 +67,15 @@ pub fn list_hosts(store: State<'_, Store>) -> Vec<HostEntry> {
 }
 
 #[tauri::command]
-pub fn add_host(name: String, address: String, store: State<'_, Store>) -> Result<Vec<HostEntry>, CommandError> {
+pub fn add_host(
+    name: String,
+    address: String,
+    server_id: Option<String>,
+    store: State<'_, Store>,
+) -> Result<Vec<HostEntry>, CommandError> {
     let address = hosts::parse_address(&address).map_err(|error| CommandError::new("invalidAddress", error))?;
     let mut store = store.lock();
-    store.add_host(name.trim(), address);
+    store.add_host(name.trim(), address, server_id.as_deref());
     Ok(store.hosts())
 }
 

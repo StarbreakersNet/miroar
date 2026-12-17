@@ -5,7 +5,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { AppInfo, CommandError } from "@/types/App";
-import type { HostEntry } from "@/types/Host";
+import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
 import type { UpdateInfo, UpdateState } from "@/types/Update";
@@ -37,7 +37,36 @@ const APP_INFO: AppInfo = {
 };
 
 let hosts: HostEntry[] = [
-  { name: "Gaming host", address: `192.168.1.20:${DEFAULT_PORT}`, isPaired: true },
+  {
+    name: "Gaming host",
+    address: `192.168.1.20:${DEFAULT_PORT}`,
+    serverId: "5f1c0a9e",
+    isPaired: true,
+  },
+];
+
+const DISCOVERED: DiscoveredHost[] = [
+  {
+    serverId: "5f1c0a9e",
+    name: "Gaming host",
+    address: `192.168.1.20:${DEFAULT_PORT}`,
+    version: "0.1.0",
+    isCompatible: true,
+  },
+  {
+    serverId: "a7d24b10",
+    name: "Living room",
+    address: `192.168.1.34:${DEFAULT_PORT}`,
+    version: "0.1.0",
+    isCompatible: true,
+  },
+  {
+    serverId: "c03e98f2",
+    name: "Office",
+    address: `192.168.1.51:${DEFAULT_PORT}`,
+    version: "0.0.9",
+    isCompatible: false,
+  },
 ];
 
 let settings: StreamSettings = {
@@ -63,12 +92,12 @@ function withPort(address: string) {
   return address.includes(":") ? address : `${address}:${DEFAULT_PORT}`;
 }
 
-function addHost({ name, address }: { name: string; address: string }) {
-  if (!/^[\d.]+(:\d+)?$/.test(address.trim())) {
-    const error: CommandError = { kind: "invalidAddress", message: address };
+function addHost({ name, address, serverId }: Record<string, string | null>) {
+  if (!name || !address || !/^[\d.]+(:\d+)?$/.test(address.trim())) {
+    const error: CommandError = { kind: "invalidAddress", message: address ?? "" };
     throw error;
   }
-  const entry = { name, address: withPort(address.trim()), isPaired: false };
+  const entry = { name, address: withPort(address.trim()), serverId, isPaired: false };
   hosts = [...hosts.filter(host => host.address !== entry.address), entry];
   return hosts;
 }
@@ -237,7 +266,9 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "list_hosts":
       return hosts;
     case "add_host":
-      return addHost({ name: params.name, address: params.address });
+      return addHost(params);
+    case "discovered_hosts":
+      return DISCOVERED;
     case "remove_host":
       hosts = hosts.filter(host => host.address !== params.address);
       return hosts;

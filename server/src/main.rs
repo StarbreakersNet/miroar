@@ -89,6 +89,9 @@ fn bind(port: u16) -> Result<TcpListener, String> {
 
 /// Without a client: capture, encoding and audio for a few seconds, then a report.
 fn run_check(backend: &dyn MediaBackend) -> Result<(), String> {
+    for display in backend.displays() {
+        log::info!("Display {:?}: {display:?}", display.name);
+    }
     // HDR requested: the server only keeps it if Windows shows this display in HDR.
     let requested = VideoFormat { hdr: true, ..VideoFormat::default() };
     log::info!("Checking video, requested format: {requested:?}");

@@ -22,7 +22,11 @@
       "watching": "En cours",
       "paired": "Appairé",
       "notPaired": "Pas encore appairé",
-      "onLocalNetwork": "Sur le réseau local"
+      "onLocalNetwork": "Sur le réseau local",
+      "display": "Écran",
+      "displayUnnamed": "Écran sans nom",
+      "displayPrimary": "principal",
+      "displayUnsupported": "carte graphique non prise en charge"
     },
     "settings": {
       "formatTitle": "Flux vidéo",

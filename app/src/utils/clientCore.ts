@@ -13,6 +13,8 @@ export const clientCore = {
   addHost: (name: string, address: string, serverId: string | null = null) =>
     invoke<HostEntry[]>("add_host", { name, address, serverId }),
   removeHost: (address: string) => invoke<HostEntry[]>("remove_host", { address }),
+  chooseHostDisplay: (address: string, display: string | null) =>
+    invoke<HostEntry[]>("choose_host_display", { address, display }),
   discoveredHosts: () => invoke<DiscoveredHost[]>("discovered_hosts"),
   listenDiscoveredHosts: (handler: (hosts: DiscoveredHost[]) => void) =>
     listen<DiscoveredHost[]>("hosts-discovered", event => handler(event.payload)),

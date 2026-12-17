@@ -25,6 +25,7 @@ fn main() {
             commands::list_hosts,
             commands::add_host,
             commands::remove_host,
+            commands::choose_host_display,
             discovery::discovered_hosts,
             commands::stream_settings,
             commands::save_stream_settings,

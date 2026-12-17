@@ -58,6 +58,22 @@ pub struct VideoFormat {
     pub bitrate_kbps: u32,
 }
 
+/// A display of the host, listed for the client to choose the captured one.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostDisplay {
+    /// Stays the same across restarts and display rearrangements.
+    pub id: String,
+    /// The monitor's name; empty when the system does not give it.
+    pub name: String,
+    pub resolution: Resolution,
+    pub refresh_hz: Option<u16>,
+    pub is_primary: bool,
+    pub is_hdr: bool,
+    /// The host can capture and encode it (its GPU is supported).
+    pub can_stream: bool,
+}
+
 /// Color state of the captured display on the host, announced when the stream starts and shown in
 /// the client's statistics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

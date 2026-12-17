@@ -7,7 +7,9 @@ port = 47300
 # Name shown on the client; defaults to the computer's name.
 # name = "Gaming host"
 
-# Captured display: 0 for the first one, in Windows order (DXGI).
+# Display captured when the client has not chosen one (the client lists
+# the host's displays and remembers its choice): 0 for the first one,
+# in Windows order (DXGI).
 display = 0
 
 # Cap on the video bitrate a client may ask for, in kbit/s.

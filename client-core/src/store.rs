@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use miroar_protocol::crypto::{self, Key};
 use miroar_protocol::handshake::Identity;
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{HostDisplay, VideoFormat};
 use serde::{Deserialize, Serialize};
 
 use crate::platform::{DEFAULT_HDR_PEAK_NITS, WindowMode, WindowOptions, WindowPlacement};
@@ -24,6 +24,15 @@ struct StoredHost {
     server_id: Option<String>,
     #[serde(default)]
     secret: Option<String>,
+    /// The host's displays at the last connection.
+    #[serde(default)]
+    displays: Vec<HostDisplay>,
+    /// Display chosen by the user.
+    #[serde(default)]
+    display: Option<String>,
+    /// Display watched at the last connection.
+    #[serde(default)]
+    last_display: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -71,6 +80,10 @@ pub struct HostEntry {
     /// Known once paired, or when added from the local network.
     pub server_id: Option<String>,
     pub is_paired: bool,
+    /// Known after a first connection.
+    pub displays: Vec<HostDisplay>,
+    /// The chosen display, otherwise the last one watched.
+    pub display: Option<String>,
 }
 
 pub struct ClientStore {
@@ -108,6 +121,8 @@ impl ClientStore {
                 address: host.address,
                 server_id: host.server_id.clone(),
                 is_paired: host.secret.is_some(),
+                displays: host.displays.clone(),
+                display: host.display.clone().or_else(|| host.last_display.clone()),
             })
             .collect()
     }
@@ -127,6 +142,9 @@ impl ClientStore {
                 address,
                 server_id: server_id.map(str::to_owned),
                 secret: None,
+                displays: Vec::new(),
+                display: None,
+                last_display: None,
             }),
         }
         self.persist();
@@ -172,6 +190,26 @@ impl ClientStore {
         }
     }
 
+    /// Display to watch on this host; `None`: the host's default one.
+    pub fn chosen_display(&self, address: SocketAddr) -> Option<String> {
+        self.find(address)?.display.clone()
+    }
+
+    pub fn choose_display(&mut self, address: SocketAddr, display: Option<String>) {
+        if let Some(host) = self.find_mut(address) {
+            host.display = display;
+            self.persist();
+        }
+    }
+
+    pub fn save_displays(&mut self, address: SocketAddr, displays: Vec<HostDisplay>, watched: Option<String>) {
+        if let Some(host) = self.find_mut(address) {
+            host.displays = displays;
+            host.last_display = watched;
+            self.persist();
+        }
+    }
+
     pub fn forget_pairing(&mut self, address: SocketAddr) {
         if let Some(host) = self.state.hosts.iter_mut().find(|host| host.address == address) {
             host.secret = None;
@@ -190,6 +228,10 @@ impl ClientStore {
 
     fn find(&self, address: SocketAddr) -> Option<&StoredHost> {
         self.state.hosts.iter().find(|host| host.address == address)
+    }
+
+    fn find_mut(&mut self, address: SocketAddr) -> Option<&mut StoredHost> {
+        self.state.hosts.iter_mut().find(|host| host.address == address)
     }
 
     fn persist(&self) {
@@ -260,7 +302,9 @@ mod tests {
                 name: "Gaming host".into(),
                 address: address(),
                 server_id: Some("server".into()),
-                is_paired: true
+                is_paired: true,
+                displays: Vec::new(),
+                display: None,
             }]
         );
         assert_eq!(store.secret(address()), Some([3; 32]));
@@ -279,6 +323,27 @@ mod tests {
         assert_eq!(store.server_id(moved).as_deref(), Some("server"));
         store.add_host("Other", address(), None);
         assert!(!store.move_host(moved, address()));
+    }
+
+    #[test]
+    fn the_chosen_display_wins_over_the_last_one_watched() {
+        let mut store = ClientStore::open(None);
+        store.add_host("Gaming host", address(), None);
+        let display = |id: &str| HostDisplay {
+            id: id.into(),
+            name: String::new(),
+            resolution: VideoFormat::default().resolution,
+            refresh_hz: Some(165),
+            is_primary: id == "main",
+            is_hdr: false,
+            can_stream: true,
+        };
+        store.save_displays(address(), vec![display("main"), display("side")], Some("main".into()));
+        assert_eq!(store.hosts()[0].display.as_deref(), Some("main"));
+        assert_eq!(store.chosen_display(address()), None);
+        store.choose_display(address(), Some("side".into()));
+        assert_eq!(store.hosts()[0].display.as_deref(), Some("side"));
+        assert_eq!(store.hosts()[0].displays.len(), 2);
     }
 
     #[test]

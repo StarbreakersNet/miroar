@@ -28,6 +28,7 @@
       "bitDepth": "Bit depth",
       "bits": "{bits}-bit",
       "hdr": "HDR",
+      "hdrHelp": "HDR follows the PC display: turn it on in Windows (Settings > Display > Use HDR), otherwise the stream stays SDR.",
       "bitrate": "Bitrate",
       "decoder": "This Mac's decoder: up to {fps} fps, {chroma}, {bits}-bit.",
       "exceedsDecoder": "Beyond what this Mac can decode: the server will lower the frame rate.",

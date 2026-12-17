@@ -28,6 +28,7 @@
       "bitDepth": "Profondeur",
       "bits": "{bits} bits",
       "hdr": "HDR",
+      "hdrHelp": "Le HDR suit l'écran du PC : il faut l'activer dans Windows (Paramètres > Affichage > Utiliser le HDR), sinon le flux reste en SDR.",
       "bitrate": "Débit",
       "decoder": "Décodeur de ce Mac : {fps} i/s au plus, {chroma}, {bits} bits.",
       "exceedsDecoder": "Au-delà de ce que ce Mac décode : le serveur baissera la cadence.",

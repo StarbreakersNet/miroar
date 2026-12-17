@@ -58,6 +58,10 @@ const bitrateMbps = computed({
   },
 });
 
+const canUseHdr = computed(
+  () => appStore.info?.capabilities.hdr === true && streamStore.settings?.format.bitDepth === "10"
+);
+
 const decoderSummary = computed(() => {
   const capabilities = appStore.info?.capabilities;
   return capabilities
@@ -99,7 +103,7 @@ const decoderSummary = computed(() => {
           </h-radio-group>
         </h-form-item>
         <h-form-item :label="t('settings.hdr')">
-          <h-switch v-model:value="streamStore.settings.format.hdr" disabled />
+          <h-switch v-model:value="streamStore.settings.format.hdr" :disabled="!canUseHdr" />
         </h-form-item>
         <h-form-item :label="t('settings.bitrate')">
           <h-input-number
@@ -114,6 +118,11 @@ const decoderSummary = computed(() => {
       </h-form>
       <h-flex vertical :size="4">
         <h-text depth="3">{{ decoderSummary }}</h-text>
+        <transition name="fade">
+          <h-text v-if="streamStore.settings?.format.hdr" depth="3">
+            {{ t("settings.hdrHelp") }}
+          </h-text>
+        </transition>
         <transition name="fade">
           <h-text v-if="streamStore.exceedsDecoder" type="warning">
             {{ t("settings.exceedsDecoder") }}

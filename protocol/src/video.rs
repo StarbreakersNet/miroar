@@ -58,8 +58,8 @@ pub struct VideoFormat {
     pub bitrate_kbps: u32,
 }
 
-/// Color state of the captured display on the host, announced when the stream starts: the client uses it
-/// to match the desktop white to its own in HDR, and shows it in its statistics.
+/// Color state of the captured display on the host, announced when the stream starts and shown in
+/// the client's statistics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceColor {
@@ -69,10 +69,6 @@ pub struct SourceColor {
     pub is_hdr_capture: bool,
     /// White level of SDR apps (Windows "SDR content brightness" setting).
     pub sdr_white_nits: u16,
-    /// Display luminances reported by Windows; 0 when unknown.
-    pub max_luminance_nits: u16,
-    pub max_full_frame_nits: u16,
-    pub min_luminance_millinits: u32,
 }
 
 impl VideoFormat {

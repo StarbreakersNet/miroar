@@ -175,9 +175,6 @@ pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>) -> String {
         } else {
             "hôte en SDR".to_owned()
         });
-        if color.is_hdr_display && color.max_luminance_nits > 0 {
-            parts.push(format!("crête de l'écran de l'hôte {} nits", color.max_luminance_nits));
-        }
     }
     parts.join(" · ")
 }
@@ -243,18 +240,11 @@ mod tests {
 
     #[test]
     fn color_line_describes_signal_and_pc_display() {
-        let color = SourceColor {
-            is_hdr_display: true,
-            is_hdr_capture: true,
-            sdr_white_nits: 240,
-            max_luminance_nits: 1000,
-            max_full_frame_nits: 400,
-            min_luminance_millinits: 5,
-        };
+        let color = SourceColor { is_hdr_display: true, is_hdr_capture: true, sdr_white_nits: 240 };
         let hdr = VideoFormat { hdr: true, ..VideoFormat::default() };
         assert_eq!(
             color_text(&hdr, Some(&color)),
-            "HDR10 PQ BT.2020 4:4:4 10 bits · hôte en HDR, capture HDR, blanc SDR 240 nits · crête de l'écran de l'hôte 1000 nits"
+            "HDR10 PQ BT.2020 4:4:4 10 bits · hôte en HDR, capture HDR, blanc SDR 240 nits"
         );
         assert_eq!(color_text(&VideoFormat::default(), None), "SDR sRGB BT.709 4:4:4 10 bits");
     }

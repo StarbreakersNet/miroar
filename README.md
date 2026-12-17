@@ -2,7 +2,7 @@
 
 Watch the screen of a **host** from a **client**, on the local network, with low latency and high fidelity: sharp text (HEVC 4:4:4), 10 bits, up to 4K at 165 frames per second.
 
-The host is a Windows computer with an NVIDIA card today (other systems will be looked at later). The client will be multi-platform: macOS for the MVP, then Windows and Linux, maybe iOS and Android.
+The host is a Windows computer with an NVIDIA card today; AMD and Intel cards are supported experimentally (other systems will be looked at later). The client will be multi-platform: macOS for the MVP, then Windows and Linux, maybe iOS and Android.
 
 Miroar is for **watching**, not for controlling: no keyboard, mouse or gamepad input goes from the client to the host. The original use case: a gaming host that streams a 3840 × 1080 ultrawide desktop, shown on the bottom half of a Samsung Odyssey Ark 2 (4K, 165 Hz) plugged into a Mac mini M4 (the client).
 
@@ -21,7 +21,7 @@ Miroar is for **watching**, not for controlling: no keyboard, mouse or gamepad i
 ## Architecture
 
 ```
-Windows host (miroar-server)                        macOS client (Miroar app)
+Windows host (Miroar app, host mode)                macOS client (Miroar app)
 ┌──────────────────────────────────┐               ┌──────────────────────────────────────────┐
 │ DXGI capture  ──► NVENC HEVC     │   UDP + FEC   │ Receive   ──► Reassembly  ──► Decode     │
 │ (GPU texture)     4:4:4 10 bits  │ ────────────► │ (encrypted)   + FEC            VideoToolbox│
@@ -39,10 +39,10 @@ One repository, one Cargo workspace:
 |---|---|---|
 | `protocol/` | `miroar-protocol` | What the server and the client share: video format and negotiation, packet header, frame splitting, FEC, encryption, control messages. No dependency on a system. |
 | `logging/` | `miroar-logging` | The logs, shared by the server and the client: readable lines (local time, level, module), one file per day, history read back for the Logs page. |
-| `update/` | `miroar-update` | The updates, shared by the server and the client: GitHub Releases, SHA-256 checksums, program replacement. |
-| `server/` | `miroar-server` | The server, on the Windows host: screen capture, NVENC encoding, audio, UDP send, control channel. |
+| `update/` | `miroar-update` | The app updates, on every system: GitHub Releases, SHA-256 checksums, program replacement. |
+| `server/` | `miroar-server` | The server, on the Windows host: screen capture, NVENC encoding (AMF and Quick Sync: experimental), audio, UDP send, control channel, and the host service the app runs (settings changed while running, status). |
 | `client-core/` | `miroar-client-core` | The client core: connection, receive, VideoToolbox decode, Metal render in a native window, audio, statistics. It does not know Tauri: a native UI (SwiftUI) could reuse it. |
-| `app/` | `miroar` (in `app/src-tauri/`) | The client app: Tauri 2, Vue 3, TypeScript, Naive UI. Host list and pairing, stream settings, statistics, client and host logs, updates and release notes, French or English. |
+| `app/` | `miroar` (in `app/src-tauri/`) | The app, one per system: Tauri 2, Vue 3, TypeScript, Naive UI, French or English. **Host mode** (Windows): runs the server from the notification area, with its status, the pairing code, its settings, its logs and a hardware check. **Client mode** (macOS): host list and pairing, stream settings, statistics, client and host logs. Updates and release notes in both. |
 | `locales/` | | UI text, in French and English. |
 
 Choices that matter:
@@ -50,7 +50,11 @@ Choices that matter:
 - **Video never goes through the WebView.** From the socket to the screen, everything stays in native Rust: the WebView only shows the UI. The stream is shown in a separate native window, with a `CAMetalLayer`.
 - **Zero-copy when the system allows it**: the texture captured by DXGI goes as is to NVENC; the frame decoded by VideoToolbox (an `IOSurface`) goes as is to Metal.
 - **UDP with forward error correction (FEC)** rather than retransmission: a loss is repaired without waiting for a round trip. If it cannot be repaired, the client asks for a keyframe.
+- **Host display choice**: the stream start carries the host's displays (monitor name, resolution, refresh rate, primary, HDR, supported GPU). The client remembers them per host and the user picks one on the host's card; the request names it by the monitor's device path, which survives restarts and rearrangements. An unplugged display falls back to the host's default one (`display` in the host settings file, `host.toml`). Picking another display while watching restarts the stream on it.
 - **Stream window** in three modes: classic window, window without title bar (only the host's picture is visible, to place a 3840 × 1080 stream on half a screen) and fullscreen.
+- **Picture scaling**, chosen in the settings: fit (whole, black bars; the window keeps the stream's proportions), fill (edges cut off), stretch, integer (each stream pixel becomes a whole number of screen pixels, nearest filtering) and 1:1. The drawable keeps the stream's pixels; the window places the Metal layer inside its content (`placement::image_rect`) on every resize, fullscreen change or move to a display of another density.
+- **Maximum resolution**: the client asks for a size limit, `0 × 0` meaning native. The host reduces a larger display to fit in it, keeping its proportions (never enlarged), in the conversion shader: each stream pixel averages up to 4 × 4 desktop pixels over its footprint. Native still never exceeds what the client's decoder can take.
+- **Discovery on the local network (mDNS)**: the server announces `_miroar._tcp` with its id, name and protocol version; the client lists the hosts it hears and adds them in one click. The announcement is only a hint, anyone on the network can send one: a paired host unreachable at its saved address is tried at the address announced with its id, without ever starting a pairing there, and its entry moves only once it has authenticated with the pairing secret.
 - **Local network first.** Remote access will go through a VPN (WireGuard, Tailscale…): Miroar does not traverse NATs itself, but the protocol does not assume a local network (encryption, no broadcast required).
 - **Protected content (DRM)**: it shows as black in the capture, as in Sunshine or OBS. Miroar does not work around it.
 
@@ -61,7 +65,7 @@ Choices that matter:
 | Codec | HEVC (H.265) | |
 | Chroma | 4:4:4 (sharp text) | 4:2:0 |
 | Bit depth | 10 bits | 8 bits |
-| Resolution | up to 3840 × 2160; 3840 × 1080 by default | reduced, keeping the aspect ratio |
+| Resolution | the host display's (native) by default, up to 3840 × 2160 targeted | reduced by the host, keeping the aspect ratio, to a chosen maximum or to what the decoder handles |
 | Frame rate | up to 165 fps | reduced to what the decoder handles |
 | Bitrate | 300 to 800 Mbit/s (near lossless) | adjustable from 20 to 1000 Mbit/s |
 | HDR | HDR10 (PQ, BT.2020, 10 bits), when Windows shows the host display in HDR | SDR (BT.709) |
@@ -74,10 +78,10 @@ The top target is 4K at 165 fps in 4:4:4 10 bits; a less powerful client gets a 
 
 ## Updates
 
-Like Baskul: the server and the client look for a new version among the repository's [Releases](https://github.com/StarbreakersNet/miroar/releases) 30 seconds after they start, then every six hours. The archive for their system (`Miroar-Server-Windows.zip`, `Miroar-macOS.zip`) is downloaded in the background with `curl` and checked: size, then SHA-256 checksum from the `SHA256SUMS` file published by `release`. The GitHub API is called without an account: the repository must stay public.
+Like Baskul: the app looks for a new version among the repository's [Releases](https://github.com/StarbreakersNet/miroar/releases) 30 seconds after it starts, then every six hours. The archive for its system (`Miroar-Windows.zip`, `Miroar-macOS.zip`) is downloaded in the background with `curl` and checked: size, then SHA-256 checksum from the `SHA256SUMS` file published by `release`. An archive without its checksum, or from anywhere but this repository's releases, is never installed; downloads only follow HTTPS. The GitHub API is called without an account: the repository must stay public.
 
 - **Client**: the ready version installs with "Restart to install" (Settings, or the button under the menu), otherwise when Miroar closes. On macOS, `Miroar.app` is replaced in place. The Updates card shows the release notes of the coming version, otherwise those of the installed one (from the `CHANGELOG.md` built into the app).
-- **Server**: the ready version installs as soon as no client is watching; the server then restarts with the same arguments. A client that arrives during the install is refused as if the host were busy. Only `miroar-server.exe` is replaced, `miroar-server.toml` is kept. `auto_update = false` in that file turns updates off.
+- **Host**: the ready version installs on its own as soon as no client is watching (unless "Install updates automatically" is off in the settings), and Miroar restarts in the notification area. A client that arrives during the install is refused as if the host were busy. Only `miroar.exe` is replaced; the settings are in `%APPDATA%\Miroar`.
 - **Development builds** (`cargo run`, `yarn tauri dev`): never updated.
 
 ## Releases
@@ -91,14 +95,14 @@ To publish a version:
 1. A PR to `main` bumps `version` in `Cargo.toml` (and `Cargo.lock`), and renames `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD`, with a new empty `## [Unreleased]` above it.
 2. Once it is merged, run `release` (Actions tab → release → Run workflow on `main`), or push an `x.y.z` tag.
 
-`release` first reads the `## [x.y.z]` section of `CHANGELOG.md`: nothing is built if it is missing. It then runs `checks`, `build` with full optimizations, and publishes a GitHub Release with the two archives, `SHA256SUMS`, and that section as release notes. The client shows these notes before installing the update.
+`release` first reads the `## [x.y.z]` section of `CHANGELOG.md`: nothing is built if it is missing. It then runs `checks`, `build` with full optimizations, and publishes a GitHub Release with the two archives, `SHA256SUMS`, and that section as release notes. The app shows these notes before installing the update.
 
 ## Plan
 
 1. ✅ **Foundations**: repository, workspace, Tauri + Vue 3 + Naive UI app, CI.
 2. ✅ **Picture**: DXGI capture + NVENC HEVC 4:4:4 → UDP with FEC → VideoToolbox decode, Metal render, window with or without title bar, fullscreen.
 3. ✅ **Sound and security**: WASAPI → CoreAudio audio, PIN pairing and encryption, statistics overlay.
-4. **Next**: ✅ HDR, ✅ logs in the app, ✅ automatic updates; to do: virtual display matching the client, mDNS discovery, adaptive bitrate, Opus for remote access, pairing secrets in the macOS Keychain and Windows DPAPI (plain files readable by the user only today), one app per system (host and client in the same Windows app).
+4. **Next**: ✅ HDR, ✅ logs in the app, ✅ automatic updates, ✅ mDNS discovery, ✅ pairing secrets sealed with DPAPI on the host, ✅ host app in the notification area; to do: virtual display matching the client, adaptive bitrate, Opus for remote access, pairing secrets in the macOS Keychain (a file readable by its owner only today), client mode in the Windows app.
 
 Ideas noted for later:
 - **Losses over Wi-Fi or VPN**: when a frame is lost, invalidate its references in NVENC (`nvEncInvalidateRefFrames`) rather than ask for a full keyframe. With no loss on a wired network, this is not useful yet.
@@ -111,7 +115,7 @@ Ideas noted for later:
 - [Rust](https://rustup.rs) stable (2024 edition).
 - [Node.js](https://nodejs.org) LTS (26) and Corepack, which provides the Yarn version pinned in `app/package.json`: `npm install --global corepack` then `corepack enable` (Node 25 and later no longer ship it).
 - **macOS client**: Xcode Command Line Tools.
-- **Windows host** (server): an NVIDIA card with NVENC and a recent driver.
+- **Windows host**: an NVIDIA card with NVENC and a recent driver, WebView2 (included in Windows 11). Experimental: an AMD card (AMF, HEVC 4:2:0) or an Intel Iris Xe or Arc GPU (Quick Sync; HEVC 4:4:4 on Arc). When the card or the client cannot do the requested format, the stream falls back to 4:2:0, 8-bit or SDR and says why.
 - **Linux** (development only): WebKitGTK to build the Tauri app (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev`).
 
 ### Client (macOS)
@@ -124,15 +128,21 @@ yarn dev:mock           # the front end alone in a browser, with a fake Rust cor
 yarn tauri build --bundles app
 ```
 
-### Server (Windows)
+### Host (Windows)
 
 ```bash
-cargo run --release -p miroar-server
+cd app
+yarn tauri dev                  # the app in host mode, on Windows
+MIROAR_MODE=host yarn tauri dev # host mode on another system, with the test pattern
+yarn dev:mock-host              # the host pages alone in a browser, with a fake Rust core
+yarn tauri build --no-bundle    # target/release/miroar.exe, the front end inside
 ```
 
-The published archive holds `miroar-server.exe` and `miroar-server.toml`, its settings (port, name shown to the client, captured display, bitrate cap, sound, automatic updates), read next to the program. Options:
+The published archive holds `miroar.exe` alone: unzip it in a folder the user can write to (for example `%LOCALAPPDATA%\Programs\Miroar`) so that updates can replace it. The app lives in the notification area; closing its window keeps the host running, Quit in the icon's menu stops it. It starts at sign-in by default (Settings), hidden in the notification area. Its settings (name shown to clients, port, default captured display, bitrate cap, sound, announcement on the local network, automatic updates, test pattern) are in `%APPDATA%\Miroar\host.toml`, the paired clients in `%APPDATA%\Miroar\server.json`. A `miroar-server.toml` left next to the executable by the former console server is imported on the first start. The Status page shows the address to type on the client, who is watching, the paired clients (with Forget) and a hardware check (capture, encoder and GPU, format fallbacks, HDR, sound, for a few seconds without a client).
 
-- `--check`: captures, encodes and records the sound for a few seconds without a client, then reports what works (capture, NVENC encoding, HDR, sound).
+The console server stays, for development and headless use (not published): `cargo run --release -p miroar-server`, with the same settings file. Options:
+
+- `--check`: the hardware check, in the console.
 - `--test-pattern`: a test pattern instead of the display and NVENC, to try the network, pairing and sound without an NVIDIA card (the client window stays black, the statistics move).
 - `--config <file.toml>`: another settings file.
 
@@ -155,7 +165,7 @@ The repository is public: Actions minutes are free. The Windows and macOS builds
 | Workflow | When | What |
 |---|---|---|
 | `checks` | PR ready for review (never a draft or a push), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, commit messages. The Rust and front-end jobs only run if their files changed. |
-| `build` | By hand | Windows server and macOS client, with the native tests (VideoToolbox included), in the run's artifacts. |
+| `build` | By hand | Windows app (host) and macOS app (client), with the native tests (VideoToolbox included), in the run's artifacts. |
 | `release` | Tag pushed, or by hand | `checks`, `build` with full optimizations, then a GitHub Release. |
 
 ## Conventions

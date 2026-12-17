@@ -1,4 +1,5 @@
-//! Commands called by the front end (app/src/utils/clientCore.ts). They relay the client core.
+//! Commands called by the front end (app/src/utils/clientCore.ts). Those of client mode relay the
+//! client core; host mode has its own, in `host`.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -11,10 +12,13 @@ use miroar_client_core::store::{ClientStore, HostEntry, StreamSettings};
 use serde::Serialize;
 use tauri::State;
 
+use crate::mode::AppMode;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     version: &'static str,
+    mode: AppMode,
     os: &'static str,
     capabilities: DecoderCapabilities,
     default_format: VideoFormat,
@@ -32,6 +36,10 @@ impl CommandError {
     pub fn new(kind: impl Into<String>, message: impl ToString) -> Self {
         Self { kind: kind.into(), message: message.to_string() }
     }
+
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
 }
 
 pub struct Store(Mutex<ClientStore>);
@@ -47,9 +55,10 @@ impl Store {
 }
 
 #[tauri::command]
-pub fn app_info() -> AppInfo {
+pub fn app_info(mode: State<'_, AppMode>) -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
+        mode: *mode,
         os: std::env::consts::OS,
         capabilities: capabilities::detect(),
         default_format: VideoFormat::default(),
@@ -63,10 +72,15 @@ pub fn list_hosts(store: State<'_, Store>) -> Vec<HostEntry> {
 }
 
 #[tauri::command]
-pub fn add_host(name: String, address: String, store: State<'_, Store>) -> Result<Vec<HostEntry>, CommandError> {
+pub fn add_host(
+    name: String,
+    address: String,
+    server_id: Option<String>,
+    store: State<'_, Store>,
+) -> Result<Vec<HostEntry>, CommandError> {
     let address = hosts::parse_address(&address).map_err(|error| CommandError::new("invalidAddress", error))?;
     let mut store = store.lock();
-    store.add_host(name.trim(), address);
+    store.add_host(name.trim(), address, server_id.as_deref());
     Ok(store.hosts())
 }
 
@@ -77,6 +91,19 @@ pub fn remove_host(address: String, store: State<'_, Store>) -> Vec<HostEntry> {
         store.remove_host(address);
     }
     store.hosts()
+}
+
+/// `display`: a host display id; `None` goes back to the host's default display.
+#[tauri::command]
+pub fn choose_host_display(
+    address: String,
+    display: Option<String>,
+    store: State<'_, Store>,
+) -> Result<Vec<HostEntry>, CommandError> {
+    let address = hosts::parse_address(&address).map_err(|error| CommandError::new("invalidAddress", error))?;
+    let mut store = store.lock();
+    store.choose_display(address, display);
+    Ok(store.hosts())
 }
 
 #[tauri::command]

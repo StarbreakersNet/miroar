@@ -1,9 +1,12 @@
-//! NVIDIA driver DLLs loaded at runtime: without an NVIDIA GPU, the server still starts (test pattern).
+//! GPU driver DLLs loaded at runtime: without them, the server still starts (test pattern).
 
 use std::mem;
+use std::path::Path;
 
 use windows::Win32::Foundation::{FreeLibrary, HMODULE};
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+use windows::Win32::System::LibraryLoader::{
+    GetProcAddress, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+};
 use windows::core::{HSTRING, PCSTR};
 
 pub struct Library {
@@ -15,11 +18,21 @@ pub struct Library {
 unsafe impl Send for Library {}
 
 impl Library {
-    /// Only looks in System32, where the NVIDIA driver installs its DLLs: never next to the executable.
+    /// Only looks in System32, where GPU drivers install their DLLs: never next to the executable.
     pub fn load(name: &'static str) -> Result<Self, String> {
         // SAFETY: the DLLs loaded here are the driver's, with no initialization constraint.
         let module = unsafe { LoadLibraryExW(&HSTRING::from(name), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }
-            .map_err(|error| format!("{name} not found (NVIDIA driver missing?): {error}"))?;
+            .map_err(|error| format!("{name} not found (GPU driver missing?): {error}"))?;
+        Ok(Self { module, name })
+    }
+
+    /// A driver DLL outside System32 (Intel's, in the driver store), by its full path; its own
+    /// dependencies are looked for next to it, then in System32.
+    pub fn load_path(path: &Path, name: &'static str) -> Result<Self, String> {
+        let flags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
+        // SAFETY: same as `load`; `path` is absolute, read from the driver's registry key.
+        let module = unsafe { LoadLibraryExW(&HSTRING::from(path), None, flags) }
+            .map_err(|error| format!("{} cannot be loaded: {error}", path.display()))?;
         Ok(Self { module, name })
     }
 

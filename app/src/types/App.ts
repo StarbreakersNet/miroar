@@ -1,7 +1,11 @@
 import type { DecoderCapabilities, VideoFormat } from "@/types/Video";
 
+/** One app per system: host mode on Windows, client mode elsewhere */
+export type AppMode = "host" | "client";
+
 export interface AppInfo {
   version: string;
+  mode: AppMode;
   os: string;
   capabilities: DecoderCapabilities;
   defaultFormat: VideoFormat;
@@ -13,6 +17,7 @@ export type CommandErrorKind =
   | "unreachable"
   | "cancelled"
   | "wrongPin"
+  | "pairingLocked"
   | "notPaired"
   | "busy"
   | "authFailed"
@@ -25,6 +30,9 @@ export type CommandErrorKind =
   | "updateFailed"
   | "notConnected"
   | "hostLogsUnavailable"
+  | "hostBusy"
+  | "saveFailed"
+  | "startAtLoginFailed"
   | "unknown";
 
 export interface CommandError {

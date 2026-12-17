@@ -1,4 +1,4 @@
-import type { AudioStats, HostStats, StreamStats } from "@/types/Session";
+import type { AudioStats, EncoderInfo, HostStats, StreamStats } from "@/types/Session";
 import type { VideoFormat } from "@/types/Video";
 
 export type StatsKey =
@@ -87,9 +87,36 @@ export function statsRows(stats: StreamStats): StatsRow[] {
   ];
 }
 
+/** What the host knows about its own stream, shown in host mode */
+export function hostStatsRows(host: HostStats): StatsRow[] {
+  return [
+    { key: "hostFps", value: hostFps(host) },
+    { key: "encode", value: encodeTime(host) },
+    { key: "send", value: milliseconds(host.sendUs / 1000) },
+    { key: "qp", value: encoderQp(host) },
+  ];
+}
+
 export function formatSummary(format: VideoFormat) {
   const chroma = format.chroma === "yuv444" ? "4:4:4" : "4:2:0";
   const { width, height } = format.resolution;
   const signal = format.hdr ? " HDR10" : "";
   return `${width} × ${height} · ${format.fps} i/s · ${chroma} ${format.bitDepth} bits${signal}`;
+}
+
+const ENCODER_NAMES: Record<EncoderInfo["kind"], string> = {
+  nvenc: "NVENC",
+  amf: "AMF",
+  qsv: "Quick Sync",
+  testPattern: "—",
+};
+
+/** AMD and Intel encoders are written without the hardware to test them. */
+export function isExperimental(encoder: EncoderInfo) {
+  return encoder.kind === "amf" || encoder.kind === "qsv";
+}
+
+export function formatEncoder(encoder: EncoderInfo) {
+  const name = ENCODER_NAMES[encoder.kind];
+  return encoder.gpu === "" ? name : `${name} · ${encoder.gpu}`;
 }

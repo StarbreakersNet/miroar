@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { AppInfo, CommandError } from "@/types/App";
-import type { HostEntry } from "@/types/Host";
+import type { DiscoveredHost, HostEntry } from "@/types/Host";
+import type { CheckReport, HostSettings, HostStats, HostStatus, TrayTexts } from "@/types/Hosting";
 import type { LogPage, LogQuery, LogSide } from "@/types/Log";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
 import type { UpdateInfo } from "@/types/Update";
@@ -10,8 +11,16 @@ import type { StreamSettings } from "@/types/Video";
 export const clientCore = {
   appInfo: () => invoke<AppInfo>("app_info"),
   listHosts: () => invoke<HostEntry[]>("list_hosts"),
-  addHost: (name: string, address: string) => invoke<HostEntry[]>("add_host", { name, address }),
+  addHost: (name: string, address: string, serverId: string | null = null) =>
+    invoke<HostEntry[]>("add_host", { name, address, serverId }),
   removeHost: (address: string) => invoke<HostEntry[]>("remove_host", { address }),
+  chooseHostDisplay: (address: string, display: string | null) =>
+    invoke<HostEntry[]>("choose_host_display", { address, display }),
+  discoveredHosts: () => invoke<DiscoveredHost[]>("discovered_hosts"),
+  listenDiscoveredHosts: (handler: (hosts: DiscoveredHost[]) => void) =>
+    listen<DiscoveredHost[]>("hosts-discovered", event => handler(event.payload)),
+  listenHosts: (handler: (hosts: HostEntry[]) => void) =>
+    listen<HostEntry[]>("hosts-changed", event => handler(event.payload)),
   streamSettings: () => invoke<StreamSettings>("stream_settings"),
   saveStreamSettings: (settings: StreamSettings) =>
     invoke<void>("save_stream_settings", { settings }),
@@ -28,6 +37,21 @@ export const clientCore = {
   installUpdate: () => invoke<void>("update_install"),
   listenUpdates: (handler: (info: UpdateInfo) => void) =>
     listen<UpdateInfo>("update-state", event => handler(event.payload)),
+  // Host mode
+  hostStatus: () => invoke<HostStatus>("host_status"),
+  hostSettings: () => invoke<HostSettings>("host_settings"),
+  saveHostSettings: (settings: HostSettings) =>
+    invoke<HostSettings>("save_host_settings", { settings }),
+  retryListening: () => invoke<void>("host_retry_listening"),
+  forgetClient: (id: string) => invoke<void>("host_forget_client", { id }),
+  checkHost: () => invoke<CheckReport>("host_check"),
+  setTrayTexts: (texts: TrayTexts) => invoke<void>("set_tray_texts", { texts }),
+  listenHostPin: (handler: (pin: string) => void) =>
+    listen<string>("host-pin", event => handler(event.payload)),
+  listenPairingEnded: (handler: () => void) => listen("host-pairing-ended", () => handler()),
+  listenHostStatus: (handler: () => void) => listen("host-status-changed", () => handler()),
+  listenHostStats: (handler: (stats: HostStats) => void) =>
+    listen<HostStats>("host-stats", event => handler(event.payload)),
 };
 
 export function isCommandError(error: unknown): error is CommandError {

@@ -16,6 +16,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Statistics over the stream and in the app: frame rates, bitrate, latency, losses, encode and decode times
 - Pairing with a 6-digit code shown by the host, then an encrypted connection for the control, the picture and the sound
 - Logs of the client and of the host on the Logs page, one file per day
-- Automatic updates of the client and of the server, with the release notes in the settings
+- Automatic updates of the app, with the release notes in the settings; the host installs them as soon as no client is watching
+- Hosts on the local network listed automatically (mDNS) and added in one click; a host added by its address stays possible, for a VPN. A paired host that changes address is found again on the local network
+- Maximum resolution in the settings: native by default, or a smaller size that the host reduces its display to before sending, keeping its proportions
+- Picture scaling to choose in the settings: fit with black bars, fill, stretch, integer scaling for sharp pixels, or 1:1
+- Choice of the watched host display when the host has several, remembered per host; the stream restarts on the new display right away
 - French and English interface, language chosen in the settings
-- Server: settings in `miroar-server.toml`, `--check` to test the capture, NVENC and the sound without a client, `--test-pattern` to try without an NVIDIA card
+- AMD (AMF) and Intel (Quick Sync) graphics cards on the host, experimental: HEVC 4:2:0 on AMD, HEVC 4:4:4 on Intel Arc
+- Automatic fallback when the host's GPU or the client's decoder cannot do the requested format (4:4:4 to 4:2:0, 10-bit to 8-bit, HDR to SDR), explained in the logs, in `--check` and in the app
+- Windows host app in the notification area: status, address to type on the client, pairing code in a window, paired clients (with Forget), settings changed without restarting, logs, hardware check (capture, encoder and GPU, format fallbacks, HDR, sound), start at sign-in
+
+### Security
+
+- The host seals pairing secrets with Windows DPAPI: a copy of its settings file no longer gives them away. Existing pairings are sealed at startup, nothing to pair again
+- The client keeps its pairings in a file readable by the macOS user only
+- An update is only installed when its SHA-256 checksum is published with it, and only from this repository's releases, over HTTPS
+- Pairing locks for 10 minutes after 5 wrong codes in a row, and only one pairing runs at a time: guessing the code from the network would take years
+- The host gives up on a connection that has not authenticated within 2 minutes, and frees its slot when the watching client stays silent for 15 seconds: an unknown device can no longer keep the host "busy"

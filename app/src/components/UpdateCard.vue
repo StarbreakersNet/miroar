@@ -7,9 +7,11 @@ import HFlex from "@/components/c/hFlex.vue";
 import HText from "@/components/c/hText.vue";
 import ReleaseNotes from "@/components/ReleaseNotes.vue";
 import { useLoader } from "@/composables/useLoader";
+import { useAppStore } from "@/stores/app";
 import { useUpdateStore } from "@/stores/update";
 import { isUpdateBusy, updateStatus } from "@/utils/updateStatus";
 
+const appStore = useAppStore();
 const updateStore = useUpdateStore();
 const installing = useLoader();
 const { t, locale } = useI18n();
@@ -40,6 +42,7 @@ async function install() {
       <h-text v-if="checkedAt" depth="3">
         {{ t("update.checkedAt", { date: checkedAt }) }}
       </h-text>
+      <h-text v-if="appStore.isHost" depth="3">{{ t("update.hostHelp") }}</h-text>
       <transition mode="out-in" name="fade">
         <release-notes
           v-if="updateStore.releaseNotes"

@@ -8,6 +8,7 @@ pub mod audio;
 pub mod capabilities;
 pub mod control;
 pub mod crypto;
+pub mod discovery;
 pub mod fec;
 pub mod handshake;
 pub mod logs;
@@ -21,7 +22,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const DEFAULT_PORT: u16 = 47300;
 
 /// Protocol version: a client and a server of different versions refuse to talk.
-pub const PROTOCOL_VERSION: u8 = 3;
+pub const PROTOCOL_VERSION: u8 = 5;
 
 /// Microseconds since the Unix epoch, the machine's wall clock.
 pub fn now_us() -> u64 {

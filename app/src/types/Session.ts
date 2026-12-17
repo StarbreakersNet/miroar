@@ -46,11 +46,34 @@ export type EndReason =
 export type SessionEvent =
   { type: "stats"; stats: StreamStats } | { type: "ended"; end: EndReason };
 
+export type EncoderKind = "nvenc" | "amf" | "qsv" | "testPattern";
+
+export interface EncoderInfo {
+  kind: EncoderKind;
+  /** Name of the host's GPU, as Windows reports it. */
+  gpu: string;
+}
+
+/** Why the streamed format is below the one asked for. */
+export type FormatLimit =
+  | "decoderChroma"
+  | "decoderBitDepth"
+  | "decoderHdr"
+  | "decoderResolution"
+  | "decoderFps"
+  | "encoderChroma"
+  | "encoderBitDepth"
+  | "hostDisplaySdr"
+  | "hdrCaptureUnavailable";
+
 export interface ConnectedInfo {
   address: string;
   serverName: string;
   format: VideoFormat;
   hasAudio: boolean;
+  display: string | null;
+  encoder: EncoderInfo | null;
+  limits: FormatLimit[];
 }
 
 export interface PinRequest {

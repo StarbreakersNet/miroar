@@ -1,5 +1,6 @@
-# Miroar server settings. Copy this file next to miroar-server.exe,
-# named miroar-server.toml; a missing line keeps its default value.
+# Host settings. The Miroar app writes them in %APPDATA%\Miroar\host.toml from its
+# Settings page; the console server reads that file too, or the one given with --config.
+# A missing line keeps its default value.
 
 # Control channel TCP port (the stream goes over UDP to the client's port).
 port = 47300
@@ -7,7 +8,9 @@ port = 47300
 # Name shown on the client; defaults to the computer's name.
 # name = "Gaming host"
 
-# Captured display: 0 for the first one, in Windows order (DXGI).
+# Display captured when the client has not chosen one (the client lists
+# the host's displays and remembers its choice): 0 for the first one,
+# in Windows order (DXGI).
 display = 0
 
 # Cap on the video bitrate a client may ask for, in kbit/s.
@@ -16,9 +19,12 @@ max_bitrate_kbps = 1000000
 # Computer audio (what comes out of the default speakers).
 audio = true
 
-# Automatic updates: a new version is downloaded in the background,
-# then installed (and the server relaunched) when no client is
-# watching. The settings in this file are kept.
+# Announces the host on the local network (mDNS), so that clients list it
+# without typing its address. A client through a VPN adds it by its address.
+announce = true
+
+# Automatic updates of the app: a new version is downloaded in the background,
+# then installed (and the app relaunched) when no client is watching.
 auto_update = true
 
 # Test pattern instead of the display and NVENC: to try the network,

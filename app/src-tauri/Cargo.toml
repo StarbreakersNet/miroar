@@ -1,13 +1,14 @@
-# The client app: a single executable. It hosts the client core
-# (miroar-client-core) and the main window (Vue 3, in app/src). Video
-# shows in a separate native window, never in the WebView.
+# The Miroar app: a single executable per system, with the main window (Vue 3, in
+# app/src). Host mode on Windows runs the server (miroar-server) from the tray;
+# client mode runs the client core (miroar-client-core), whose video shows in a
+# separate native window, never in the WebView.
 [package]
 name = "miroar"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Miroar client: watch a host's display remotely, with low latency"
+description = "Miroar: share a host's display, or watch it remotely, with low latency"
 
 [lints]
 workspace = true
@@ -23,10 +24,13 @@ tauri-build = { version = "2.8.1", features = [] }
 log.workspace = true
 miroar-logging.workspace = true
 miroar-client-core.workspace = true
+miroar-server.workspace = true
 miroar-update.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.13.1", features = [] }
+tauri = { version = "2.13.1", features = ["tray-icon"] }
+tauri-plugin-autostart = "2.7.0"
+tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-window-state = "2.5.1"
 
 [features]

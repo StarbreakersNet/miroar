@@ -1,55 +1,115 @@
 //! Control channel: one client at a time. Handshake, then stream start and stop.
 
 use std::io;
-use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use miroar_protocol::capabilities::negotiate;
-use miroar_protocol::control::{Channel, ChannelWriter, ClientMessage, ErrorKind, ServerMessage, StreamRequest};
-use miroar_protocol::crypto::PacketCipher;
-use miroar_protocol::handshake::{self, Identity};
+use miroar_protocol::capabilities::{decoder_limits, negotiate};
+use miroar_protocol::control::{
+    Channel, ChannelWriter, ClientMessage, ErrorKind, HostStats, ServerMessage, StreamRequest,
+};
+use miroar_protocol::crypto::{Key, PacketCipher, SessionKeys};
+use miroar_protocol::handshake::{self, Identity, PairingStore, ServerOutcome};
 use miroar_protocol::now_us;
+use miroar_protocol::pairing::PairingLimiter;
+use miroar_protocol::video::{FormatLimit, VideoFormat};
+use serde::Serialize;
 
 use crate::config::ServerConfig;
 use crate::media::{MediaBackend, MediaError};
-use crate::store::ServerStore;
+use crate::store::{PairedClient, ServerStore};
 use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, Worker};
 
 const BUSY_GRACE: Duration = Duration::from_secs(2);
+/// Whole handshake, typing the pairing code included: an unauthenticated peer never holds a thread longer.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(120);
+/// Connections not yet authenticated; the others are dropped at once.
+const MAX_HANDSHAKES: usize = 8;
+/// The client pings every second: a longer silence means it is gone (sleep, network lost).
+const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 /// A log page fits in one control message, even as JSON.
 const LOG_PAGE_BYTES: usize = 24 * 1024;
 const BUSY_POLL: Duration = Duration::from_millis(20);
 
-/// Shows the pairing code to the host's user.
-pub type PinDisplay = Arc<dyn Fn(&str) + Send + Sync>;
+/// What the host's user sees: the pairing code, who is watching, the host statistics.
+/// Called from the session threads.
+pub trait HostEvents: Send + Sync {
+    fn pin_shown(&self, pin: &str);
+
+    /// The code shown by `pin_shown` is no longer expected, whether pairing succeeded or not.
+    fn pairing_ended(&self) {}
+
+    /// Who is watching (`Server::active_session`) or whether the host listens changed.
+    fn status_changed(&self) {}
+
+    fn host_stats(&self, _stats: &HostStats) {}
+}
+
+/// A closure only shows the pairing code (console server, tests).
+impl<F: Fn(&str) + Send + Sync> HostEvents for F {
+    fn pin_shown(&self, pin: &str) {
+        self(pin);
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveSession {
+    pub client_name: String,
+    pub address: Option<SocketAddr>,
+    /// `None` until the client starts the stream.
+    pub format: Option<VideoFormat>,
+    pub has_audio: bool,
+}
 
 pub struct Server {
-    config: ServerConfig,
-    backend: Arc<dyn MediaBackend>,
+    config: RwLock<ServerConfig>,
+    backend: RwLock<Arc<dyn MediaBackend>>,
     store: Arc<Mutex<ServerStore>>,
-    show_pin: PinDisplay,
+    events: Arc<dyn HostEvents>,
     is_busy: Arc<AtomicBool>,
+    pairing: PairingLimiter,
+    handshakes: AtomicUsize,
+    session: Mutex<Option<ActiveSession>>,
 }
 
 type Writer = Arc<Mutex<ChannelWriter<TcpStream>>>;
 
 impl Server {
-    pub fn new(config: ServerConfig, backend: Arc<dyn MediaBackend>, store: ServerStore, show_pin: PinDisplay) -> Self {
+    pub fn new(
+        config: ServerConfig,
+        backend: Arc<dyn MediaBackend>,
+        store: ServerStore,
+        events: Arc<dyn HostEvents>,
+    ) -> Self {
         Self {
-            config,
-            backend,
+            config: RwLock::new(config),
+            backend: RwLock::new(backend),
             store: Arc::new(Mutex::new(store)),
-            show_pin,
+            events,
             is_busy: Arc::new(AtomicBool::new(false)),
+            pairing: PairingLimiter::default(),
+            handshakes: AtomicUsize::new(0),
+            session: Mutex::new(None),
         }
     }
 
     /// Accepts clients until the listening socket fails.
     pub fn serve(self: Arc<Self>, listener: TcpListener) -> io::Result<()> {
+        self.serve_until(listener, &AtomicBool::new(false))
+    }
+
+    /// Like `serve`, until `stop` is set: the next connection then ends the loop
+    /// unanswered, which is how a waiting `accept` is woken up.
+    pub fn serve_until(self: Arc<Self>, listener: TcpListener, stop: &AtomicBool) -> io::Result<()> {
         for stream in listener.incoming() {
+            if stop.load(Ordering::Acquire) {
+                break;
+            }
             let stream = stream?;
             let server = self.clone();
             thread::spawn(move || server.handle(stream));
@@ -57,30 +117,121 @@ impl Server {
         Ok(())
     }
 
+    pub fn config(&self) -> ServerConfig {
+        self.config.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Takes effect from the next session (name) or the next stream (display, bitrate cap, audio).
+    pub fn set_config(&self, config: ServerConfig, backend: Option<Arc<dyn MediaBackend>>) {
+        *self.config.write().unwrap_or_else(|e| e.into_inner()) = config;
+        if let Some(backend) = backend {
+            *self.backend.write().unwrap_or_else(|e| e.into_inner()) = backend;
+        }
+    }
+
+    pub fn backend(&self) -> Arc<dyn MediaBackend> {
+        self.backend.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn active_session(&self) -> Option<ActiveSession> {
+        self.session().clone()
+    }
+
+    pub fn server_id(&self) -> String {
+        self.store().server_id().to_owned()
+    }
+
+    pub fn paired_clients(&self) -> Vec<PairedClient> {
+        self.store().clients().to_vec()
+    }
+
+    /// The client will have to pair again; a session it has open goes on.
+    pub fn forget_client(&self, id: &str) {
+        self.store().remove(id);
+    }
+
+    fn session(&self) -> MutexGuard<'_, Option<ActiveSession>> {
+        self.session.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn set_session(&self, session: Option<ActiveSession>) {
+        *self.session() = session;
+        self.events.status_changed();
+    }
+
+    fn update_session(&self, update: impl FnOnce(&mut ActiveSession)) {
+        if let Some(session) = self.session().as_mut() {
+            update(session);
+        }
+        self.events.status_changed();
+    }
+
     fn handle(&self, stream: TcpStream) {
         let peer = stream.peer_addr().ok();
-        let mut channel = match Channel::from_tcp(stream) {
-            Ok(channel) => channel,
-            Err(error) => return log::warn!("Connection from {peer:?} failed: {error}"),
+        let Some(handshake) = HandshakeSlot::take(&self.handshakes) else {
+            return log::warn!("Dropped connection from {peer:?}: too many handshakes in progress");
         };
+        let (mut channel, ServerOutcome { client, keys }) = match self.authenticate(stream, peer) {
+            Ok(authenticated) => authenticated,
+            Err(error) => return log::info!("Handshake with {peer:?} failed: {error}"),
+        };
+        drop(handshake);
         if !self.take_slot() {
-            let _ = channel.recv::<ClientMessage>();
             let _ = channel.send(&ServerMessage::Error { kind: ErrorKind::Busy });
-            return log::info!("Refused client {peer:?}: another client is already watching");
+            return log::info!("Refused client {:?} from {peer:?}: another client is already watching", client.name);
         }
-        if let Err(error) = self.session(channel, peer) {
+        log::info!("Client {:?} connected from {peer:?}", client.name);
+        self.set_session(Some(ActiveSession {
+            client_name: client.name.clone(),
+            address: peer,
+            format: None,
+            has_audio: false,
+        }));
+        if let Err(error) = self.run_session(channel, &keys, peer) {
             log::info!("Session with {peer:?} ended: {error}");
         }
+        self.set_session(None);
         self.is_busy.store(false, Ordering::Release);
     }
 
-    /// Reserves the host to install an update: no client is watching, and a client
-    /// arriving during the installation is refused as if the host were busy.
-    pub fn reserve_for_update(&self) -> bool {
+    /// Handshake under a deadline; then the client's silence ends the session.
+    fn authenticate(
+        &self,
+        stream: TcpStream,
+        peer: Option<SocketAddr>,
+    ) -> Result<(Channel<TcpStream>, ServerOutcome), String> {
+        let socket = stream.try_clone().map_err(|error| error.to_string())?;
+        let watchdog = Watchdog::arm(socket.try_clone().map_err(|error| error.to_string())?, HANDSHAKE_TIMEOUT);
+        let mut channel = Channel::from_tcp(stream).map_err(|error| error.to_string())?;
+        let me = Identity { id: self.store().server_id().to_owned(), name: self.config().display_name() };
+        let events = self.events.clone();
+        let mut is_pin_shown = false;
+        let outcome =
+            handshake::server_handshake(&mut channel, &me, &mut SharedStore(&self.store), &self.pairing, &mut |pin| {
+                log::info!("Pairing requested from {peer:?}");
+                is_pin_shown = true;
+                events.pin_shown(pin);
+            });
+        drop(watchdog);
+        if is_pin_shown {
+            self.events.pairing_ended();
+        }
+        let outcome = outcome.map_err(|error| error.to_string())?;
+        socket.set_read_timeout(Some(SESSION_IDLE_TIMEOUT)).map_err(|error| error.to_string())?;
+        Ok((channel, outcome))
+    }
+
+    fn store(&self) -> std::sync::MutexGuard<'_, ServerStore> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Reserves the host while it installs an update or runs a check: no client is
+    /// watching, and a client arriving meanwhile is refused as if the host were busy.
+    pub fn reserve(&self) -> bool {
         self.is_busy.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok()
     }
 
-    pub fn end_update_reservation(&self) {
+    pub fn end_reservation(&self) {
         self.is_busy.store(false, Ordering::Release);
     }
 
@@ -99,33 +250,39 @@ impl Server {
         }
     }
 
-    fn session(&self, mut channel: Channel<TcpStream>, peer: Option<SocketAddr>) -> Result<(), String> {
-        let me = Identity {
-            id: self.store.lock().unwrap_or_else(|e| e.into_inner()).server_id().to_owned(),
-            name: self.config.display_name(),
-        };
-        let outcome = {
-            let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
-            let show_pin = self.show_pin.clone();
-            handshake::server_handshake(&mut channel, &me, &mut *store, &mut |pin| show_pin(pin))
-                .map_err(|error| error.to_string())?
-        };
-        log::info!("Client {:?} connected from {peer:?}", outcome.client.name);
+    fn run_session(
+        &self,
+        channel: Channel<TcpStream>,
+        keys: &SessionKeys,
+        peer: Option<SocketAddr>,
+    ) -> Result<(), String> {
         let (mut reader, writer) = channel.split();
         let writer: Writer = Arc::new(Mutex::new(writer));
-        let cipher = PacketCipher::new(&outcome.keys.media);
+        let cipher = PacketCipher::new(&keys.media);
         let keyframe_requested = Arc::new(AtomicBool::new(false));
-        let mut workers: Vec<Worker> = Vec::new();
+        // Held until the session ends: dropping them stops the stream.
+        let mut _workers: Vec<Worker> = Vec::new();
+        let mut has_streamed = false;
         loop {
             match reader.recv::<ClientMessage>().map_err(|error| error.to_string())? {
                 ClientMessage::StartStream { request } => {
-                    workers.clear();
+                    // Datagram nonces restart with each stream and the media key lasts the session:
+                    // a second stream would reuse them.
+                    if std::mem::replace(&mut has_streamed, true) {
+                        return Err("second stream requested in the same session".to_owned());
+                    }
                     let peer_ip = peer.ok_or("unknown client address")?.ip();
                     let udp_peer = SocketAddr::new(peer_ip, request.udp_port);
                     let started = self.start_stream(&request, udp_peer, &cipher, &keyframe_requested, &writer);
                     match started {
                         Ok((reply, started_workers)) => {
-                            workers = started_workers;
+                            _workers = started_workers;
+                            if let ServerMessage::StreamStarted { format, audio, .. } = &reply {
+                                self.update_session(|session| {
+                                    session.format = Some(*format);
+                                    session.has_audio = audio.is_some();
+                                });
+                            }
                             send(&writer, &reply);
                         }
                         Err(error) => {
@@ -155,12 +312,23 @@ impl Server {
         keyframe_requested: &Arc<AtomicBool>,
         writer: &Writer,
     ) -> Result<(ServerMessage, Vec<Worker>), MediaError> {
-        let mut wanted = negotiate(&request.format, &request.capabilities);
-        wanted.bitrate_kbps = wanted.bitrate_kbps.min(self.config.max_bitrate_kbps);
-        let video = self.backend.open_video(&wanted)?;
+        let config = self.config();
+        let backend = self.backend();
+        let negotiated = negotiate(&request.format, &request.capabilities);
+        let mut wanted =
+            VideoFormat { bitrate_kbps: negotiated.bitrate_kbps.min(config.max_bitrate_kbps), ..negotiated };
+        if wanted.resolution.is_native() {
+            wanted.resolution = request.capabilities.max_resolution;
+        }
+        let video = backend.open_video(&wanted, request.display.as_deref())?;
         let format = negotiate(&video.format(), &request.capabilities);
         let color = video.source_color();
+        let display = video.display_id();
+        let encoder = video.encoder();
+        let mut limits = decoder_limits(&request.format, &negotiated);
+        limits.extend(video.limits());
         log::info!("Streaming to {udp_peer}: {format:?}, display {color:?}");
+        log_limits(&limits);
         let on_error = error_handler(writer.clone());
         let socket = || UdpSocket::bind(("0.0.0.0", 0)).map_err(|error| MediaError::Capture(error.to_string()));
         keyframe_requested.store(true, Ordering::Relaxed);
@@ -170,10 +338,10 @@ impl Server {
             request.parity_percent,
             keyframe_requested.clone(),
             on_error.clone(),
-            stats_handler(writer.clone()),
+            stats_handler(writer.clone(), self.events.clone()),
         );
-        let audio = if request.audio && self.config.audio {
-            match self.backend.open_audio() {
+        let audio = if request.audio && config.audio {
+            match backend.open_audio() {
                 Ok(audio) => {
                     let audio_format = audio.format();
                     let sender = PacketSender::new(socket()?, udp_peer, cipher.clone());
@@ -188,8 +356,71 @@ impl Server {
         } else {
             None
         };
-        let reply = ServerMessage::StreamStarted { format, parity_percent: request.parity_percent, audio, color };
+        let reply = ServerMessage::StreamStarted {
+            format,
+            parity_percent: request.parity_percent,
+            audio,
+            color,
+            displays: backend.displays(),
+            display,
+            encoder,
+            limits,
+        };
         Ok((reply, workers))
+    }
+}
+
+pub fn log_limits(limits: &[FormatLimit]) {
+    for limit in limits {
+        log::warn!("Format lowered: {}", limit.describe());
+    }
+}
+
+/// A connection still in its handshake; `None` past [`MAX_HANDSHAKES`].
+struct HandshakeSlot<'a>(&'a AtomicUsize);
+
+impl<'a> HandshakeSlot<'a> {
+    fn take(count: &'a AtomicUsize) -> Option<Self> {
+        let previous = count.fetch_add(1, Ordering::AcqRel);
+        let slot = Self(count);
+        (previous < MAX_HANDSHAKES).then_some(slot)
+    }
+}
+
+impl Drop for HandshakeSlot<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Closes the connection if it is not dropped within `limit`: a read timeout alone
+/// would let a peer that sends a byte now and then hold the handshake forever.
+struct Watchdog {
+    _disarm: mpsc::Sender<()>,
+}
+
+impl Watchdog {
+    fn arm(socket: TcpStream, limit: Duration) -> Self {
+        let (disarm, disarmed) = mpsc::channel::<()>();
+        thread::spawn(move || {
+            if disarmed.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
+                let _ = socket.shutdown(Shutdown::Both);
+            }
+        });
+        Self { _disarm: disarm }
+    }
+}
+
+/// Locks the store for each read or write only: a slow handshake must not block the others.
+struct SharedStore<'a>(&'a Mutex<ServerStore>);
+
+impl PairingStore for SharedStore<'_> {
+    fn secret(&self, client_id: &str) -> Option<Key> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).secret(client_id)
+    }
+
+    fn save(&mut self, client: &Identity, secret: Key) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).save(client, secret);
     }
 }
 
@@ -206,8 +437,11 @@ fn error_kind(error: &MediaError) -> ErrorKind {
     }
 }
 
-fn stats_handler(writer: Writer) -> StatsHandler {
-    Box::new(move |stats| send(&writer, &ServerMessage::HostStats(stats)))
+fn stats_handler(writer: Writer, events: Arc<dyn HostEvents>) -> StatsHandler {
+    Box::new(move |stats| {
+        events.host_stats(&stats);
+        send(&writer, &ServerMessage::HostStats(stats));
+    })
 }
 
 fn error_handler(writer: Writer) -> ErrorHandler {

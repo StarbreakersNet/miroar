@@ -1,6 +1,6 @@
 name: release
 
-# Publishes a Release with the Windows server and the macOS client:
+# Publishes a Release with the Windows app (host) and the macOS app (client):
 # - when a tag is pushed (for example `0.2.0`);
 # - or by hand (Actions tab → release → Run workflow): the tag is then the
 #   version from Cargo.toml, created on the chosen commit.
@@ -72,7 +72,7 @@ jobs:
       - run: |
           tag="${{ needs.notes.outputs.tag }}"
           files=(
-            artifacts/Miroar-Server-Windows/Miroar-Server-Windows.zip
+            artifacts/Miroar-Windows/Miroar-Windows.zip
             artifacts/Miroar-macOS/Miroar-macOS.zip
           )
           (cd artifacts && sha256sum */Miroar-* | sed 's#  [^/]*/#  #') > artifacts/SHA256SUMS

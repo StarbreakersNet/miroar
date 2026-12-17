@@ -17,6 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Pairing with a 6-digit code shown by the host, then an encrypted connection for the control, the picture and the sound
 - Logs of the client and of the host on the Logs page, one file per day
 - Automatic updates of the client and of the server, with the release notes in the settings
-- Hosts on the local network listed automatically (mDNS) and added in one click; a host added by its address stays possible, for a VPN. A saved host that changes address is followed
+- Hosts on the local network listed automatically (mDNS) and added in one click; a host added by its address stays possible, for a VPN. A paired host that changes address is found again on the local network
 - French and English interface, language chosen in the settings
 - Server: settings in `miroar-server.toml`, `--check` to test the capture, NVENC and the sound without a client, `--test-pattern` to try without an NVIDIA card

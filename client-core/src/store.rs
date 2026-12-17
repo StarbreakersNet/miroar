@@ -113,7 +113,7 @@ impl ClientStore {
     }
 
     /// Adds a host, or renames it if already known at this address (its pairing is kept).
-    /// `server_id`: announced on the local network, it lets [`Self::follow_host`] find the host again.
+    /// `server_id`: announced on the local network, it recognizes the host there.
     pub fn add_host(&mut self, name: &str, address: SocketAddr, server_id: Option<&str>) {
         match self.state.hosts.iter_mut().find(|host| host.address == address) {
             Some(host) => {
@@ -132,17 +132,17 @@ impl ClientStore {
         self.persist();
     }
 
-    /// A known host heard on the local network at a new address (new DHCP lease, other network
-    /// card): its entry follows it. Whether an entry changed.
-    pub fn follow_host(&mut self, server_id: &str, address: SocketAddr) -> bool {
-        if self.find(address).is_some() {
+    /// The host answered at a new address (new DHCP lease, other network card): its entry, pairing
+    /// included, moves there. Refused if another entry already has that address.
+    pub fn move_host(&mut self, from: SocketAddr, to: SocketAddr) -> bool {
+        if self.find(to).is_some() {
             return false;
         }
-        let Some(host) = self.state.hosts.iter_mut().find(|host| host.server_id.as_deref() == Some(server_id)) else {
+        let Some(host) = self.state.hosts.iter_mut().find(|host| host.address == from) else {
             return false;
         };
-        log::info!("Host {:?} moved from {} to {address}", host.name, host.address);
-        host.address = address;
+        log::info!("Host {:?} moved from {from} to {to}", host.name);
+        host.address = to;
         self.persist();
         true
     }
@@ -154,6 +154,10 @@ impl ClientStore {
 
     pub fn host_name(&self, address: SocketAddr) -> Option<String> {
         self.find(address).map(|host| host.name.clone())
+    }
+
+    pub fn server_id(&self, address: SocketAddr) -> Option<String> {
+        self.find(address)?.server_id.clone()
     }
 
     pub fn secret(&self, address: SocketAddr) -> Option<Key> {
@@ -251,16 +255,16 @@ mod tests {
     }
 
     #[test]
-    fn a_known_host_is_followed_to_its_new_address() {
+    fn a_moved_host_keeps_its_pairing() {
         let mut store = ClientStore::open(None);
         let moved: SocketAddr = "192.168.1.42:47300".parse().unwrap();
         store.add_host("Gaming host", address(), Some("server"));
-        assert!(!store.follow_host("someone-else", moved));
-        assert!(!store.follow_host("server", address()));
-        assert!(store.follow_host("server", moved));
-        assert_eq!(store.hosts()[0].address, moved);
+        store.save_pairing(address(), "server", &[3; 32]);
+        assert!(store.move_host(address(), moved));
+        assert_eq!(store.secret(moved), Some([3; 32]));
+        assert_eq!(store.server_id(moved).as_deref(), Some("server"));
         store.add_host("Other", address(), None);
-        assert!(!store.follow_host("server", address()));
+        assert!(!store.move_host(moved, address()));
     }
 
     #[test]

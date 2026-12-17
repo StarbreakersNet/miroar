@@ -32,6 +32,10 @@ impl CommandError {
     pub fn new(kind: impl Into<String>, message: impl ToString) -> Self {
         Self { kind: kind.into(), message: message.to_string() }
     }
+
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
 }
 
 pub struct Store(Mutex<ClientStore>);

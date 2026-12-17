@@ -49,7 +49,7 @@ Choices that matter:
 - **Zero-copy when the system allows it**: the texture captured by DXGI goes as is to NVENC; the frame decoded by VideoToolbox (an `IOSurface`) goes as is to Metal.
 - **UDP with forward error correction (FEC)** rather than retransmission: a loss is repaired without waiting for a round trip. If it cannot be repaired, the client asks for a keyframe.
 - **Stream window** in three modes: classic window, window without title bar (only the host's picture is visible, to place a 3840 × 1080 stream on half a screen) and fullscreen.
-- **Discovery on the local network (mDNS)**: the server announces `_miroar._tcp` with its id, name and protocol version; the client lists the hosts it hears and adds them in one click. A saved host found at a new address follows it (same id). Pairing still authenticates the host: the announcement is only a hint.
+- **Discovery on the local network (mDNS)**: the server announces `_miroar._tcp` with its id, name and protocol version; the client lists the hosts it hears and adds them in one click. The announcement is only a hint, anyone on the network can send one: a paired host unreachable at its saved address is tried at the address announced with its id, without ever starting a pairing there, and its entry moves only once it has authenticated with the pairing secret.
 - **Local network first.** Remote access will go through a VPN (WireGuard, Tailscale…): Miroar does not traverse NATs itself, but the protocol does not assume a local network (encryption, no broadcast required).
 - **Protected content (DRM)**: it shows as black in the capture, as in Sunshine or OBS. Miroar does not work around it.
 

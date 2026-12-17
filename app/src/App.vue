@@ -13,7 +13,10 @@ import {
 } from "naive-ui";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@/AppLayout.vue";
+import { usePreferencesStore } from "@/stores/preferences";
 import { themeOverrides } from "@/utils/naiveTheme";
+
+usePreferencesStore();
 
 const osTheme = useOsTheme();
 const { locale } = useI18n();

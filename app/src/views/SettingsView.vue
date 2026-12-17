@@ -20,22 +20,31 @@ import {
   RESOLUTION_PRESETS,
 } from "@/models/VideoPreset";
 import { useAppStore } from "@/stores/app";
+import { usePreferencesStore, type LanguagePreference } from "@/stores/preferences";
 import { useStreamStore } from "@/stores/stream";
 import { resolutionLabel } from "@/utils/videoFormat";
 import type { WindowMode, WindowPlacement } from "@/types/Video";
 
 const appStore = useAppStore();
 const streamStore = useStreamStore();
+const preferencesStore = usePreferencesStore();
 const { t } = useI18n();
 
 const WINDOW_MODES: WindowMode[] = ["windowed", "borderless", "fullscreen"];
 const WINDOW_PLACEMENTS: WindowPlacement[] = ["center", "topHalf", "bottomHalf"];
+// Each language is written in itself, whatever the current language
+const LANGUAGE_NAMES: Record<Exclude<LanguagePreference, "system">, string> = {
+  fr: "Français",
+  en: "English",
+};
 
 const resolutionOptions = RESOLUTION_PRESETS.map(resolution => ({
   label: resolutionLabel(resolution),
   value: `${resolution.width}x${resolution.height}`,
 }));
-const fpsOptions = FPS_PRESETS.map(fps => ({ label: `${fps} i/s`, value: fps }));
+const fpsOptions = computed(() =>
+  FPS_PRESETS.map(fps => ({ label: t("settings.fpsValue", { fps }), value: fps }))
+);
 
 const resolutionKey = computed({
   get: () => {
@@ -163,6 +172,18 @@ const decoderSummary = computed(() => {
         </h-form-item>
       </h-form>
       <p class="help-text">{{ t("settings.windowHelp") }}</p>
+    </h-card>
+    <h-card size="small" :title="t('settings.interfaceTitle')">
+      <h-form label-placement="left" label-width="auto">
+        <h-form-item :label="t('settings.language')">
+          <h-radio-group v-model:value="preferencesStore.language">
+            <h-radio-button value="system">{{ t("settings.systemLanguage") }}</h-radio-button>
+            <h-radio-button v-for="(name, code) in LANGUAGE_NAMES" :key="code" :value="code">
+              {{ name }}
+            </h-radio-button>
+          </h-radio-group>
+        </h-form-item>
+      </h-form>
     </h-card>
     <update-card />
   </h-flex>

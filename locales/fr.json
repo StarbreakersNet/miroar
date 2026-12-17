@@ -2,7 +2,8 @@
   "app": {
     "nav": {
       "hosts": "Hôtes",
-      "settings": "Réglages"
+      "settings": "Réglages",
+      "logs": "Journaux"
     },
     "hosts": {
       "addTitle": "Ajouter un hôte",
@@ -48,7 +49,11 @@
         "bottomHalf": "Moitié basse"
       },
       "showStats": "Statistiques sur le flux",
-      "audio": "Son de l'hôte"
+      "audio": "Son de l'hôte",
+      "fpsValue": "{fps} i/s",
+      "interfaceTitle": "Interface",
+      "language": "Langue",
+      "systemLanguage": "Celle du système"
     },
     "errors": {
       "invalidAddress": "Adresse invalide : \"{address}\"",
@@ -64,7 +69,9 @@
       "streamEnded": "\"{address}\" a arrêté le flux",
       "protocol": "Réponse inattendue de \"{address}\"",
       "output": "Impossible d'afficher le flux de \"{address}\" sur ce client",
-      "updateFailed": "Mise à jour impossible : {detail}"
+      "updateFailed": "Mise à jour impossible : {detail}",
+      "notConnected": "Aucun hôte connecté",
+      "hostLogsUnavailable": "L'hôte n'a pas envoyé ses journaux"
     },
     "pairing": {
       "title": "Appairer ce client",
@@ -121,6 +128,35 @@
         "checksumMismatch": "La mise à jour téléchargée est abîmée (empreinte incorrecte) : elle a été écartée.",
         "installFailed": "L'installation de la mise à jour a échoué.",
         "nothingToInstall": "Aucune mise à jour prête."
+      }
+    },
+    "common": {
+      "copied": "Copié",
+      "copyFailed": "Copie impossible : sélectionnez le texte et copiez-le à la main."
+    },
+    "logs": {
+      "client": "Client",
+      "host": "Hôte",
+      "follow": "Suivre",
+      "search": "Rechercher",
+      "loadOlder": "Plus ancien",
+      "copyVisible": "Copier",
+      "copied": "Lignes affichées copiées",
+      "lineCount": "Aucune ligne | {n} ligne | {n} lignes",
+      "lineCountFiltered": "{n} sur {total} lignes",
+      "empty": "Aucune ligne pour l'instant",
+      "noMatch": "Aucune ligne ne correspond aux filtres",
+      "hostNotConnected": "Regardez un hôte pour lire ses journaux : ils sont lus à la demande, sur l'hôte lui-même.",
+      "hostOffline": "Hôte déconnecté",
+      "errors": {
+        "host": "L'hôte n'a pas répondu à temps.",
+        "read": "Lecture des journaux impossible."
+      },
+      "level": {
+        "error": "Erreurs",
+        "warn": "Avertissements",
+        "info": "Infos",
+        "debug": "Débogage"
       }
     }
   }

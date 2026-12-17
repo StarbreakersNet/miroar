@@ -1,23 +1,28 @@
-//! En-tête des paquets UDP, en gros-boutiste.
+//! Datagrammes UDP : en-tête en clair (gros-boutiste), charge chiffrée, étiquette d'authentification.
 //!
 //! | Octets | Champ |
 //! |---|---|
 //! | 0..2 | `b"MR"` |
 //! | 2 | version du protocole |
-//! | 3 | type de paquet |
+//! | 3 | type : 1 vidéo, 2 son |
 //! | 4 | drapeaux (bit 0 : image clé) |
 //! | 5 | réservé, à 0 |
-//! | 6..10 | numéro de l'image |
-//! | 10..12 | numéro du fragment dans l'image |
-//! | 12..14 | nombre de fragments de l'image |
-//! | 14..22 | instant de la capture sur le serveur, en microsecondes |
+//! | 6..10 | numéro de l'image (ou du paquet de son) |
+//! | 10..14 | taille de l'image, en octets |
+//! | 14..16 | numéro du fragment : données d'abord, puis parité (FEC) |
+//! | 16..18 | nombre de fragments de données |
+//! | 18..20 | nombre de fragments de parité |
+//! | 20..28 | instant de la capture sur le serveur, en microsecondes (horloge du serveur) |
+//!
+//! Suivent le fragment, chiffré en AES-256-GCM avec l'en-tête comme données associées,
+//! puis les 16 octets de l'étiquette (voir `crypto`).
 
 use std::fmt;
 
 use crate::PROTOCOL_VERSION;
 
 pub const MAGIC: [u8; 2] = *b"MR";
-pub const HEADER_LEN: usize = 22;
+pub const HEADER_LEN: usize = 28;
 
 const FLAG_KEYFRAME: u8 = 1;
 
@@ -25,6 +30,7 @@ const FLAG_KEYFRAME: u8 = 1;
 #[repr(u8)]
 pub enum PacketKind {
     Video = 1,
+    Audio = 2,
 }
 
 impl TryFrom<u8> for PacketKind {
@@ -33,6 +39,7 @@ impl TryFrom<u8> for PacketKind {
     fn try_from(value: u8) -> Result<Self, Self::Error> {
         match value {
             1 => Ok(Self::Video),
+            2 => Ok(Self::Audio),
             other => Err(PacketError::UnknownKind(other)),
         }
     }
@@ -43,8 +50,10 @@ pub struct PacketHeader {
     pub kind: PacketKind,
     pub is_keyframe: bool,
     pub frame_index: u32,
-    pub fragment_index: u16,
-    pub fragment_count: u16,
+    pub frame_len: u32,
+    pub shard_index: u16,
+    pub data_shards: u16,
+    pub parity_shards: u16,
     pub capture_time_us: u64,
 }
 
@@ -54,19 +63,21 @@ pub enum PacketError {
     BadMagic,
     UnsupportedVersion(u8),
     UnknownKind(u8),
-    InvalidFragment { index: u16, count: u16 },
+    InvalidShard { index: u16, data: u16, parity: u16 },
 }
 
 impl fmt::Display for PacketError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::TooShort(len) => write!(f, "paquet trop court ({len} octets, {HEADER_LEN} au moins)"),
+            Self::TooShort(len) => write!(f, "paquet trop court ({len} octets)"),
             Self::BadMagic => write!(f, "paquet étranger à Miroar"),
             Self::UnsupportedVersion(version) => {
                 write!(f, "version du protocole {version}, {PROTOCOL_VERSION} attendue")
             }
             Self::UnknownKind(kind) => write!(f, "type de paquet inconnu ({kind})"),
-            Self::InvalidFragment { index, count } => write!(f, "fragment {index} sur {count}"),
+            Self::InvalidShard { index, data, parity } => {
+                write!(f, "fragment {index} sur {data} de données et {parity} de parité")
+            }
         }
     }
 }
@@ -74,6 +85,10 @@ impl fmt::Display for PacketError {
 impl std::error::Error for PacketError {}
 
 impl PacketHeader {
+    pub fn total_shards(&self) -> u16 {
+        self.data_shards + self.parity_shards
+    }
+
     pub fn write_to(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&MAGIC);
         out.push(PROTOCOL_VERSION);
@@ -81,90 +96,98 @@ impl PacketHeader {
         out.push(if self.is_keyframe { FLAG_KEYFRAME } else { 0 });
         out.push(0);
         out.extend_from_slice(&self.frame_index.to_be_bytes());
-        out.extend_from_slice(&self.fragment_index.to_be_bytes());
-        out.extend_from_slice(&self.fragment_count.to_be_bytes());
+        out.extend_from_slice(&self.frame_len.to_be_bytes());
+        out.extend_from_slice(&self.shard_index.to_be_bytes());
+        out.extend_from_slice(&self.data_shards.to_be_bytes());
+        out.extend_from_slice(&self.parity_shards.to_be_bytes());
         out.extend_from_slice(&self.capture_time_us.to_be_bytes());
     }
 
-    /// Lit l'en-tête d'un datagramme et renvoie le reste, la charge utile.
-    pub fn parse(datagram: &[u8]) -> Result<(Self, &[u8]), PacketError> {
-        let Some((header, payload)) = datagram.split_first_chunk::<HEADER_LEN>() else {
-            return Err(PacketError::TooShort(datagram.len()));
-        };
+    pub fn parse(header: &[u8; HEADER_LEN]) -> Result<Self, PacketError> {
         if header[0..2] != MAGIC {
             return Err(PacketError::BadMagic);
         }
         if header[2] != PROTOCOL_VERSION {
             return Err(PacketError::UnsupportedVersion(header[2]));
         }
-        let kind = PacketKind::try_from(header[3])?;
-        let fragment_index = u16::from_be_bytes([header[10], header[11]]);
-        let fragment_count = u16::from_be_bytes([header[12], header[13]]);
-        if fragment_index >= fragment_count {
-            return Err(PacketError::InvalidFragment { index: fragment_index, count: fragment_count });
-        }
         let parsed = Self {
-            kind,
+            kind: PacketKind::try_from(header[3])?,
             is_keyframe: header[4] & FLAG_KEYFRAME != 0,
-            frame_index: u32::from_be_bytes([header[6], header[7], header[8], header[9]]),
-            fragment_index,
-            fragment_count,
-            capture_time_us: u64::from_be_bytes(header[14..22].try_into().expect("8 octets")),
+            frame_index: u32::from_be_bytes(array(&header[6..10])),
+            frame_len: u32::from_be_bytes(array(&header[10..14])),
+            shard_index: u16::from_be_bytes(array(&header[14..16])),
+            data_shards: u16::from_be_bytes(array(&header[16..18])),
+            parity_shards: u16::from_be_bytes(array(&header[18..20])),
+            capture_time_us: u64::from_be_bytes(array(&header[20..28])),
         };
-        Ok((parsed, payload))
+        let total = u32::from(parsed.data_shards) + u32::from(parsed.parity_shards);
+        if parsed.data_shards == 0 || u32::from(parsed.shard_index) >= total || total > u32::from(u16::MAX) {
+            return Err(PacketError::InvalidShard {
+                index: parsed.shard_index,
+                data: parsed.data_shards,
+                parity: parsed.parity_shards,
+            });
+        }
+        Ok(parsed)
     }
+}
+
+fn array<const N: usize>(bytes: &[u8]) -> [u8; N] {
+    bytes.try_into().expect("tranche de la bonne taille")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sample() -> PacketHeader {
+    pub(crate) fn sample() -> PacketHeader {
         PacketHeader {
             kind: PacketKind::Video,
             is_keyframe: true,
             frame_index: 0x0102_0304,
-            fragment_index: 2,
-            fragment_count: 7,
+            frame_len: 5000,
+            shard_index: 2,
+            data_shards: 4,
+            parity_shards: 1,
             capture_time_us: 0x0A0B_0C0D_0E0F_1011,
         }
     }
 
+    fn bytes(header: &PacketHeader) -> [u8; HEADER_LEN] {
+        let mut out = Vec::new();
+        header.write_to(&mut out);
+        out.try_into().unwrap()
+    }
+
     #[test]
-    fn round_trips_with_payload() {
-        let mut datagram = Vec::new();
-        sample().write_to(&mut datagram);
-        assert_eq!(datagram.len(), HEADER_LEN);
-        datagram.extend_from_slice(b"hevc");
-        assert_eq!(PacketHeader::parse(&datagram), Ok((sample(), &b"hevc"[..])));
+    fn round_trips() {
+        assert_eq!(PacketHeader::parse(&bytes(&sample())), Ok(sample()));
     }
 
     #[test]
     fn writes_big_endian() {
-        let mut datagram = Vec::new();
-        sample().write_to(&mut datagram);
-        assert_eq!(&datagram[..10], &[b'M', b'R', PROTOCOL_VERSION, 1, 1, 0, 1, 2, 3, 4]);
+        assert_eq!(&bytes(&sample())[..10], &[b'M', b'R', PROTOCOL_VERSION, 1, 1, 0, 1, 2, 3, 4]);
     }
 
     #[test]
-    fn rejects_short_foreign_and_newer_packets() {
-        let mut datagram = Vec::new();
-        sample().write_to(&mut datagram);
-        assert_eq!(PacketHeader::parse(&datagram[..5]), Err(PacketError::TooShort(5)));
-
-        let mut foreign = datagram.clone();
+    fn rejects_foreign_and_newer_packets() {
+        let mut foreign = bytes(&sample());
         foreign[0] = b'X';
         assert_eq!(PacketHeader::parse(&foreign), Err(PacketError::BadMagic));
 
-        let mut newer = datagram.clone();
+        let mut newer = bytes(&sample());
         newer[2] = PROTOCOL_VERSION + 1;
         assert_eq!(PacketHeader::parse(&newer), Err(PacketError::UnsupportedVersion(PROTOCOL_VERSION + 1)));
     }
 
     #[test]
-    fn rejects_fragment_out_of_range() {
-        let mut datagram = Vec::new();
-        PacketHeader { fragment_index: 7, ..sample() }.write_to(&mut datagram);
-        assert_eq!(PacketHeader::parse(&datagram), Err(PacketError::InvalidFragment { index: 7, count: 7 }));
+    fn rejects_shard_out_of_range() {
+        let header = PacketHeader { shard_index: 5, ..sample() };
+        assert_eq!(
+            PacketHeader::parse(&bytes(&header)),
+            Err(PacketError::InvalidShard { index: 5, data: 4, parity: 1 })
+        );
+        let header = PacketHeader { data_shards: 0, shard_index: 0, ..sample() };
+        assert!(PacketHeader::parse(&bytes(&header)).is_err());
     }
 }

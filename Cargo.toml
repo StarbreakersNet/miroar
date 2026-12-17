@@ -17,6 +17,7 @@ undocumented_unsafe_blocks = "warn"
 [workspace.dependencies]
 miroar-protocol = { path = "protocol" }
 miroar-client-core = { path = "client-core" }
+miroar-server = { path = "server" }
 miroar-logging = { path = "logging" }
 miroar-update = { path = "update" }
 log = "0.4.35"

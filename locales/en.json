@@ -3,7 +3,8 @@
     "nav": {
       "hosts": "Hosts",
       "settings": "Settings",
-      "logs": "Logs"
+      "logs": "Logs",
+      "status": "Status"
     },
     "hosts": {
       "addTitle": "Add a host",
@@ -74,7 +75,11 @@
       "output": "Can't show the stream from \"{address}\" on this client",
       "updateFailed": "Update failed: {detail}",
       "notConnected": "No host connected",
-      "hostLogsUnavailable": "The host did not send its logs"
+      "hostLogsUnavailable": "The host did not send its logs",
+      "hostBusy": "A client is watching this host: try again once it is done.",
+      "saveFailed": "Settings not saved: {detail}",
+      "startAtLoginFailed": "Cannot change the start at sign-in: {detail}",
+      "checkFailed": "Check failed to run: {detail}"
     },
     "pairing": {
       "title": "Pair this client",
@@ -144,7 +149,8 @@
           "fixed": "Fixed",
           "security": "Security"
         }
-      }
+      },
+      "hostHelp": "On the host, a ready version installs on its own as soon as no client is watching, if automatic installation is on in the settings above."
     },
     "common": {
       "copied": "Copied",
@@ -174,6 +180,62 @@
         "info": "Info",
         "debug": "Debug"
       }
+    },
+    "tray": {
+      "open": "Open Miroar",
+      "quit": "Quit",
+      "ready": "Ready, waiting for a client",
+      "notListening": "Not listening: see the window",
+      "watching": "Watched by {name}"
+    },
+    "hostStatus": {
+      "address": "Address to type on the client",
+      "addressUnknown": "Unknown (no network?)",
+      "listening": "Ready",
+      "notListening": "Not listening",
+      "starting": "Starting…",
+      "testPattern": "Test pattern",
+      "listenError": "Cannot listen on port {port}: another program may be using it (the old Miroar server?).",
+      "retry": "Try again",
+      "trayHelp": "Miroar stays in the notification area when this window is closed: clients can still watch this host. To stop it, use Quit in its icon's menu.",
+      "sessionTitle": "Stream",
+      "noSession": "No client is watching this host.",
+      "watchedBy": "Watched by {name}",
+      "waitingStream": "Connected, waiting for the stream…",
+      "clientsTitle": "Paired clients",
+      "noClients": "No paired client: the first one to connect shows a 6-digit code here, to type on the client.",
+      "forget": "Forget",
+      "forgetHelp": "A forgotten client will have to pair again with a code."
+    },
+    "hostPairing": {
+      "title": "Pair a client",
+      "help": "Type this code on the client that wants to watch this host:",
+      "expiry": "The code is only valid for this request.",
+      "hide": "Hide"
+    },
+    "hostCheck": {
+      "title": "Hardware check",
+      "help": "Captures the screen, encodes it and records the sound for a few seconds, without a client, to see what works. The details are also in the logs.",
+      "run": "Check",
+      "video": "Video",
+      "audio": "Sound",
+      "ok": "OK",
+      "failed": "failed"
+    },
+    "hostSettings": {
+      "title": "Host",
+      "name": "Name shown to clients",
+      "port": "Port",
+      "display": "Captured display",
+      "maxBitrate": "Maximum bitrate",
+      "audio": "Computer sound",
+      "startAtLogin": "Start at sign-in",
+      "autoUpdate": "Install updates automatically",
+      "testPattern": "Test pattern (no NVIDIA card)",
+      "help": "The port changes at once; the display, bitrate and sound apply to the next stream. Display: 0 for the first one, in Windows order. Test pattern: a moving picture instead of the screen, to try the network and pairing.",
+      "discard": "Cancel",
+      "save": "Save",
+      "saved": "Settings saved"
     }
   }
 }

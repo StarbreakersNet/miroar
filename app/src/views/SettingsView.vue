@@ -12,6 +12,7 @@ import HRadioGroup from "@/components/c/hRadioGroup.vue";
 import HSelect from "@/components/c/hSelect.vue";
 import HSwitch from "@/components/c/hSwitch.vue";
 import HText from "@/components/c/hText.vue";
+import LanguageCard from "@/components/LanguageCard.vue";
 import UpdateCard from "@/components/UpdateCard.vue";
 import {
   BITRATE_MAX_MBPS,
@@ -22,23 +23,16 @@ import {
   RESOLUTION_PRESETS,
 } from "@/models/VideoPreset";
 import { useAppStore } from "@/stores/app";
-import { usePreferencesStore, type LanguagePreference } from "@/stores/preferences";
 import { useStreamStore } from "@/stores/stream";
 import { resolutionLabel } from "@/utils/videoFormat";
 import type { WindowMode, WindowPlacement } from "@/types/Video";
 
 const appStore = useAppStore();
 const streamStore = useStreamStore();
-const preferencesStore = usePreferencesStore();
 const { t } = useI18n();
 
 const WINDOW_MODES: WindowMode[] = ["windowed", "borderless", "fullscreen"];
 const WINDOW_PLACEMENTS: WindowPlacement[] = ["remembered", "center", "topHalf", "bottomHalf"];
-// Each language is written in itself, whatever the current language
-const LANGUAGE_NAMES: Record<Exclude<LanguagePreference, "system">, string> = {
-  fr: "Français",
-  en: "English",
-};
 
 const resolutionOptions = RESOLUTION_PRESETS.map(resolution => ({
   label: resolutionLabel(resolution),
@@ -195,18 +189,7 @@ const decoderSummary = computed(() => {
       </h-form>
       <p class="help-text">{{ t("settings.windowHelp") }}</p>
     </h-card>
-    <h-card size="small" :title="t('settings.interfaceTitle')">
-      <h-form label-placement="left" label-width="auto">
-        <h-form-item :label="t('settings.language')">
-          <h-radio-group v-model:value="preferencesStore.language">
-            <h-radio-button value="system">{{ t("settings.systemLanguage") }}</h-radio-button>
-            <h-radio-button v-for="(name, code) in LANGUAGE_NAMES" :key="code" :value="code">
-              {{ name }}
-            </h-radio-button>
-          </h-radio-group>
-        </h-form-item>
-      </h-form>
-    </h-card>
+    <language-card />
     <update-card />
   </h-flex>
 </template>

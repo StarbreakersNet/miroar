@@ -35,7 +35,8 @@ export const useUpdateStore = defineStore("update", () => {
       await clientCore.installUpdate();
     } catch (error) {
       const detail = isCommandError(error) ? error.message : String(error);
-      message.error(i18n.global.t("errors.updateFailed", { detail }));
+      const key = isCommandError(error) && error.kind === "hostBusy" ? "hostBusy" : "updateFailed";
+      message.error(i18n.global.t(`errors.${key}`, { detail }));
     }
   }
 

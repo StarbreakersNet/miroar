@@ -5,15 +5,21 @@ import HCard from "@/components/c/hCard.vue";
 import HTabPane from "@/components/c/hTabPane.vue";
 import HTabs from "@/components/c/hTabs.vue";
 import LogPanel from "@/components/LogPanel.vue";
+import { useAppStore } from "@/stores/app";
 import type { LogSide } from "@/types/Log";
 
+const appStore = useAppStore();
 const { t } = useI18n();
 
 const side = ref<LogSide>("client");
 </script>
 
 <template>
-  <h-card size="small">
+  <!-- The host has only its own logs; a client also reads those of the host it watches -->
+  <h-card v-if="appStore.isHost" size="small">
+    <log-panel side="host" />
+  </h-card>
+  <h-card v-else size="small">
     <h-tabs v-model:value="side" animated type="line">
       <h-tab-pane name="client" :tab="t('logs.client')">
         <log-panel side="client" />

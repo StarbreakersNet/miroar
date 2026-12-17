@@ -3,19 +3,23 @@
 use std::io;
 use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use miroar_protocol::capabilities::negotiate;
-use miroar_protocol::control::{Channel, ChannelWriter, ClientMessage, ErrorKind, ServerMessage, StreamRequest};
-use miroar_protocol::crypto::PacketCipher;
-use miroar_protocol::handshake::{self, Identity};
+use miroar_protocol::control::{
+    Channel, ChannelWriter, ClientMessage, ErrorKind, HostStats, ServerMessage, StreamRequest,
+};
+use miroar_protocol::crypto::{Key, PacketCipher};
+use miroar_protocol::handshake::{self, Identity, PairingStore};
 use miroar_protocol::now_us;
+use miroar_protocol::video::VideoFormat;
+use serde::Serialize;
 
 use crate::config::ServerConfig;
 use crate::media::{MediaBackend, MediaError};
-use crate::store::ServerStore;
+use crate::store::{PairedClient, ServerStore};
 use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, Worker};
 
 const BUSY_GRACE: Duration = Duration::from_secs(2);
@@ -23,38 +27,127 @@ const BUSY_GRACE: Duration = Duration::from_secs(2);
 const LOG_PAGE_BYTES: usize = 24 * 1024;
 const BUSY_POLL: Duration = Duration::from_millis(20);
 
-/// Shows the pairing code to the host's user.
-pub type PinDisplay = Arc<dyn Fn(&str) + Send + Sync>;
+/// What the host's user sees: the pairing code, who is watching, the host statistics.
+/// Called from the session threads.
+pub trait HostEvents: Send + Sync {
+    fn pin_shown(&self, pin: &str);
+
+    /// The code shown by `pin_shown` is no longer expected, whether pairing succeeded or not.
+    fn pairing_ended(&self) {}
+
+    /// Who is watching (`Server::active_session`) or whether the host listens changed.
+    fn status_changed(&self) {}
+
+    fn host_stats(&self, _stats: &HostStats) {}
+}
+
+/// A closure only shows the pairing code (console server, tests).
+impl<F: Fn(&str) + Send + Sync> HostEvents for F {
+    fn pin_shown(&self, pin: &str) {
+        self(pin);
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveSession {
+    pub client_name: String,
+    pub address: Option<SocketAddr>,
+    /// `None` until the client starts the stream.
+    pub format: Option<VideoFormat>,
+    pub has_audio: bool,
+}
 
 pub struct Server {
-    config: ServerConfig,
-    backend: Arc<dyn MediaBackend>,
+    config: RwLock<ServerConfig>,
+    backend: RwLock<Arc<dyn MediaBackend>>,
     store: Arc<Mutex<ServerStore>>,
-    show_pin: PinDisplay,
+    events: Arc<dyn HostEvents>,
     is_busy: Arc<AtomicBool>,
+    session: Mutex<Option<ActiveSession>>,
 }
 
 type Writer = Arc<Mutex<ChannelWriter<TcpStream>>>;
 
 impl Server {
-    pub fn new(config: ServerConfig, backend: Arc<dyn MediaBackend>, store: ServerStore, show_pin: PinDisplay) -> Self {
+    pub fn new(
+        config: ServerConfig,
+        backend: Arc<dyn MediaBackend>,
+        store: ServerStore,
+        events: Arc<dyn HostEvents>,
+    ) -> Self {
         Self {
-            config,
-            backend,
+            config: RwLock::new(config),
+            backend: RwLock::new(backend),
             store: Arc::new(Mutex::new(store)),
-            show_pin,
+            events,
             is_busy: Arc::new(AtomicBool::new(false)),
+            session: Mutex::new(None),
         }
     }
 
     /// Accepts clients until the listening socket fails.
     pub fn serve(self: Arc<Self>, listener: TcpListener) -> io::Result<()> {
+        self.serve_until(listener, &AtomicBool::new(false))
+    }
+
+    /// Like `serve`, until `stop` is set: the next connection then ends the loop
+    /// unanswered, which is how a waiting `accept` is woken up.
+    pub fn serve_until(self: Arc<Self>, listener: TcpListener, stop: &AtomicBool) -> io::Result<()> {
         for stream in listener.incoming() {
+            if stop.load(Ordering::Acquire) {
+                break;
+            }
             let stream = stream?;
             let server = self.clone();
             thread::spawn(move || server.handle(stream));
         }
         Ok(())
+    }
+
+    pub fn config(&self) -> ServerConfig {
+        self.config.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Takes effect from the next session (name) or the next stream (display, bitrate cap, audio).
+    pub fn set_config(&self, config: ServerConfig, backend: Option<Arc<dyn MediaBackend>>) {
+        *self.config.write().unwrap_or_else(|e| e.into_inner()) = config;
+        if let Some(backend) = backend {
+            *self.backend.write().unwrap_or_else(|e| e.into_inner()) = backend;
+        }
+    }
+
+    pub fn backend(&self) -> Arc<dyn MediaBackend> {
+        self.backend.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn active_session(&self) -> Option<ActiveSession> {
+        self.session().clone()
+    }
+
+    pub fn paired_clients(&self) -> Vec<PairedClient> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner()).clients().to_vec()
+    }
+
+    /// The client will have to pair again; a session it has open goes on.
+    pub fn forget_client(&self, id: &str) {
+        self.store.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+    }
+
+    fn session(&self) -> MutexGuard<'_, Option<ActiveSession>> {
+        self.session.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn set_session(&self, session: Option<ActiveSession>) {
+        *self.session() = session;
+        self.events.status_changed();
+    }
+
+    fn update_session(&self, update: impl FnOnce(&mut ActiveSession)) {
+        if let Some(session) = self.session().as_mut() {
+            update(session);
+        }
+        self.events.status_changed();
     }
 
     fn handle(&self, stream: TcpStream) {
@@ -68,19 +161,22 @@ impl Server {
             let _ = channel.send(&ServerMessage::Error { kind: ErrorKind::Busy });
             return log::info!("Refused client {peer:?}: another client is already watching");
         }
-        if let Err(error) = self.session(channel, peer) {
+        if let Err(error) = self.run_session(channel, peer) {
             log::info!("Session with {peer:?} ended: {error}");
+        }
+        if self.session().is_some() {
+            self.set_session(None);
         }
         self.is_busy.store(false, Ordering::Release);
     }
 
-    /// Reserves the host to install an update: no client is watching, and a client
-    /// arriving during the installation is refused as if the host were busy.
-    pub fn reserve_for_update(&self) -> bool {
+    /// Reserves the host while it installs an update or runs a check: no client is
+    /// watching, and a client arriving meanwhile is refused as if the host were busy.
+    pub fn reserve(&self) -> bool {
         self.is_busy.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok()
     }
 
-    pub fn end_update_reservation(&self) {
+    pub fn end_reservation(&self) {
         self.is_busy.store(false, Ordering::Release);
     }
 
@@ -99,18 +195,28 @@ impl Server {
         }
     }
 
-    fn session(&self, mut channel: Channel<TcpStream>, peer: Option<SocketAddr>) -> Result<(), String> {
+    fn run_session(&self, mut channel: Channel<TcpStream>, peer: Option<SocketAddr>) -> Result<(), String> {
         let me = Identity {
             id: self.store.lock().unwrap_or_else(|e| e.into_inner()).server_id().to_owned(),
-            name: self.config.display_name(),
+            name: self.config().display_name(),
         };
-        let outcome = {
-            let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
-            let show_pin = self.show_pin.clone();
-            handshake::server_handshake(&mut channel, &me, &mut *store, &mut |pin| show_pin(pin))
-                .map_err(|error| error.to_string())?
-        };
+        let mut is_pin_shown = false;
+        let events = self.events.clone();
+        let outcome = handshake::server_handshake(&mut channel, &me, &mut LockedStore(&self.store), &mut |pin| {
+            is_pin_shown = true;
+            events.pin_shown(pin);
+        });
+        if is_pin_shown {
+            self.events.pairing_ended();
+        }
+        let outcome = outcome.map_err(|error| error.to_string())?;
         log::info!("Client {:?} connected from {peer:?}", outcome.client.name);
+        self.set_session(Some(ActiveSession {
+            client_name: outcome.client.name.clone(),
+            address: peer,
+            format: None,
+            has_audio: false,
+        }));
         let (mut reader, writer) = channel.split();
         let writer: Writer = Arc::new(Mutex::new(writer));
         let cipher = PacketCipher::new(&outcome.keys.media);
@@ -126,10 +232,17 @@ impl Server {
                     match started {
                         Ok((reply, started_workers)) => {
                             workers = started_workers;
+                            if let ServerMessage::StreamStarted { format, audio, .. } = &reply {
+                                self.update_session(|session| {
+                                    session.format = Some(*format);
+                                    session.has_audio = audio.is_some();
+                                });
+                            }
                             send(&writer, &reply);
                         }
                         Err(error) => {
                             log::error!("Cannot start stream: {error}");
+                            self.update_session(|session| session.format = None);
                             send(&writer, &ServerMessage::Error { kind: error_kind(&error) });
                         }
                     }
@@ -155,9 +268,10 @@ impl Server {
         keyframe_requested: &Arc<AtomicBool>,
         writer: &Writer,
     ) -> Result<(ServerMessage, Vec<Worker>), MediaError> {
+        let config = self.config();
         let mut wanted = negotiate(&request.format, &request.capabilities);
-        wanted.bitrate_kbps = wanted.bitrate_kbps.min(self.config.max_bitrate_kbps);
-        let video = self.backend.open_video(&wanted)?;
+        wanted.bitrate_kbps = wanted.bitrate_kbps.min(config.max_bitrate_kbps);
+        let video = self.backend().open_video(&wanted)?;
         let format = negotiate(&video.format(), &request.capabilities);
         let color = video.source_color();
         log::info!("Streaming to {udp_peer}: {format:?}, display {color:?}");
@@ -170,10 +284,10 @@ impl Server {
             request.parity_percent,
             keyframe_requested.clone(),
             on_error.clone(),
-            stats_handler(writer.clone()),
+            stats_handler(writer.clone(), self.events.clone()),
         );
-        let audio = if request.audio && self.config.audio {
-            match self.backend.open_audio() {
+        let audio = if request.audio && config.audio {
+            match self.backend().open_audio() {
                 Ok(audio) => {
                     let audio_format = audio.format();
                     let sender = PacketSender::new(socket()?, udp_peer, cipher.clone());
@@ -193,6 +307,20 @@ impl Server {
     }
 }
 
+/// Locked for each read or write only: pairing waits for the user to type the code, and the
+/// paired clients must stay readable meanwhile (the app's status page).
+struct LockedStore<'a>(&'a Mutex<ServerStore>);
+
+impl PairingStore for LockedStore<'_> {
+    fn secret(&self, client_id: &str) -> Option<Key> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).secret(client_id)
+    }
+
+    fn save(&mut self, client: &Identity, secret: Key) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).save(client, secret);
+    }
+}
+
 fn send(writer: &Writer, message: &ServerMessage) {
     if let Err(error) = writer.lock().unwrap_or_else(|e| e.into_inner()).send(message) {
         log::warn!("Cannot send to client: {error}");
@@ -206,8 +334,11 @@ fn error_kind(error: &MediaError) -> ErrorKind {
     }
 }
 
-fn stats_handler(writer: Writer) -> StatsHandler {
-    Box::new(move |stats| send(&writer, &ServerMessage::HostStats(stats)))
+fn stats_handler(writer: Writer, events: Arc<dyn HostEvents>) -> StatsHandler {
+    Box::new(move |stats| {
+        events.host_stats(&stats);
+        send(&writer, &ServerMessage::HostStats(stats));
+    })
 }
 
 fn error_handler(writer: Writer) -> ErrorHandler {

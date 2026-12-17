@@ -55,6 +55,11 @@ impl ServerStore {
         &self.state.clients
     }
 
+    pub fn remove(&mut self, client_id: &str) {
+        self.state.clients.retain(|client| client.id != client_id);
+        self.persist();
+    }
+
     fn persist(&self) {
         let Some(path) = &self.path else {
             return;
@@ -127,6 +132,8 @@ mod tests {
         let reopened = ServerStore::open(Some(path.clone()));
         assert_eq!(reopened.server_id(), store.server_id());
         assert_eq!(reopened.secret("mac"), Some([7; 32]));
+        store.remove("mac");
+        assert_eq!(ServerStore::open(Some(path.clone())).secret("mac"), None);
         fs::remove_file(path).unwrap();
     }
 }

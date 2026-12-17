@@ -24,7 +24,6 @@ dirs = "7.0.0"
 log.workspace = true
 miroar-logging.workspace = true
 miroar-protocol.workspace = true
-miroar-update.workspace = true
 quinn-udp = { version = "0.6.3", default-features = false, features = ["log"] }
 serde.workspace = true
 serde_json.workspace = true

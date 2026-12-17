@@ -13,7 +13,40 @@ permissions:
   contents: read
 
 jobs:
+  # The release notes are the CHANGELOG.md section of the version: without it,
+  # nothing is built (see README > Releases)
+  notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.notes.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: notes
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          fi
+          awk -v heading="## [$tag]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::no \"## [$tag]\" section in CHANGELOG.md: rename \"## [Unreleased]\" to this version first"
+            exit 1
+          fi
+          cat release-notes.md
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+
   checks:
+    needs: notes
     uses: ./.github/workflows/checks.yml
 
   build:
@@ -27,7 +60,7 @@ jobs:
 
   release:
     name: Release
-    needs: build
+    needs: [notes, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -37,22 +70,20 @@ jobs:
         with:
           path: artifacts
       - run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            tag="$GITHUB_REF_NAME"
-          else
-            tag=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-          fi
+          tag="${{ needs.notes.outputs.tag }}"
           files=(
             artifacts/Miroar-Server-Windows/Miroar-Server-Windows.zip
             artifacts/Miroar-macOS/Miroar-macOS.zip
           )
           (cd artifacts && sha256sum */Miroar-* | sed 's#  [^/]*/#  #') > artifacts/SHA256SUMS
           files+=(artifacts/SHA256SUMS)
+          notes=artifacts/release-notes/release-notes.md
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber
+            gh release edit "$tag" --notes-file "$notes"
           else
             gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" \
-              --title "v$tag" --generate-notes
+              --title "v$tag" --notes-file "$notes"
           fi
         env:
           GH_TOKEN: ${{ github.token }}

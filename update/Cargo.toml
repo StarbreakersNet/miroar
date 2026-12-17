@@ -1,12 +1,12 @@
-# Mises à jour du serveur et du client : même format de Release (zips et
-# SHA256SUMS), même installation. Ne dépend ni de Tauri ni d'un système.
+# Server and client updates: same release format (zips and
+# SHA256SUMS), same installation. Depends neither on Tauri nor on a system.
 [package]
 name = "miroar-update"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Mises à jour de Miroar : Releases GitHub, empreintes SHA-256, remplacement des programmes"
+description = "Miroar updates: GitHub releases, SHA-256 checksums, program replacement"
 
 [lints]
 workspace = true

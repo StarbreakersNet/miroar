@@ -1,58 +1,58 @@
-# Commits et PR
+# Commits and PRs
 
-Miroar suit [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/) : chaque message de commit, et chaque titre de PR, commence par un type qui dit ce que fait le changement. La CI le vérifie (workflow `checks`, script `scripts/check-commits.mjs`).
+Miroar follows [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): every commit message, and every PR title, starts with a type that says what the change does. CI checks it (the `checks` workflow, script `scripts/check-commits.mjs`).
 
 ## Format
 
 ```
-type(portée): description
+type(scope): description
 
-Corps, facultatif : pourquoi ce changement, ce qu'il faut savoir pour le relire.
+Body, optional: why this change, what to know to review it.
 
-BREAKING CHANGE: ce qui casse, et comment s'adapter.
+BREAKING CHANGE: what breaks, and how to adapt.
 ```
 
-- **type** : en anglais, en minuscules, dans la liste ci-dessous.
-- **portée** : facultative, en minuscules, dans la liste ci-dessous.
-- **description** : en français, à l'impératif ou au présent, sans majuscule au début (sauf un nom propre) ni point à la fin, 72 caractères au plus pour toute la ligne. Elle dit ce que fait le commit, pas comment.
-- `!` après le type ou la portée (`feat(protocol)!: …`) signale un changement incompatible : configuration à réécrire, protocole réseau changé (les deux machines doivent être à jour), commande retirée. Le corps l'explique avec `BREAKING CHANGE:`.
+- **type**: in English, lowercase, from the list below.
+- **scope**: optional, lowercase, from the list below.
+- **description**: in French, imperative or present tense, no capital letter at the start (except a proper noun) and no period at the end, 72 characters at most for the whole line. It says what the commit does, not how. The body is in French too.
+- `!` after the type or the scope (`feat(protocol)!: …`) flags an incompatible change: configuration to rewrite, network protocol changed (both machines must be up to date), command removed. The body explains it with `BREAKING CHANGE:`.
 
 ## Types
 
-| Type | Pour | Version |
+| Type | For | Version |
 |---|---|---|
-| `feat` | Une nouvelle fonction visible par l'utilisateur | mineure (0.**8**.0) |
-| `fix` | Un bug corrigé | correctif (0.8.**1**) |
-| `perf` | Plus rapide ou plus léger, sans changement visible | correctif |
-| `refactor` | Code réorganisé, sans changement de comportement | — |
-| `style` | Mise en forme seule (Prettier, rustfmt) | — |
-| `test` | Tests ajoutés ou corrigés | — |
-| `docs` | README, `docs/`, `AGENTS.md`, commentaires | — |
-| `build` | Dépendances, scripts de build, `Cargo.toml`, `package.json`, Tauri | — |
-| `ci` | Workflows GitHub Actions | — |
-| `chore` | Le reste : version publiée, fichiers ignorés… | — |
-| `revert` | Annule un commit précédent : `revert: feat(front): …` | — |
+| `feat` | A new feature the user can see | minor (0.**8**.0) |
+| `fix` | A bug fixed | patch (0.8.**1**) |
+| `perf` | Faster or lighter, with no visible change | patch |
+| `refactor` | Code reorganized, with no change in behavior | — |
+| `style` | Formatting only (Prettier, rustfmt) | — |
+| `test` | Tests added or fixed | — |
+| `docs` | README, `docs/`, `AGENTS.md`, comments | — |
+| `build` | Dependencies, build scripts, `Cargo.toml`, `package.json`, Tauri | — |
+| `ci` | GitHub Actions workflows | — |
+| `chore` | The rest: published version, ignored files… | — |
+| `revert` | Reverts an earlier commit: `revert: feat(front): …` | — |
 
-## Portées
+## Scopes
 
-| Portée | Dossier |
+| Scope | Folder |
 |---|---|
-| `protocol` | `protocol/` : format vidéo, paquets, FEC, chiffrement, messages de contrôle |
-| `server` | `server/` : serveur Windows (capture, encodage, audio, envoi) |
-| `client` | `client-core/` : cœur du client (réception, décodage, rendu, audio) |
-| `windows`, `macos` | Code propre à un système (`server/src/windows/`, `client-core/src/macos/`) |
-| `audio` | Le son, de la capture sur l'hôte à la sortie sur le client |
-| `update` | `update/` et son branchement : mises à jour du serveur et du client |
-| `logging` | `logging/` et la page Journaux : journaux de l'hôte et du client |
-| `app` | `app/src-tauri/` : exécutable Tauri, icône |
-| `front` | `app/src/` : fenêtre principale |
+| `protocol` | `protocol/`: video format, packets, FEC, encryption, control messages |
+| `server` | `server/`: Windows server (capture, encoding, audio, send) |
+| `client` | `client-core/`: client core (receive, decode, render, audio) |
+| `windows`, `macos` | Code specific to a system (`server/src/windows/`, `client-core/src/macos/`) |
+| `audio` | Sound, from capture on the host to output on the client |
+| `update` | `update/` and its wiring: server and client updates |
+| `logging` | `logging/` and the Logs page: host and client logs |
+| `app` | `app/src-tauri/`: Tauri executable, icon |
+| `front` | `app/src/`: main window |
 | `i18n` | `locales/` |
-| `deps` | Mise à jour de dépendances |
-| `release` | Publication d'une version |
+| `deps` | Dependency updates |
+| `release` | Publishing a version |
 
-Un changement qui touche plusieurs dossiers prend la portée de l'essentiel du travail, ou aucune.
+A change that touches several folders takes the scope of most of the work, or none.
 
-## Exemples
+## Examples
 
 ```
 feat(front): liste des hôtes sur l'accueil
@@ -66,27 +66,27 @@ chore(release): 0.2.0
 
 ## Branches
 
-Une branche se nomme `type/sujet`, avec les mêmes types que les commits et un sujet court en kebab-case : `feat/profils`, `fix/souris-qui-remonte`, `ci/builds-rapides`, `docs/identite`. La portée n'y figure pas.
+A branch is named `type/subject`, with the same types as commits and a short kebab-case subject in English: `feat/profiles`, `fix/capture-restart`, `ci/fast-builds`, `docs/identity`. The scope is not part of it.
 
-## PR
+## PRs
 
-- **Une PR part de `main`**, pour être relue et fusionnée seule, dans n'importe quel ordre.
-- Elle n'est **empilée** sur une autre PR ouverte que si elle en dépend vraiment (elle utilise son code, ou modifie les mêmes lignes). Sa base est alors la branche dont elle dépend, et sa description commence par le dire, avec le lien de cette PR : voir [PR empilées](#pr-empilées).
-- Le titre de la PR suit le même format : la PR est fusionnée par un commit de fusion (*merge commit*), dont le message est le titre de la PR suivi de sa description (pour une pile, voir plus bas).
-- **En retard sur `main` ou en conflit avec lui**, une PR qui n'est pas dans une pile reçoit `main` par un merge : bouton "Update branch", éditeur de conflits de GitHub, ou en local.
-- **Pas de mention de l'outil** qui a écrit le code : ni "Generated with…" ni lien vers une session, dans la description d'une PR comme dans un commentaire. Les commits parlent d'eux-mêmes ; seule la ligne `Co-Authored-By:` d'un agent de code est admise, à la fin du message de commit.
-- Un commit, un changement : un correctif glissé dans une nouvelle fonction a son propre commit.
-- Les commits de la PR restent tels quels dans l'historique de `main` : pas de commit "wip" ni "fix lint" dans une PR prête à relire, on les fusionne avant (`git commit --fixup`, puis `git rebase --autosquash`).
+- **A PR starts from `main`**, to be reviewed and merged on its own, in any order.
+- It is only **stacked** on another open PR if it really depends on it (it uses its code, or changes the same lines). Its base is then the branch it depends on, and its description starts by saying so, with the link to that PR: see [Stacked PRs](#stacked-prs).
+- The PR title follows the same format: the PR is merged with a merge commit, whose message is the PR title followed by its description (for a stack, see below).
+- **Behind `main` or in conflict with it**, a PR that is not in a stack gets `main` through a merge: the "Update branch" button, GitHub's conflict editor, or locally.
+- **No mention of the tool** that wrote the code: no "Generated with…" and no link to a session, in a PR description or in a comment. Commits speak for themselves; only the `Co-Authored-By:` line of a coding agent is allowed, at the end of the commit message.
+- One commit, one change: a fix slipped into a new feature gets its own commit.
+- The PR's commits stay as they are in the history of `main`: no "wip" or "fix lint" commit in a PR ready for review, they are squashed before (`git commit --fixup`, then `git rebase --autosquash`).
 
-## PR empilées
+## Stacked PRs
 
-Une pile est une suite de PR dont chacune part de la branche de la précédente : la première part de `main`, la dernière est celle sur laquelle rien n'est construit. Elle est déclarée comme pile sur GitHub (dans l'interface, ou avec `gh stack`).
+A stack is a series of PRs that each start from the branch of the previous one: the first starts from `main`, the last is the one nothing is built on. It is declared as a stack on GitHub (in the UI, or with `gh stack`).
 
-- **Trois PR au plus.** Au-delà, on regroupe des PR.
-- **Jamais de merge dans une branche de pile**, ni d'une autre branche de la pile ni de `main` : elle se met à jour par rebase, avec "Update with rebase" sur la PR. Un conflit résolu dans un commit de merge est perdu au rebase suivant, et revient.
-- **Un conflit de rebase se résout en local** (`gh stack rebase`, puis `gh stack rebase --continue`) : l'éditeur de conflits de GitHub ferait un merge. Les branches sont ensuite poussées avec `git push --force-with-lease`, permis sur les branches d'une pile, jamais sur `main`.
-- **Une branche où `main` a été fusionné ne sert pas de base à une pile** : elle est d'abord fusionnée dans `main`, et la suite part de `main`.
-- **Une pile se fusionne d'un coup**, avec "Merge stack" depuis sa dernière PR. Dans la fenêtre, le titre et la description pré-remplis, ceux de la dernière PR, sont remplacés par le message de la pile : un titre au même format qui la résume, avec les numéros des PR, puis une ligne par PR. Ce message est préparé à la fin de la description de la dernière PR, prêt à copier :
+- **Three PRs at most.** Beyond that, PRs are grouped.
+- **Never merge into a stack branch**, from another branch of the stack or from `main`: it is updated by rebase, with "Update with rebase" on the PR. A conflict resolved in a merge commit is lost at the next rebase, and comes back.
+- **A rebase conflict is resolved locally** (`gh stack rebase`, then `gh stack rebase --continue`): GitHub's conflict editor would make a merge. The branches are then pushed with `git push --force-with-lease`, allowed on the branches of a stack, never on `main`.
+- **A branch where `main` was merged is not used as the base of a stack**: it is merged into `main` first, and the rest starts from `main`.
+- **A stack is merged in one go**, with "Merge stack" from its last PR. In the dialog, the prefilled title and description, those of the last PR, are replaced by the stack message: a title in the same format that sums it up, with the PR numbers, then one line per PR. This message is prepared at the end of the last PR's description, ready to copy:
 
   ```text
   chore: ignorer les fichiers des systèmes et des éditeurs (#37, #38, #39)
@@ -96,4 +96,4 @@ Une pile est une suite de PR dont chacune part de la branche de la précédente 
   - #39 ignorer les fichiers temporaires de Vim et d'Emacs
   ```
 
-- Une pile peut aussi se fusionner PR par PR, du bas vers le haut : GitHub rebase les suivantes, et chacune a son propre commit de fusion. On attend que la CI repasse après chaque rebase.
+- A stack can also be merged PR by PR, from the bottom up: GitHub rebases the next ones, and each gets its own merge commit. Wait for CI to pass again after each rebase.

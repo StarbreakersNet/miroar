@@ -5,12 +5,12 @@ import SettingsView from "@/views/SettingsView.vue";
 
 declare module "vue-router" {
   interface RouteMeta {
-    /** Clé de traduction du titre affiché dans l'en-tête */
+    /** Translation key of the title shown in the header */
     title: string;
   }
 }
 
-// Historique "hash" : Tauri sert les pages sans serveur
+// "hash" history: Tauri serves the pages without a server
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [

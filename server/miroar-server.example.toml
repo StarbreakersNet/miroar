@@ -1,27 +1,27 @@
-# Réglages du serveur Miroar. Copier ce fichier à côté de miroar-server.exe,
-# sous le nom miroar-server.toml ; une ligne absente garde sa valeur par défaut.
+# Miroar server settings. Copy this file next to miroar-server.exe,
+# named miroar-server.toml; a missing line keeps its default value.
 
-# Port TCP du canal de contrôle (le flux part en UDP vers le port du client).
+# Control channel TCP port (the stream goes over UDP to the client's port).
 port = 47300
 
-# Nom montré sur le client ; par défaut, celui de l'ordinateur.
-# name = "PC de jeu"
+# Name shown on the client; defaults to the computer's name.
+# name = "Gaming host"
 
-# Écran capturé : 0 pour le premier, dans l'ordre de Windows (DXGI).
+# Captured display: 0 for the first one, in Windows order (DXGI).
 display = 0
 
-# Plafond du débit vidéo demandé par un client, en kbit/s.
+# Cap on the video bitrate a client may ask for, in kbit/s.
 max_bitrate_kbps = 1000000
 
-# Son de l'ordinateur (ce qui sort des haut-parleurs par défaut).
+# Computer audio (what comes out of the default speakers).
 audio = true
 
-# Mises à jour automatiques : une nouvelle version est téléchargée en
-# arrière-plan, puis installée (et le serveur relancé) quand aucun client ne
-# regarde. Les réglages de ce fichier sont conservés.
+# Automatic updates: a new version is downloaded in the background,
+# then installed (and the server relaunched) when no client is
+# watching. The settings in this file are kept.
 auto_update = true
 
-# Mire de test à la place de l'écran et de NVENC : pour essayer le réseau,
-# l'appairage et le client sans carte NVIDIA. Le client ne peut pas la décoder
-# (ce n'est pas du HEVC) : la fenêtre reste noire, mais les statistiques bougent.
+# Test pattern instead of the display and NVENC: to try the network,
+# pairing and the client without an NVIDIA GPU. The client cannot decode it
+# (it is not HEVC): the window stays black, but the statistics move.
 test_pattern = false

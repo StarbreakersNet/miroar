@@ -1,25 +1,25 @@
 # Styles
 
-Les règles marquées **`lint`** sont vérifiées par `yarn lint`.
+Rules marked **`lint`** are checked by `yarn lint`.
 
-Dans l'ordre de préférence :
+In order of preference:
 
-1. **Un composant `h-*`** pour la mise en page : `<h-flex vertical>`, `<h-grid>`, plutôt qu'un `display: flex` écrit à la main.
-2. **Une classe partagée** de `assets/main.scss` pour ce qui revient partout : `.mono` (police à chasse fixe), `.help-text` (texte d'aide sous un libellé), `.small-text`, `.break-all`.
-3. **Une classe nommée dans `<style lang="scss" scoped>`** pour tout le reste : marges, largeurs, états (`:hover`), animations, media queries. **`lint`** (`lang="scss"`)
+1. **An `h-*` component** for layout: `<h-flex vertical>`, `<h-grid>`, rather than a hand-written `display: flex`.
+2. **A shared class** from `assets/main.scss` for what comes back everywhere: `.mono` (monospace font), `.help-text` (help text under a label), `.small-text`, `.break-all`.
+3. **A named class in `<style lang="scss" scoped>`** for everything else: margins, widths, states (`:hover`), animations, media queries. **`lint`** (`lang="scss"`)
 
-Et :
+And:
 
-- **Pas d'attribut `style` en dur** : `class="advanced-select"` et `.advanced-select { width: 220px; }`, plutôt que `style="width: 220px"`. Un `:style` ne sert qu'aux valeurs calculées au moment de l'affichage (position de la pilotée qu'on fait glisser, nombre de colonnes de la grille).
-- Valeurs du design (hauteur des barres, écarts, tailles de texte, police à chasse fixe) : les variables de `assets/variables.scss`, avec `@use "@/assets/variables";` puis `variables.$bar-height`. Une valeur qui revient devient une variable.
-- Rayons : ceux du thème Naive UI, jamais recopiés en SCSS. `v-bind("themeVars.borderRadius")` (ou `borderRadiusSmall`) avec `useThemeVars()` ; pour le rayon des panneaux flottants, qui n'est pas dans les variables communes, `PANEL_RADIUS` de `utils/naiveTheme.ts`.
-- Couleurs : celles du thème Naive UI, avec `useThemeVars()` et `v-bind()` dans le style. Pas de couleur en dur qui ne marche que dans un thème. Une teinte de la couleur d'accent s'écrit `color-mix(in srgb, v-bind("colors.accent") variables.$accent-tint, transparent)`.
-- Couleurs de l'identité que Naive UI ne dessine pas (nom en dégradé, fond animé) : calculées depuis le thème (`withAlpha`, `rotateHue` de `utils/color.ts`), jamais de variable CSS à part. Voir [`docs/identite.md`](../identite.md).
-- `scoped` toujours. Les classes partagées vivent dans `assets/main.scss`.
-- Un `<style>` non scoped dans un composant ne sert qu'à cibler du contenu téléporté hors du composant (menu déroulant, modale), avec un commentaire qui le dit.
-- `:deep()` sert dans les wrappers à ajuster l'intérieur d'un composant Naive UI. Ailleurs, c'est le signe qu'il manque une prop ou une variante au wrapper.
-- Classes en kebab-case, préfixées par le nom du composant (`.layout-tile`, `.layout-tile--on`), ou imbriquées sous sa classe racine.
+- **No hard-coded `style` attribute**: `class="advanced-select"` and `.advanced-select { width: 220px; }`, rather than `style="width: 220px"`. A `:style` is only for values computed at render time (position of the item being dragged, number of grid columns).
+- Design values (bar height, gaps, text sizes, monospace font): the variables of `assets/variables.scss`, with `@use "@/assets/variables";` then `variables.$bar-height`. A value that comes back becomes a variable.
+- Radii: those of the Naive UI theme, never copied into SCSS. `v-bind("themeVars.borderRadius")` (or `borderRadiusSmall`) with `useThemeVars()`; for the radius of floating panels, which is not among the common variables, `PANEL_RADIUS` from `utils/naiveTheme.ts`.
+- Colors: those of the Naive UI theme, with `useThemeVars()` and `v-bind()` in the style. No hard-coded color that only works in one theme. A tint of the accent color is written `color-mix(in srgb, v-bind("colors.accent") variables.$accent-tint, transparent)`.
+- Identity colors that Naive UI does not draw (gradient name, animated background): computed from the theme (`withAlpha`, `rotateHue` from `utils/color.ts`), never a separate CSS variable. See [`docs/identity.md`](../identity.md).
+- Always `scoped`. Shared classes live in `assets/main.scss`.
+- A non-scoped `<style>` in a component only serves to target content teleported out of the component (dropdown, modal), with a comment that says so.
+- `:deep()` is used in wrappers to adjust the inside of a Naive UI component. Elsewhere, it is a sign that the wrapper lacks a prop or a variant.
+- Classes in kebab-case, prefixed with the component name (`.layout-tile`, `.layout-tile--on`), or nested under its root class.
 
-## Piège : `NGrid` en mode `responsive="self"`
+## Pitfall: `NGrid` in `responsive="self"` mode
 
-`NGrid` en mode `responsive="self"` ne reçoit pas l'attribut des styles scoped du parent : une classe scoped posée sur `<h-grid responsive="self">` n'a aucun effet. On pose la classe sur un conteneur autour (voir la grille des machines de `HomeView`).
+`NGrid` in `responsive="self"` mode does not get the parent's scoped style attribute: a scoped class set on `<h-grid responsive="self">` has no effect. Put the class on a container around it (see the machine grid of `HomeView`).

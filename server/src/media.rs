@@ -1,4 +1,4 @@
-//! Ce qu'un système fournit au serveur : un flux d'images encodées, un flux de son.
+//! What a system provides to the server: a stream of encoded frames, a stream of audio.
 
 use std::fmt;
 use std::time::Duration;
@@ -8,9 +8,9 @@ use miroar_protocol::video::{SourceColor, VideoFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaError {
-    /// Capture impossible (écran absent, accès refusé, session verrouillée…).
+    /// Capture impossible (display missing, access denied, locked session…).
     Capture(String),
-    /// Encodeur absent ou format refusé.
+    /// Encoder missing or format refused.
     Encoder(String),
     Audio(String),
 }
@@ -30,30 +30,30 @@ impl std::error::Error for MediaError {}
 pub struct EncodedFrame<'a> {
     pub data: &'a [u8],
     pub is_keyframe: bool,
-    /// Horloge du serveur (`miroar_protocol::now_us`), au moment de la capture.
+    /// Server clock (`miroar_protocol::now_us`), at capture time.
     pub capture_time_us: u64,
-    /// QP moyen donné par l'encodeur : plus il est bas, plus l'image est fidèle.
+    /// Average QP reported by the encoder: the lower, the more faithful the frame.
     pub qp: Option<u32>,
 }
 
-/// Capture et encodage d'un écran, ensemble : sous Windows, la texture capturée va telle quelle à NVENC.
+/// Capture and encoding of a display, together: on Windows, the captured texture goes to NVENC as is.
 pub trait VideoStream: Send {
-    /// Le format réellement produit : la définition est celle de l'écran capturé.
+    /// The format actually produced: the resolution is the captured display's.
     fn format(&self) -> VideoFormat;
 
     fn source_color(&self) -> Option<SourceColor> {
         None
     }
 
-    /// L'image suivante, ou `None` si l'écran n'a pas changé pendant `timeout`.
+    /// The next frame, or `None` if the display did not change during `timeout`.
     fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError>;
 
-    /// Images composées par le système sur l'écran depuis le dernier appel, encodées ou non.
+    /// Frames composed by the system on the display since the last call, encoded or not.
     fn take_screen_frames(&mut self) -> Option<u32> {
         None
     }
 
-    /// La capture et l'encodage passent devant les autres programmes sur la carte graphique.
+    /// Capture and encoding go ahead of other programs on the GPU.
     fn has_gpu_priority(&self) -> bool {
         false
     }
@@ -62,14 +62,14 @@ pub trait VideoStream: Send {
 pub trait AudioStream: Send {
     fn format(&self) -> AudioFormat;
 
-    /// Remplit `out` d'un paquet (`AudioFormat::samples_per_packet` échantillons entrelacés) ;
-    /// rend l'instant de capture, ou `None` si rien n'est venu pendant `timeout`.
+    /// Fills `out` with one packet (`AudioFormat::samples_per_packet` interleaved samples);
+    /// returns the capture time, or `None` if nothing came during `timeout`.
     fn next_packet(&mut self, out: &mut Vec<i16>, timeout: Duration) -> Result<Option<u64>, MediaError>;
 }
 
 pub trait MediaBackend: Send + Sync {
-    /// `requested` : ce que le client demande, déjà ramené à ses capacités ; la définition
-    /// réelle reste celle de l'écran.
+    /// `requested`: what the client asks for, already brought within its capabilities; the actual
+    /// resolution stays the display's.
     fn open_video(&self, requested: &VideoFormat) -> Result<Box<dyn VideoStream>, MediaError>;
 
     fn open_audio(&self) -> Result<Box<dyn AudioStream>, MediaError>;

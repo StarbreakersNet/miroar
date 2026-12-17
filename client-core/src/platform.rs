@@ -1,4 +1,4 @@
-//! Ce qu'un système fournit au client : afficher les images, jouer le son.
+//! What a system provides to the client: showing frames, playing audio.
 
 use std::fmt;
 use std::sync::Arc;
@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::stats::{AudioStats, StreamStats};
 
-/// Présentation de la fenêtre du flux. `Borderless` sert à poser un flux ultra-large
-/// (3840 × 1080) sur une partie de l'écran sans barre de titre : seul le flux est visible.
+/// Stream window presentation. `Borderless` places an ultrawide stream
+/// (3840 × 1080) on part of the display without a title bar: only the stream is visible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WindowMode {
@@ -22,7 +22,7 @@ pub enum WindowMode {
     Fullscreen,
 }
 
-/// Où poser la fenêtre sur l'écran du client (hors plein écran).
+/// Where to place the window on the client's display (outside fullscreen).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WindowPlacement {
@@ -39,15 +39,15 @@ pub enum WindowPlacement {
 pub struct WindowOptions {
     pub mode: WindowMode,
     pub placement: WindowPlacement,
-    /// Statistiques incrustées dans un coin du flux.
+    /// Statistics overlaid in a corner of the stream.
     pub show_stats: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutputError {
-    /// Le décodeur ne peut pas continuer sans image clé (perte, début du flux).
+    /// The decoder cannot go on without a keyframe (loss, stream start).
     NeedKeyframe,
-    /// Format refusé par le décodeur, fenêtre impossible à créer…
+    /// Format refused by the decoder, window impossible to create…
     Failed(String),
 }
 
@@ -62,37 +62,37 @@ impl fmt::Display for OutputError {
 
 impl std::error::Error for OutputError {}
 
-/// Ce que la sortie vidéo a fait depuis le dernier relevé.
+/// What the video output did since the last reading.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct OutputCounts {
     pub decoded: u64,
-    /// Durée moyenne du décodage.
+    /// Average decode time.
     pub decode_ms: Option<f64>,
     pub presented: u64,
-    /// Fréquence maximale de l'écran où s'affiche le flux.
+    /// Maximum refresh rate of the display showing the stream.
     pub display_hz: Option<u32>,
 }
 
-/// Décodage et affichage. Appelé depuis le thread de réception : `submit` rend la main vite.
+/// Decoding and display. Called from the receive thread: `submit` returns quickly.
 pub trait VideoOutput: Send {
     fn submit(&mut self, frame: &CompleteFrame) -> Result<(), OutputError>;
 
-    /// `None` si le système ne compte rien.
+    /// `None` if the system counts nothing.
     fn take_counts(&mut self) -> Option<OutputCounts> {
         None
     }
 
     fn show_stats(&mut self, _stats: &StreamStats) {}
 
-    /// L'utilisateur a fermé la fenêtre du flux.
+    /// The user closed the stream window.
     fn is_closed(&self) -> bool {
         false
     }
 }
 
 pub trait AudioOutput: Send {
-    /// Échantillons entrelacés, `capture_time_us` sur l'horloge du serveur ; `follows_loss`
-    /// quand des paquets manquent juste avant celui-ci.
+    /// Interleaved samples, `capture_time_us` on the server clock; `follows_loss`
+    /// when packets are missing right before this one.
     fn push(&mut self, samples: &[i16], capture_time_us: u64, follows_loss: bool);
 
     fn stats(&self) -> Option<AudioStats> {
@@ -101,7 +101,7 @@ pub trait AudioOutput: Send {
 }
 
 pub trait Platform: Send + Sync {
-    /// `color` : l'état de l'écran de l'hôte, s'il est connu.
+    /// `color`: the state of the host's display, if known.
     fn create_video(
         &self,
         format: &VideoFormat,
@@ -112,14 +112,14 @@ pub trait Platform: Send + Sync {
     fn create_audio(&self, format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError>;
 }
 
-/// Plateforme sans écran ni son : compte ce qu'elle reçoit. Pour les tests, et partout où
-/// aucune plateforme native n'existe encore.
+/// Platform without display or audio: counts what it receives. For tests, and wherever
+/// no native platform exists yet.
 #[derive(Default, Clone)]
 pub struct NullPlatform {
     pub frames: Arc<AtomicU64>,
     pub keyframes: Arc<AtomicU64>,
     pub audio_samples: Arc<AtomicUsize>,
-    /// Numéro porté par la dernière image de mire reçue (ses 8 premiers octets).
+    /// Number carried by the last test pattern frame received (its first 8 bytes).
     pub last_pattern_index: Arc<AtomicU64>,
 }
 

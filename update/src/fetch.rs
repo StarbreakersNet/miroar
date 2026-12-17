@@ -1,6 +1,6 @@
-//! Téléchargements par `curl`, livré avec macOS et avec Windows 10 et suivants. Les outils
-//! sont appelés par leur chemin complet : un `curl` ou un `tar` placé plus tôt dans le PATH
-//! (celui de Git Bash, par exemple) n'est jamais pris à leur place.
+//! Downloads with `curl`, shipped with macOS and with Windows 10 and later. The tools
+//! are called by their full path: a `curl` or `tar` placed earlier in the PATH
+//! (Git Bash's, for example) is never used instead.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -20,7 +20,7 @@ pub fn system_tool(name: &str) -> PathBuf {
     }
 }
 
-/// Sans fenêtre de console sous Windows.
+/// Without a console window on Windows.
 pub fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
     command.stdin(Stdio::null());
@@ -43,7 +43,7 @@ fn unreachable(error: std::io::Error) -> Error {
     Error::new(ErrorKind::Unreachable, format!("curl: {error}"))
 }
 
-/// Corps de la réponse ; une page absente (dépôt privé ou sans Release) donne `NotPublished`.
+/// Response body; a missing page (private repository or no release) gives `NotPublished`.
 pub fn text(url: &str, user_agent: &str) -> Result<String, Error> {
     let output = curl(user_agent).arg(url).output().map_err(unreachable)?;
     if output.status.success() {
@@ -54,7 +54,7 @@ pub fn text(url: &str, user_agent: &str) -> Result<String, Error> {
     Err(Error::new(kind, error))
 }
 
-/// Écrit `url` dans `path` ; `progress` reçoit régulièrement le nombre d'octets reçus.
+/// Writes `url` to `path`; `progress` regularly receives the number of bytes received.
 pub fn file(url: &str, path: &Path, user_agent: &str, progress: impl Fn(u64)) -> Result<(), Error> {
     let mut child = curl(user_agent)
         .arg("-o")

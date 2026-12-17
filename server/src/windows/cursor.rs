@@ -1,16 +1,16 @@
-//! Forme du pointeur rendue par DXGI, ramenée à une image BGRA que le shader de conversion compose sur l'écran.
+//! Pointer shape returned by DXGI, turned into a BGRA image that the conversion shader composes on the display.
 //!
-//! La duplication d'écran ne dessine pas le pointeur. Deux façons de le composer : `Blend`
-//! (pointeur couleur, alpha non prémultiplié) et `Xor` (pointeurs monochromes et à masque) :
-//! un pixel d'alpha 255 remplace l'écran, un pixel d'alpha 0 lui applique un ou exclusif avec
-//! sa couleur, donc le noir est transparent et le blanc inverse l'écran.
+//! Desktop duplication does not draw the pointer. Two ways to compose it: `Blend`
+//! (color pointer, non-premultiplied alpha) and `Xor` (monochrome and masked pointers):
+//! a pixel with alpha 255 replaces the display, a pixel with alpha 0 XORs
+//! its color into it, so black is transparent and white inverts the display.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShapeKind {
-    /// 1 bit par pixel : masque ET puis masque XOR, l'un sous l'autre (hauteur doublée).
+    /// 1 bit per pixel: AND mask then XOR mask, one below the other (double height).
     Monochrome,
     Color,
-    /// Couleur dont l'alpha est un masque : 0 remplace l'écran, 255 applique un XOR.
+    /// Color whose alpha is a mask: 0 replaces the display, 255 applies a XOR.
     MaskedColor,
 }
 
@@ -23,7 +23,7 @@ pub enum BlendMode {
 pub struct RawShape<'a> {
     pub kind: ShapeKind,
     pub width: u32,
-    /// Hauteur donnée par DXGI : double de la hauteur réelle pour un pointeur monochrome.
+    /// Height reported by DXGI: twice the real height for a monochrome pointer.
     pub height: u32,
     pub pitch: u32,
     pub data: &'a [u8],
@@ -34,14 +34,14 @@ pub struct CursorImage {
     pub width: u32,
     pub height: u32,
     pub mode: BlendMode,
-    /// BGRA, `width * 4` octets par ligne.
+    /// BGRA, `width * 4` bytes per row.
     pub pixels: Vec<u8>,
 }
 
 const OPAQUE: u8 = 0xFF;
 const XOR: u8 = 0;
 
-/// `None` si la forme est vide ou si `data` est plus court que ce qu'annoncent ses dimensions.
+/// `None` if the shape is empty or if `data` is shorter than its dimensions announce.
 pub fn to_image(shape: &RawShape<'_>) -> Option<CursorImage> {
     let rows = match shape.kind {
         ShapeKind::Monochrome => shape.height / 2,
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn monochrome_covers_the_four_mask_combinations() {
-        // 4 × 1 : masque ET 0b0011, masque XOR 0b0101 ; une ligne de chaque, 1 octet par ligne.
+        // 4 × 1: AND mask 0b0011, XOR mask 0b0101; one row of each, 1 byte per row.
         let data = [0b0011_0000, 0b0101_0000];
         let shape = RawShape { kind: ShapeKind::Monochrome, width: 4, height: 2, pitch: 1, data: &data };
         let image = to_image(&shape).unwrap();

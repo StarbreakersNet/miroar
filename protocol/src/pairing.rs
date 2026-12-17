@@ -1,10 +1,10 @@
-//! Appairage par code PIN, avec SPAKE2 : le code ne circule jamais, même chiffré.
+//! PIN code pairing, with SPAKE2: the code never travels, not even encrypted.
 //!
-//! Le serveur affiche un code à 6 chiffres ; l'utilisateur le tape sur le client.
-//! SPAKE2 donne aux deux côtés la même clé seulement s'ils ont le même code,
-//! et un attaquant n'a droit qu'à un essai par code : le serveur en tire un
-//! nouveau à chaque tentative. Cette clé sert une fois, à transmettre le secret
-//! d'appairage durable, que les deux côtés gardent pour les sessions suivantes.
+//! The server shows a 6-digit code; the user types it on the client.
+//! SPAKE2 gives both sides the same key only if they have the same code,
+//! and an attacker gets a single try per code: the server draws a new one
+//! for every attempt. This key is used once, to send the lasting pairing
+//! secret, which both sides keep for later sessions.
 
 use std::fmt;
 
@@ -31,7 +31,7 @@ impl fmt::Display for PairingError {
 
 impl std::error::Error for PairingError {}
 
-/// Un code de 6 chiffres, uniforme (tirage avec rejet).
+/// A uniform 6-digit code (rejection sampling).
 pub fn generate_pin() -> String {
     const LIMIT: u32 = u32::MAX - u32::MAX % 1_000_000;
     loop {
@@ -44,7 +44,7 @@ pub fn generate_pin() -> String {
 
 pub struct PairingExchange(Spake2<Ed25519Group>);
 
-/// Côté client : premier message à envoyer.
+/// Client side: the first message to send.
 pub fn start_client(pin: &str) -> (PairingExchange, Vec<u8>) {
     let (state, message) = Spake2::<Ed25519Group>::start_a(
         &Password::new(pin.trim()),
@@ -64,7 +64,7 @@ pub fn start_server(pin: &str) -> (PairingExchange, Vec<u8>) {
 }
 
 impl PairingExchange {
-    /// La clé partagée ; différente des deux côtés si les codes diffèrent, ce que révèle la confirmation.
+    /// The shared key; different on each side if the codes differ, which the confirmation reveals.
     pub fn finish(self, peer_message: &[u8]) -> Result<PairingKey, PairingError> {
         let shared = self.0.finish(peer_message).map_err(|_| PairingError)?;
         let mut key = [0u8; KEY_LEN];

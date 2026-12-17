@@ -1,8 +1,8 @@
-//! Hôtes connus, appairages et identité de ce client, dans le dossier de données de l'app.
+//! Known hosts, pairings and identity of this client, in the app's data folder.
 //!
-//! Le secret d'appairage y est en clair, lisible par l'utilisateur du client
-//! seulement : le Trousseau (Keychain) serait plus sûr, c'est une amélioration
-//! prévue.
+//! The pairing secret is stored in plain text there, readable by the client's user
+//! only: the Keychain would be safer, it is a planned
+//! improvement.
 
 use std::fs;
 use std::net::SocketAddr;
@@ -35,14 +35,14 @@ struct StoredState {
     settings: StreamSettings,
 }
 
-/// Réglages du flux choisis dans l'app, demandés au serveur à chaque connexion.
+/// Stream settings chosen in the app, requested from the server on every connection.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StreamSettings {
     pub format: VideoFormat,
     pub window: WindowOptions,
     pub audio: bool,
-    /// Paquets de correction ajoutés à chaque image, en % de ses paquets de données.
+    /// Correction packets added to each frame, as a % of its data packets.
     pub parity_percent: u8,
 }
 
@@ -61,7 +61,7 @@ impl Default for StreamSettings {
     }
 }
 
-/// Un hôte, tel que le montre l'app.
+/// A host, as the app shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostEntry {
@@ -76,7 +76,7 @@ pub struct ClientStore {
 }
 
 impl ClientStore {
-    /// `None` : en mémoire seulement (tests).
+    /// `None`: in memory only (tests).
     pub fn open(path: Option<PathBuf>) -> Self {
         let state = path.as_deref().and_then(read_state).unwrap_or_default();
         let mut store = Self { path, state };
@@ -87,7 +87,7 @@ impl ClientStore {
         store
     }
 
-    /// `~/Library/Application Support/Miroar/client.json` sur macOS.
+    /// `~/Library/Application Support/Miroar/client.json` on macOS.
     pub fn default_path() -> Option<PathBuf> {
         dirs::data_dir().map(|dir| dir.join("Miroar").join("client.json"))
     }
@@ -104,7 +104,7 @@ impl ClientStore {
             .collect()
     }
 
-    /// Ajoute un hôte, ou le renomme s'il est déjà connu à cette adresse (son appairage est gardé).
+    /// Adds a host, or renames it if already known at this address (its pairing is kept).
     pub fn add_host(&mut self, name: &str, address: SocketAddr) {
         match self.state.hosts.iter_mut().find(|host| host.address == address) {
             Some(host) => host.name = name.to_owned(),
@@ -201,8 +201,8 @@ mod tests {
         let mut store = ClientStore::open(None);
         store.add_host("PC", address());
         store.save_pairing(address(), "server", &[3; 32]);
-        store.add_host("PC de jeu", address());
-        assert_eq!(store.hosts(), [HostEntry { name: "PC de jeu".into(), address: address(), is_paired: true }]);
+        store.add_host("Gaming host", address());
+        assert_eq!(store.hosts(), [HostEntry { name: "Gaming host".into(), address: address(), is_paired: true }]);
         assert_eq!(store.secret(address()), Some([3; 32]));
         store.forget_pairing(address());
         assert_eq!(store.secret(address()), None);

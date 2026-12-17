@@ -5,42 +5,42 @@ import pluginVue from "eslint-plugin-vue";
 import pluginOxlint from "eslint-plugin-oxlint";
 import skipFormatting from "@vue/eslint-config-prettier/skip-formatting";
 
-const COMPONENTS_DOC = "voir docs/conventions/composants.md";
-const ORGANISATION_DOC = "voir docs/conventions/organisation.md";
-const AGENTS_DOC = "voir AGENTS.md";
+const COMPONENTS_DOC = "see docs/conventions/components.md";
+const ORGANISATION_DOC = "see docs/conventions/organization.md";
+const AGENTS_DOC = "see AGENTS.md";
 
 const NO_TS_EXTENSION = {
   regex: "^@/.*\\.ts$",
-  message: `Importer sans l'extension .ts (${COMPONENTS_DOC})`,
+  message: `Import without the .ts extension (${COMPONENTS_DOC})`,
 };
 
 const NO_RELATIVE_IMPORT = {
   regex: "^\\.{1,2}/",
-  message: `Importer par l'alias @/ (${COMPONENTS_DOC})`,
+  message: `Import through the @/ alias (${COMPONENTS_DOC})`,
 };
 
 const NAIVE_COMPONENT_IMPORTS = {
   group: ["naive-ui"],
   importNamePattern: "^N[A-Z]",
   allowTypeImports: true,
-  message: `Utiliser le wrapper h-* de components/c/, à créer s'il n'existe pas (voir docs/conventions/wrappers.md)`,
+  message: `Use the h-* wrapper from components/c/, and create it if it does not exist (see docs/conventions/wrappers.md)`,
 };
 
 const NAIVE_FEEDBACK_IMPORTS = {
   name: "naive-ui",
   importNames: ["useMessage", "useNotification"],
-  message: `Utiliser useAppMessage ou useAppNotification de @/composables/ (${ORGANISATION_DOC})`,
+  message: `Use useAppMessage or useAppNotification from @/composables/ (${ORGANISATION_DOC})`,
 };
 
 const VUE_IMPORTS = {
   name: "vue",
   importNames: ["toRefs", "useAttrs", "PropType"],
-  message: `toRefs : un ref d'objet à la place du reactive. useAttrs : v-bind="$attrs" dans le template. PropType : le type en paramètre, defineProps<…>() ou defineModel<…>() (${COMPONENTS_DOC})`,
+  message: `toRefs: an object ref instead of the reactive. useAttrs: v-bind="$attrs" in the template. PropType: the type as a parameter, defineProps<…>() or defineModel<…>() (${COMPONENTS_DOC})`,
 };
 
 const CLIENT_CORE_IMPORT = {
   name: "@/utils/clientCore",
-  message: `Le cœur de Miroar ne s'appelle que depuis les stores : passer par une action de store (${ORGANISATION_DOC})`,
+  message: `The Miroar core is only called from stores: go through a store action (${ORGANISATION_DOC})`,
 };
 
 function restrictedImports({
@@ -68,11 +68,11 @@ function restrictedImports({
 const SCRIPT_SYNTAX = [
   {
     selector: "ReturnStatement[argument=null]",
-    message: `Pas de return vide : écrire la condition en positif, avec la suite dans le if (${COMPONENTS_DOC})`,
+    message: `No empty return: write the condition in the positive, with the rest inside the if (${COMPONENTS_DOC})`,
   },
   {
     selector: "Literal[value=/[«»]/], TemplateElement[value.raw=/[«»]/]",
-    message: `Guillemets droits "…" à la place de « … » (${AGENTS_DOC})`,
+    message: `Straight quotes "…" instead of « … » (${AGENTS_DOC})`,
   },
   {
     selector:
@@ -82,77 +82,77 @@ const SCRIPT_SYNTAX = [
   {
     selector:
       "VariableDeclarator[init.callee.name='useLoader'] > Identifier.id[name!=/^[a-z]+ing([A-Z]\\w*)?$/]",
-    message: `Un loader porte le nom de l'action en cours, en -ing : saving, deleting (${COMPONENTS_DOC})`,
+    message: `A loader is named after the running action, in -ing: saving, deleting (${COMPONENTS_DOC})`,
   },
   {
     selector: "VariableDeclarator[id.type='ObjectPattern'][init.callee.name='useLoader']",
-    message: `Un loader ne se déstructure pas : saving.loading (${COMPONENTS_DOC})`,
+    message: `A loader is not destructured: saving.loading (${COMPONENTS_DOC})`,
   },
   {
     selector:
       "ExpressionStatement > CallExpression[callee.property.name='run'][callee.object.name=/^[a-z]+ing([A-Z]\\w*)?$/]",
-    message: `Toujours await devant run() (${COMPONENTS_DOC})`,
+    message: `Always await run() (${COMPONENTS_DOC})`,
   },
   {
     selector:
       "CallExpression[callee.name='defineEmits'] TSPropertySignature > Literal.key[value=/^update:/], CallExpression[callee.name='emit'] > Literal:first-child[value=/^update:/]",
-    message: `defineModel à la place d'un événement update:xxx écrit à la main (${COMPONENTS_DOC})`,
+    message: `defineModel instead of a hand-written update:xxx event (${COMPONENTS_DOC})`,
   },
   {
     selector:
       "CallExpression[callee.name='defineModel'] > ObjectExpression > Property[key.name='type']",
-    message: `Le type en paramètre : defineModel<boolean>("show", { required: true }) (${COMPONENTS_DOC})`,
+    message: `The type as a parameter: defineModel<boolean>("show", { required: true }) (${COMPONENTS_DOC})`,
   },
   {
     selector:
       "VariableDeclarator[init.callee.name='defineStore'] > Identifier.id[name!=/^use[A-Z][A-Za-z]*Store$/]",
-    message: `Un store s'appelle useXxxStore (${AGENTS_DOC})`,
+    message: `A store is named useXxxStore (${AGENTS_DOC})`,
   },
   {
     selector: "CallExpression[callee.property.name='then']",
-    message: `async / await à la place de .then() (${COMPONENTS_DOC})`,
+    message: `async / await instead of .then() (${COMPONENTS_DOC})`,
   },
   {
     selector: "CallExpression[callee.object.name='Object'][callee.property.name='assign']",
-    message: `Pas d'Object.assign : un reactive se modifie champ par champ, sinon c'est un ref d'objet (${COMPONENTS_DOC})`,
+    message: `No Object.assign: a reactive is changed field by field, otherwise it is an object ref (${COMPONENTS_DOC})`,
   },
-  // Sélecteurs plutôt que @typescript-eslint/naming-convention, qui ferait passer ESLint en analyse
-  // typée : plus lente, elle ignore aussi le /* @vue-ignore */ des wrappers
+  // Selectors rather than @typescript-eslint/naming-convention, which would switch ESLint to type-aware
+  // analysis: slower, and it also ignores the /* @vue-ignore */ of the wrappers
   {
     selector:
       "TSInterfaceDeclaration > Identifier.id[name!=/^[A-Z][A-Za-z0-9]*$/], TSTypeAliasDeclaration > Identifier.id[name!=/^[A-Z][A-Za-z0-9]*$/]",
-    message: `Types et interfaces en PascalCase (${AGENTS_DOC})`,
+    message: `Types and interfaces in PascalCase (${AGENTS_DOC})`,
   },
   {
     selector: "FunctionDeclaration > Identifier.id[name!=/^[a-z][A-Za-z0-9]*$/]",
-    message: `Fonctions en camelCase (${AGENTS_DOC})`,
+    message: `Functions in camelCase (${AGENTS_DOC})`,
   },
   {
     selector: "FunctionDeclaration > Identifier.id[name=/^on[A-Z]/]",
-    message: `Un gestionnaire d'événement s'appelle handleXxx, ou porte le verbe de son action (addLink) : jamais onXxx (${AGENTS_DOC})`,
+    message: `An event handler is named handleXxx, or after the verb of its action (addLink): never onXxx (${AGENTS_DOC})`,
   },
   {
     selector: "VariableDeclarator > Identifier.id[name!=/^([a-z][A-Za-z0-9]*|[A-Z][A-Z0-9_]*)$/]",
-    message: `Variables en camelCase, constantes de module en UPPER_SNAKE_CASE (${AGENTS_DOC})`,
+    message: `Variables in camelCase, module constants in UPPER_SNAKE_CASE (${AGENTS_DOC})`,
   },
 ];
 
 const TEMPLATE_SYNTAX = [
   {
     selector: "Identifier[name='$router']",
-    message: `Pas de $router dans le template : la navigation se fait dans une fonction du script (${COMPONENTS_DOC})`,
+    message: `No $router in the template: navigate from a script function (${COMPONENTS_DOC})`,
   },
   {
     selector: "Identifier[name='$emit']",
-    message: `Émettre avec la constante emit, pas $emit (${COMPONENTS_DOC})`,
+    message: `Emit with the emit constant, not $emit (${COMPONENTS_DOC})`,
   },
   {
     selector: "ConditionalExpression ConditionalExpression",
-    message: `Pas de ternaire imbriqué dans le template : un computed ou une fonction (${COMPONENTS_DOC})`,
+    message: `No nested ternary in the template: use a computed or a function (${COMPONENTS_DOC})`,
   },
   {
     selector: "VText[value=/[«»]/], VLiteral[value=/[«»]/]",
-    message: `Guillemets droits "…" à la place de « … » (${AGENTS_DOC})`,
+    message: `Straight quotes "…" instead of « … » (${AGENTS_DOC})`,
   },
 ];
 
@@ -168,7 +168,7 @@ export default defineConfigWithVueTs(
   vueTsConfigs.recommended,
   ...pluginOxlint.configs["flat/recommended"],
 
-  // Règles de docs/conventions/, après oxlint qui désactive les règles ESLint qu'il vérifie déjà
+  // Rules from docs/conventions/, after oxlint, which turns off the ESLint rules it already checks
   {
     name: "app/conventions",
     files: ["src/**/*.{ts,vue}"],
@@ -217,7 +217,7 @@ export default defineConfigWithVueTs(
     },
   },
 
-  // App.vue garde les providers Naive UI (n-config-provider…)
+  // App.vue keeps the Naive UI providers (n-config-provider…)
   {
     name: "app/wrappers-only",
     files: ["src/**/*.vue"],
@@ -225,14 +225,14 @@ export default defineConfigWithVueTs(
     rules: {
       "vue/no-undef-components": [
         "error",
-        // Composants globaux qui ne viennent pas de Naive UI
+        // Global components that do not come from Naive UI
         { ignorePatterns: ["^router-(view|link)$", "^i18n-t$"] },
       ],
       "no-restricted-imports": restrictedImports({ naiveComponents: true }),
     },
   },
 
-  // AppLayout est sous les providers de messages et de notifications : il transmet leur API aux composables
+  // AppLayout sits under the message and notification providers: it hands their API to the composables
   {
     name: "app/feedback-providers",
     files: ["src/AppLayout.vue"],
@@ -259,11 +259,11 @@ export default defineConfigWithVueTs(
         {
           selector:
             "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > Identifier.id[name!=/^[A-Z][A-Z0-9_]*$/]",
-          message: `Constantes de models/ en UPPER_SNAKE_CASE : MENU_ITEMS (${ORGANISATION_DOC})`,
+          message: `Constants in models/ in UPPER_SNAKE_CASE: MENU_ITEMS (${ORGANISATION_DOC})`,
         },
         {
           selector: "Program > FunctionDeclaration, ExportNamedDeclaration > FunctionDeclaration",
-          message: `Pas de fonction dans models/ : elle va dans utils/ (${ORGANISATION_DOC})`,
+          message: `No function in models/: it goes in utils/ (${ORGANISATION_DOC})`,
         },
       ],
     },

@@ -1,13 +1,13 @@
-//! Son par CoreAudio : l'unité de sortie par défaut (AUHAL) convertit elle-même vers
-//! le format de la sortie du Mac (fréquence, voies), et suit la sortie choisie dans
-//! les réglages du système.
+//! Audio through CoreAudio: the default output unit (AUHAL) converts by itself to
+//! the Mac output's format (sample rate, channels), and follows the output chosen in
+//! the system settings.
 //!
-//! `push` vient du thread de réception, le rendu du thread temps réel de CoreAudio :
-//! le tampon de gigue est partagé sous un verrou tenu le temps d'une copie, sans
-//! allocation ni journal côté rendu. La cible du tampon couvre le bloc que CoreAudio
-//! demande plus une marge pour la gigue du réseau. Le bloc est ramené à
-//! [`IO_FRAMES`] (5,3 ms) au lieu des 512 trames par défaut : chaque trame de
-//! bloc compte deux fois, dans la cible et dans la sortie.
+//! `push` comes from the receive thread, rendering from CoreAudio's real-time thread:
+//! the jitter buffer is shared under a lock held for the length of a copy, with no
+//! allocation or logging on the render side. The buffer target covers the block CoreAudio
+//! asks for plus a margin for network jitter. The block is brought down to
+//! [`IO_FRAMES`] (5.3 ms) instead of the default 512 frames: each frame of the
+//! block counts twice, in the target and in the output.
 
 use std::ffi::c_void;
 use std::ptr::{NonNull, null};
@@ -29,7 +29,7 @@ use crate::jitter::{JitterBuffer, JitterConfig};
 use crate::platform::{AudioOutput, OutputError};
 use crate::stats::AudioStats;
 
-/// Le PC rend son son par blocs de 10 ms : la marge couvre la moitié d'un bloc et un peu de gigue.
+/// The host delivers its audio in 10 ms blocks: the margin covers half a block and a bit of jitter.
 const MARGIN_MS: u32 = 12;
 const MAX_MARGIN_MS: u32 = 40;
 const MARGIN_STEP_MS: u32 = 4;
@@ -121,8 +121,8 @@ fn stream_format(format: &AudioFormat) -> StreamFormat {
     }
 }
 
-/// Ce que la sortie ajoute après le rendu : bloc d'entrée-sortie, latence du pilote et marge
-/// de sécurité. Le traitement interne de l'écran ou des enceintes n'y est pas.
+/// What the output adds after rendering: I/O block, driver latency and safety
+/// margin. The display's or speakers' internal processing is not included.
 fn output_latency_ms(device: AudioDeviceID) -> Option<f64> {
     let rate = device_property::<f64>(device, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal)?;
     let block = device_property::<u32>(device, kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal)?;
@@ -140,8 +140,8 @@ fn device_property<T: Default>(
         AudioObjectPropertyAddress { mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain };
     let mut value = T::default();
     let size = size_of::<T>() as u32;
-    // SAFETY: `address`, `size` et `value` vivent le temps de l'appel ; `size` est celle de `T`,
-    // le type que CoreAudio rend pour ce sélecteur.
+    // SAFETY: `address`, `size` and `value` live for the call; `size` is that of `T`,
+    // the type CoreAudio returns for this selector.
     let status = unsafe {
         AudioObjectGetPropertyData(
             device,

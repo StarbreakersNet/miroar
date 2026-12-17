@@ -19,21 +19,21 @@ const ENTRIES: LogEntry[] = [
 ];
 
 describe("logs", () => {
-  it("filter by level, trace going with debug", () => {
+  it("filters by level, trace going with debug", () => {
     expect(filterLogEntries(ENTRIES, ["debug"], "")).toEqual([ENTRIES[2]]);
     expect(filterLogEntries(ENTRIES, ["info", "warn"], "")).toHaveLength(2);
   });
 
-  it("search the message and the module, ignoring case", () => {
+  it("searches the message and the module, ignoring case", () => {
     expect(filterLogEntries(ENTRIES, ["info", "warn", "debug"], "FRAME")).toHaveLength(2);
     expect(filterLogEntries(ENTRIES, ["info", "warn", "debug"], "capture")).toEqual([ENTRIES[0]]);
   });
 
-  it("count lines per level", () => {
+  it("counts lines per level", () => {
     expect(countByLevel(ENTRIES)).toMatchObject({ info: 1, warn: 1, debug: 1, error: 0 });
   });
 
-  it("copy lines in the file format", () => {
+  it("copies lines in the file format", () => {
     expect(logEntryText(ENTRIES[0])).toBe(
       "2026-12-17 10:45:47.123 INFO  capture    Capturing display 0"
     );

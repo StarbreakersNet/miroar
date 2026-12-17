@@ -1,8 +1,8 @@
-//! Fenêtre native du flux : fenêtrée, sans bordure (déplaçable en la tirant) ou plein écran,
-//! posée au centre ou sur une moitié de l'écran. Tout ici tourne sur le thread principal.
+//! Native stream window: windowed, borderless (movable by dragging it) or fullscreen,
+//! placed in the center or on one half of the display. Everything here runs on the main thread.
 //!
-//! Sans bordure, une NSWindow ne devient pas fenêtre clé et ignore ⌘W : `NativeWindow` le
-//! permet, pour que le menu « Fermer la fenêtre » de l'app ferme aussi le flux.
+//! Borderless, an NSWindow does not become key and ignores ⌘W: `NativeWindow` allows
+//! it, so that the app's "Close Window" menu also closes the stream.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,7 +24,7 @@ use super::render::{Device, Output, configure_layer};
 use crate::placement::{self, Rect, Screen};
 use crate::platform::{OutputError, WindowMode, WindowOptions, WindowPlacement};
 
-/// Le flux n'a pas de titre traduisible : c'est le nom de l'app.
+/// The stream has no translatable title: it is the app's name.
 const TITLE: &str = "Miroar";
 const ESCAPE_KEY: u16 = 53;
 const FRAME_NAME_WINDOWED: &str = "MiroarStream.windowed";
@@ -51,13 +51,13 @@ define_class!(
             true
         }
 
-        /// Sans bouton de fermeture, `performClose:` ne ferait que biper.
+        /// Without a close button, `performClose:` would only beep.
         #[unsafe(method(performClose:))]
         fn perform_close(&self, _sender: Option<&AnyObject>) {
             self.close();
         }
 
-        /// Visionnage seul : les touches ne partent pas vers le PC. Échap quitte le plein écran.
+        /// Viewing only: keys are not sent to the host. Escape leaves fullscreen.
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
             let is_fullscreen = self.styleMask().contains(NSWindowStyleMask::FullScreen);
@@ -72,12 +72,12 @@ pub struct StreamWindow {
     window: Retained<NativeWindow>,
     stats: Retained<CATextLayer>,
     observer: Retained<ProtocolObject<dyn NSObjectProtocol>>,
-    /// Fréquence maximale de l'écran à l'ouverture.
+    /// Maximum refresh rate of the display at opening.
     pub display_hz: Option<u32>,
 }
 
 impl StreamWindow {
-    /// Ouvre la fenêtre et rend son calque Metal, déjà configuré pour `output`.
+    /// Opens the window and returns its Metal layer, already configured for `output`.
     pub fn open(
         mtm: MainThreadMarker,
         options: &WindowOptions,
@@ -119,7 +119,7 @@ impl StreamWindow {
         let object: &AnyObject = &text;
         CATransaction::begin();
         CATransaction::setDisableActions(true);
-        // SAFETY: `string` d'un CATextLayer accepte une NSString.
+        // SAFETY: a CATextLayer's `string` accepts an NSString.
         unsafe { self.stats.setString(Some(object)) };
         if let Some(parent) = self.stats.superlayer() {
             let size = self.stats.preferredFrameSize();
@@ -137,7 +137,7 @@ impl StreamWindow {
 impl Drop for StreamWindow {
     fn drop(&mut self) {
         let center = NSNotificationCenter::defaultCenter();
-        // SAFETY: `observer` a été rendu par `addObserverForName:…` de ce même centre.
+        // SAFETY: `observer` was returned by `addObserverForName:…` of this same center.
         unsafe { center.removeObserver(self.observer.as_ref()) };
         self.window.close();
     }
@@ -206,7 +206,7 @@ fn rect(frame: NSRect) -> Rect {
 }
 
 fn new_window(mtm: MainThreadMarker, content: NSRect, style: NSWindowStyleMask) -> Retained<NativeWindow> {
-    // SAFETY: initialiseur désigné de NSWindow, que `NativeWindow` hérite sans le redéfinir.
+    // SAFETY: NSWindow's designated initializer, which `NativeWindow` inherits without redefining it.
     unsafe {
         msg_send![
             NativeWindow::alloc(mtm),
@@ -219,7 +219,7 @@ fn new_window(mtm: MainThreadMarker, content: NSRect, style: NSWindowStyleMask) 
 }
 
 fn configure_window(window: &NSWindow, mode: WindowMode, output: Output) {
-    // SAFETY: la fenêtre est gardée par `StreamWindow` ; AppKit ne doit pas la libérer à la fermeture.
+    // SAFETY: the window is kept by `StreamWindow`; AppKit must not release it on close.
     unsafe { window.setReleasedWhenClosed(false) };
     window.setTitle(&NSString::from_str(TITLE));
     window.setBackgroundColor(Some(&NSColor::blackColor()));
@@ -229,7 +229,7 @@ fn configure_window(window: &NSWindow, mode: WindowMode, output: Output) {
     window.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenPrimary);
 }
 
-/// Statistiques en haut à gauche du flux, au-dessus de l'image.
+/// Statistics at the top left of the stream, above the image.
 fn stats_layer(scale: CGFloat, height: CGFloat) -> Retained<CATextLayer> {
     let layer = CATextLayer::new();
     let frame = CGRect::new(
@@ -240,7 +240,7 @@ fn stats_layer(scale: CGFloat, height: CGFloat) -> Retained<CATextLayer> {
     layer.setAutoresizingMask(CAAutoresizingMask::LayerMaxXMargin | CAAutoresizingMask::LayerMinYMargin);
     layer.setContentsScale(scale);
     layer.setFontSize(STATS_FONT_SIZE);
-    // SAFETY: `font` d'un CATextLayer accepte le nom d'une police (CFString).
+    // SAFETY: a CATextLayer's `font` accepts a font name (CFString).
     unsafe { layer.setFont(Some(&CFString::from_static_str("Menlo"))) };
     layer.setForegroundColor(Some(&CGColor::new_srgb(1.0, 1.0, 1.0, 0.95)));
     let background: &CALayer = &layer;
@@ -249,13 +249,13 @@ fn stats_layer(scale: CGFloat, height: CGFloat) -> Retained<CATextLayer> {
     layer
 }
 
-/// `is_closed` passe à vrai quand la fenêtre se ferme, par l'utilisateur ou par l'app.
+/// `is_closed` turns true when the window closes, by the user or by the app.
 fn observe_close(window: &NativeWindow, is_closed: Arc<AtomicBool>) -> Retained<ProtocolObject<dyn NSObjectProtocol>> {
     let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
         is_closed.store(true, Ordering::Release);
     });
     let object: &AnyObject = window;
-    // SAFETY: le bloc ne touche qu'un booléen atomique ; il est retiré dans `StreamWindow::drop`.
+    // SAFETY: the block only touches an atomic boolean; it is removed in `StreamWindow::drop`.
     unsafe {
         NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
             Some(NSWindowWillCloseNotification),

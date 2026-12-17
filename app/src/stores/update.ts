@@ -5,7 +5,7 @@ import { clientCore, isCommandError } from "@/utils/clientCore";
 import { i18n } from "@/utils/locale";
 import type { UpdateInfo } from "@/types/Update";
 
-// Le cœur Rust cherche les mises à jour seul (au démarrage, puis toutes les six heures)
+// The Rust core looks for updates on its own (at startup, then every six hours)
 export const useUpdateStore = defineStore("update", () => {
   const message = useAppMessage();
   const info = ref<UpdateInfo>();

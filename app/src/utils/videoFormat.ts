@@ -6,7 +6,7 @@ function greatestCommonDivisor(a: number, b: number): number {
 
 export function aspectRatio({ width, height }: Resolution) {
   const divisor = greatestCommonDivisor(width, height);
-  // Les écrans vendus "21:9" n'en sont pas exactement : 2560 × 1080 (64:27), 3440 × 1440 (43:18)
+  // Displays sold as "21:9" are not exactly that: 2560 × 1080 (64:27), 3440 × 1440 (43:18)
   return Math.abs(width / height - 21 / 9) < 0.06
     ? "21:9"
     : `${width / divisor}:${height / divisor}`;

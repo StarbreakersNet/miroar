@@ -1,9 +1,9 @@
-// Image du bureau + pointeur -> plans YUV que lit NVENC, dans une seule texture (voir color.rs).
-// Compilé à l'ouverture du flux par D3DCompile (cs_5_0) ; Params suit Constants dans convert.rs.
+// Desktop image + pointer -> YUV planes read by NVENC, in a single texture (see color.rs).
+// Compiled when the stream opens by D3DCompile (cs_5_0); Params matches Constants in convert.rs.
 //
-// Le bureau arrive en BGRA 8 bits sRGB (écran SDR), ou en scRGB linéaire FP16 (écran en HDR :
-// 1.0 = 80 nits, blanc des applications SDR à sdr_white_nits). Le pointeur est mêlé dans le
-// domaine sRGB, relatif au blanc SDR, comme Windows le dessine.
+// The desktop arrives as 8-bit BGRA sRGB (SDR display), or as linear scRGB FP16 (HDR display:
+// 1.0 = 80 nits, SDR app white at sdr_white_nits). The pointer is blended in the
+// sRGB domain, relative to SDR white, as Windows draws it.
 
 Texture2D<float4> desktop : register(t0);
 Texture2D<float4> cursor : register(t1);
@@ -37,7 +37,7 @@ static const float3x3 BT709_TO_BT2020 = {
     0.016391, 0.088013, 0.895595
 };
 
-// Courbe sRGB prolongée au-delà de 1 et sous 0 (hautes lumières HDR, couleurs hors du gamut sRGB).
+// sRGB curve extended beyond 1 and below 0 (HDR highlights, colors outside the sRGB gamut).
 float3 srgb_encode(float3 linear_value)
 {
     float3 a = abs(linear_value);
@@ -81,7 +81,7 @@ float3 with_cursor(float3 screen, int2 position)
     return shape.a > 0.5 ? shape.rgb : xor_color(screen, shape.rgb);
 }
 
-// Valeur sRGB relative au blanc SDR : 1 est le blanc d'une fenêtre, au-delà des hautes lumières HDR.
+// sRGB value relative to SDR white: 1 is a window's white, beyond it HDR highlights.
 float3 desktop_pixel(int2 position)
 {
     float3 value = desktop.Load(int3(position, 0)).rgb;
@@ -97,7 +97,7 @@ float3 to_output(float3 encoded)
     float3 linear_value = srgb_decode(encoded);
     if (is_pq_output)
         return pq_encode(max(mul(BT709_TO_BT2020, linear_value), 0.0) * sdr_white_nits);
-    // Flux SDR d'un bureau HDR : hautes lumières écrêtées en gardant la teinte, couleurs ramenées au sRGB.
+    // SDR stream from an HDR desktop: highlights clipped keeping the hue, colors brought back to sRGB.
     linear_value = max(linear_value, 0.0);
     float peak = max(max(linear_value.r, linear_value.g), linear_value.b);
     return srgb_encode(linear_value / max(peak, 1.0));
@@ -130,7 +130,7 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     else if ((id.x & 1) == 0 && (id.y & 1) == 0)
     {
-        // 4:2:0 : un fil sur quatre moyenne son bloc 2×2 et écrit U puis V, entrelacés (NV12, P010).
+        // 4:2:0: one thread in four averages its 2×2 block and writes U then V, interleaved (NV12, P010).
         float3 block = rgb + pixel(int2(id.x + 1, id.y)) + pixel(int2(id.x, id.y + 1)) + pixel(int2(id.x + 1, id.y + 1));
         uint row = height + id.y / 2;
         planes[uint2(id.x, row)] = quantize(block * 0.25, u_coef);

@@ -1,31 +1,30 @@
 name: build
 
-# Programmes de Windows (serveur) et de macOS (client), dans les "artifacts"
-# de l'exécution. Jamais automatique : un build par lot de changements, lancé
-# à la main.
+# Windows (server) and macOS (client) programs, in the run's "artifacts".
+# Never automatic: one build per batch of changes, started by hand.
 #
-# À la main (onglet Actions → build → Run workflow) : build de test, rapide,
-# un système au choix, optimisations allégées (sans LTO). Les tests natifs
-# (VideoToolbox sur macOS, chaîne du serveur sur Windows) tournent aussi.
+# By hand (Actions tab → build → Run workflow): fast test build, one system
+# or both, lighter optimizations (no LTO). The native tests (VideoToolbox on
+# macOS, server pipeline on Windows) run too.
 #
-# Appelé par release.yml avec les réglages d'une version publiée.
+# Called by release.yml with the settings of a published version.
 on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: Systèmes à compiler
+        description: Systems to build
         type: choice
-        options: [tous, windows, macos]
-        default: tous
+        options: [all, windows, macos]
+        default: all
       release_profile:
-        description: Optimisations complètes, comme une version publiée (plus long)
+        description: Full optimizations, like a published version (slower)
         type: boolean
         default: false
   workflow_call:
     inputs:
       platforms:
         type: string
-        default: tous
+        default: all
       release_profile:
         type: boolean
         default: true
@@ -40,14 +39,14 @@ concurrency:
 env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
   CARGO_TERM_COLOR: always
-  # Build de test : sans LTO et compilé en parallèle, plusieurs fois plus rapide à produire
+  # Test build: no LTO and compiled in parallel, several times faster to produce
   CARGO_PROFILE_RELEASE_LTO: ${{ inputs.release_profile && 'thin' || 'false' }}
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.release_profile && '1' || '16' }}
 
 jobs:
   windows:
-    name: Windows (serveur)
-    if: inputs.platforms == 'tous' || inputs.platforms == 'windows'
+    name: Windows (server)
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -70,7 +69,7 @@ jobs:
 
   macos:
     name: macOS (client)
-    if: inputs.platforms == 'tous' || inputs.platforms == 'macos'
+    if: inputs.platforms == 'all' || inputs.platforms == 'macos'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -81,16 +80,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
-      # Node 25 et suivants ne livrent plus Corepack, qui fournit la version de Yarn du projet
+      # Node 25 and later no longer ship Corepack, which provides the project's Yarn version
       - run: npm install --global corepack && corepack enable
-      # Dont le test VideoToolbox : un flux HEVC encodé par le Mac, relu par le décodeur de Miroar
+      # Including the VideoToolbox test: an HEVC stream encoded by the runner, read back by Miroar's decoder
       - run: cargo test -p miroar-protocol -p miroar-client-core
       - run: yarn install --immutable
         working-directory: app
-      # Apple Silicon seulement : le client vise les Mac M1 et suivants
+      # Apple Silicon only: the client targets M1 and later
       - run: yarn tauri build --bundles app
         working-directory: app
-      # Signature ad hoc : au premier lancement, clic droit → Ouvrir
+      # Ad hoc signature: on first launch, right-click → Open
       - run: |
           app=target/release/bundle/macos/Miroar.app
           codesign --force --deep --sign - "$app"

@@ -38,7 +38,7 @@ const menuOptions = computed<MenuOption[]>(() => [
   { key: "logs", label: t("nav.logs"), icon: renderIcon(IconLogs) },
 ]);
 
-// Vide tant que le routeur n'a pas résolu la première page
+// Empty until the router has resolved the first page
 const title = computed(() => (route.meta.title ? t(route.meta.title) : ""));
 
 function renderIcon(icon: Component) {

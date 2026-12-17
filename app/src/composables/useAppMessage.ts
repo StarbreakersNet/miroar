@@ -16,7 +16,7 @@ const DEFAULT_OPTIONS = {
   keepAliveOnHover: true,
 };
 
-// Les stores ne sont pas sous le n-message-provider : AppLayout transmet ici l'API du provider
+// Stores are not under the n-message-provider: AppLayout hands the provider's API over here
 let messageApi: MessageApi | undefined;
 
 export function registerMessageApi(api: MessageApi) {
@@ -27,9 +27,7 @@ function getMessageApi() {
   if (messageApi) {
     return messageApi;
   }
-  throw new Error(
-    "useAppMessage : l'API du n-message-provider n'est pas encore enregistrée par AppLayout"
-  );
+  throw new Error("useAppMessage: the n-message-provider API is not registered by AppLayout yet");
 }
 
 export function useAppMessage() {

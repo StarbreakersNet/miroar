@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Protocole de Miroar, commun au serveur et au client : format vidéo, paquets, FEC, chiffrement, appairage, contrôle"
+description = "Miroar protocol, shared by the server and the client: video format, packets, FEC, encryption, pairing, control"
 
 [lints]
 workspace = true

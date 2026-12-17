@@ -1,36 +1,36 @@
-# Wrappers `components/c/`
+# `components/c/` wrappers
 
-Les règles marquées **`lint`** sont vérifiées par `yarn lint`.
+Rules marked **`lint`** are checked by `yarn lint`.
 
-Un wrapper `hXxx.vue` (dans `app/src/components/c/`) est la seule porte d'entrée vers un composant Naive UI `NXxx`. Il porte les valeurs par défaut du projet et les props maison. C'est aussi le seul endroit à modifier si un composant Naive change ou est remplacé.
+An `hXxx.vue` wrapper (in `app/src/components/c/`) is the only way into a Naive UI component `NXxx`. It carries the project's default values and custom props. It is also the only place to change if a Naive component changes or is replaced.
 
-Dans Miroar, les wrappers ne changent aujourd'hui aucune valeur par défaut de Naive : l'affichage est celui de Naive UI. Ils préparent le terrain pour un comportement maison.
+In Miroar, the wrappers do not change any Naive default value today: the display is Naive UI's. They prepare the ground for custom behavior.
 
-## Principe : le minimum, seulement ce que le wrapper ajoute ou modifie
+## Principle: the minimum, only what the wrapper adds or changes
 
-Un wrapper ne contient que ce qu'il ajoute au composant Naive ou ce qu'il y change : props maison, valeurs par défaut du projet, comportements en plus. Tout le reste (props, événements, `v-model`, slots) passe tel quel, sans être recopié.
+A wrapper only holds what it adds to the Naive component or what it changes there: custom props, project defaults, extra behavior. Everything else (props, events, `v-model`, slots) goes through as is, without being copied.
 
-Toute prop Naive que le wrapper ne déclare pas passe telle quelle au composant Naive, par `$attrs`. Naive applique alors son propre comportement :
-- ses valeurs par défaut ;
-- sa gestion des booléens ;
-- l'héritage de `size` ou `disabled` depuis un `h-form-item`.
+Any Naive prop the wrapper does not declare goes as is to the Naive component, through `$attrs`. Naive then applies its own behavior:
+- its default values;
+- its handling of booleans;
+- inheriting `size` or `disabled` from an `h-form-item`.
 
-Côté parent, le typage est **celui de Naive**, grâce à `/* @vue-ignore */`. Ce commentaire dit au compilateur Vue de ne pas générer de props runtime, mais TypeScript et l'IDE voient toujours le type complet. Au survol, `size` sur `<h-button>` affiche donc le même type que sur `<n-button>`, et l'autocomplétion propose les mêmes valeurs.
+In the parent, the typing is **Naive's**, thanks to `/* @vue-ignore */`. This comment tells the Vue compiler not to generate runtime props, but TypeScript and the IDE still see the full type. On hover, `size` on `<h-button>` therefore shows the same type as on `<n-button>`, and autocompletion offers the same values.
 
-| La prop est… | On écrit |
+| The prop is… | Write |
 |---|---|
-| Une prop Naive que le wrapper ne touche pas | Rien : elle passe par `$attrs` |
-| Une prop maison | Déclarée dans `Props`, avec un commentaire `/** … */` |
-| Une prop Naive que le wrapper lit dans son script | Redéclarée, puis repassée explicitement au composant Naive. Un booléen s'écrit `disabled?: boolean`, avec `= undefined` par défaut. Une autre prop prend le type de Naive : `themeOverrides?: ButtonProps["themeOverrides"]` |
-| Une prop Naive dont le projet change la valeur par défaut | Redéclarée avec le défaut du projet (`wrap = false`, par exemple), puis repassée |
+| A Naive prop the wrapper does not touch | Nothing: it goes through `$attrs` |
+| A custom prop | Declared in `Props`, with a `/** … */` comment |
+| A Naive prop the wrapper reads in its script | Redeclared, then passed explicitly to the Naive component. A boolean is written `disabled?: boolean`, with `= undefined` as default. Another prop takes Naive's type: `themeOverrides?: ButtonProps["themeOverrides"]` |
+| A Naive prop whose default the project changes | Redeclared with the project's default (`wrap = false`, for example), then passed on |
 
-**Pourquoi `= undefined` pour un booléen redéclaré.** Vue donne `false` à une prop booléenne absente, et ce `false` écrase le comportement de Naive. Par exemple, un `h-input` qui déclare `disabled?: boolean` sans défaut ne se désactive plus dans un `h-form` désactivé. Avec `disabled = undefined`, Naive décide comme s'il était utilisé directement.
+**Why `= undefined` for a redeclared boolean.** Vue gives `false` to a missing boolean prop, and that `false` overrides Naive's behavior. For example, an `h-input` that declares `disabled?: boolean` with no default is no longer disabled in a disabled `h-form`. With `disabled = undefined`, Naive decides as if it were used directly.
 
-**Pourquoi `boolean` plutôt que `ButtonProps["disabled"]`.** Avec le type indexé, Vue ne génère aucun type runtime. Dans le script du wrapper, `<h-button disabled>` vaudrait alors `""` (faux) au lieu de `true`.
+**Why `boolean` rather than `ButtonProps["disabled"]`.** With the indexed type, Vue generates no runtime type. In the wrapper's script, `<h-button disabled>` would then be `""` (falsy) instead of `true`.
 
-## Wrapper sans prop maison
+## Wrapper with no custom prop
 
-C'est le cas le plus simple : trois macros, et tout le reste vient de Naive.
+The simplest case: three macros, and everything else comes from Naive.
 
 ```vue
 <script setup lang="ts">
@@ -52,9 +52,9 @@ defineSlots<InputSlots>();
 </template>
 ```
 
-## Wrapper qui expose des méthodes Naive
+## Wrapper that exposes Naive methods
 
-`hLog` donne accès au défilement de `NLog`. Le type public des méthodes est dans `app/src/types/components/c/hLog.ts`.
+`hLog` gives access to the scrolling of `NLog`. The public type of the methods is in `app/src/types/components/c/hLog.ts`.
 
 ```vue
 <script setup lang="ts">
@@ -79,26 +79,26 @@ defineExpose({ scrollToBottom });
 </template>
 ```
 
-## Marques que Naive cherche sur ses enfants
+## Marks Naive looks for on its children
 
-Certains composants Naive reconnaissent leurs enfants à une marque sur le composant. Un wrapper d'enfant doit la reprendre dans `defineOptions`, avec un commentaire, sinon l'enfant est ignoré ou mal dessiné :
+Some Naive components recognize their children by a mark on the component. A child wrapper must copy it in `defineOptions`, with a comment, otherwise the child is ignored or drawn wrong:
 
-| Wrapper | Marque | Cherchée par |
+| Wrapper | Mark | Looked for by |
 |---|---|---|
 | `hGridItem` | `__GRID_ITEM__: true` | `NGrid` |
-| `hTabPane` | `__TAB_PANE__: true` (et `name` déclaré) | `NTabs` |
+| `hTabPane` | `__TAB_PANE__: true` (and `name` declared) | `NTabs` |
 | `hDescriptionsItem` | `DESCRIPTION_ITEM_FLAG: true` | `NDescriptions` |
-| `hRadioButton` | `name: "RadioButton"` | `NRadioGroup` (séparateurs, bordure du bouton choisi) |
+| `hRadioButton` | `name: "RadioButton"` | `NRadioGroup` (separators, border of the selected button) |
 
-Pour un nouveau wrapper d'enfant, chercher dans le code de Naive (`node_modules/naive-ui/es/<composant>/src/`) comment le parent reconnaît ses enfants.
+For a new child wrapper, look in Naive's code (`node_modules/naive-ui/es/<component>/src/`) for how the parent recognizes its children.
 
-## Règles
+## Rules
 
-- **Sans prop maison : `defineProps</* @vue-ignore */ XxxProps>()`.** Une `interface` vide qui ne fait qu'étendre est refusée par le lint. **`lint`**
-- **`defineOptions({ inheritAttrs: false })` et `v-bind="$attrs"` sur le composant Naive** : attributs, `class`, écouteurs et `v-model` arrivent sur le composant Naive, même quand la racine du wrapper est un autre composant qui n'ajoute pas de boîte autour (l'infobulle de `hButton`).
-- **Racine qui est un élément du wrapper** : quand le wrapper entoure le composant Naive d'un élément à lui, c'est cet élément racine qui occupe la place dans la mise en page du parent. `class` et `style` vont donc sur l'élément racine, pour que les classes de mise en page du parent s'appliquent à toute la boîte. Le reste de `$attrs` va au composant Naive. Naive fait de même : `NInput` pose la classe sur sa racine, et `inputProps` atteint le `<input>` intérieur.
+- **With no custom prop: `defineProps</* @vue-ignore */ XxxProps>()`.** An empty `interface` that only extends is refused by the lint. **`lint`**
+- **`defineOptions({ inheritAttrs: false })` and `v-bind="$attrs"` on the Naive component**: attributes, `class`, listeners and `v-model` reach the Naive component, even when the wrapper's root is another component that adds no box around it (the tooltip of `hButton`).
+- **A root that is an element of the wrapper**: when the wrapper surrounds the Naive component with an element of its own, that root element takes the place in the parent's layout. `class` and `style` therefore go on the root element, so the parent's layout classes apply to the whole box. The rest of `$attrs` goes to the Naive component. Naive does the same: `NInput` puts the class on its root, and `inputProps` reaches the inner `<input>`.
 
-  Pour cela, on déclare `class` et `style` comme props : déclarées, elles sortent de `$attrs`, et `v-bind="$attrs"` n'envoie plus que le reste au composant Naive.
+  To do this, declare `class` and `style` as props: once declared, they leave `$attrs`, and `v-bind="$attrs"` only sends the rest to the Naive component.
 
   ```vue
   <script setup lang="ts">
@@ -106,7 +106,7 @@ Pour un nouveau wrapper d'enfant, chercher dans le code de Naive (`node_modules/
   import type { HTMLAttributes } from "vue";
 
   interface Props extends /* @vue-ignore */ XxxProps {
-    // Déclarées pour sortir de $attrs : elles vont sur l'élément racine
+    // Declared to leave $attrs: they go on the root element
     class?: HTMLAttributes["class"];
     style?: HTMLAttributes["style"];
   }
@@ -125,19 +125,19 @@ Pour un nouveau wrapper d'enfant, chercher dans le code de Naive (`node_modules/
   </template>
   ```
 
-  Les types de `HTMLAttributes` sont ceux que Vue donne à `class` et `style` sur un élément : le parent peut passer une chaîne, un objet ou un tableau. Pour poser d'autres attributs sur l'élément racine (`id`, `data-*`), on ajoute une prop dédiée (`rootProps`), seulement le jour où le besoin existe.
-- **`v-bind="$attrs"` en dernier.** Les valeurs calculées par le wrapper servent alors de défaut, et ce que le parent passe explicitement l'emporte. Les props déclarées ne sont pas dans `$attrs`, le wrapper en garde donc le contrôle.
-- **Un composant qui ne sert que dans certains cas n'est créé que dans ces cas.** Par exemple, une infobulle qui n'existe que si un texte est fourni : on écrit `v-if` / `v-else`, quitte à répéter le composant Naive dans les deux branches, plutôt qu'une infobulle toujours présente et désactivée.
-- **Jamais `useAttrs()` dans un `computed`.** L'objet `attrs` n'est pas réactif, et le `computed` garderait une valeur périmée. On lie `$attrs` dans le template.
-- **Pas de réémission des événements Naive** : ils passent par `$attrs`, typés. `defineEmits` sert aux événements maison, ou à ceux que le wrapper intercepte. Déclarer `click` retire `onClick` de `$attrs` : le wrapper doit alors l'émettre lui-même.
-- **Slots relayés tous à la fois** par la boucle sur `$slots`. Seuls les slots fournis par le parent sont relayés. C'est important : Naive change son rendu dès qu'un slot existe, même vide (place réservée à une icône…).
-- **Un slot que le wrapper rend lui-même** (titre enveloppé dans une `div`, contenu ajouté au slot par défaut) est écrit à part et retiré de la boucle : `v-for="(_, name) in slotsExcept($slots, 'title')"`, avec `slotsExcept` de `@/utils/slots`. Un slot qui n'a qu'un contenu par défaut maison (l'icône de `hImage` en cas d'erreur) n'a pas besoin d'être retiré : le slot du parent, relayé par la boucle, remplace celui du wrapper.
-- **Slots typés quand Naive exporte leur type** : `defineSlots<XxxSlots>()`, et `name as keyof XxxSlots` dans la boucle. C'est le cas de `Alert`, `AnchorLink`, `Button`, `Card`, `Collapse`, `CollapseItem`, `DatePicker`, `Ellipsis`, `Image`, `Input`, `List`, `ListItem`, `Modal`, `Popconfirm`, `Popover`, `Select`, `Switch`, `TabPane`, `Tabs`, `Tag`, `Thing` et `Tooltip`. Sinon, on garde la boucle sans `defineSlots`. Un nom de slot inconnu n'est pas signalé, c'est une limite de Vue.
-- **Méthodes de l'instance Naive** (`focus`, `scrollTo`…) : exposées avec `defineExpose`, et leur type public décrit dans `types/components/c/hXxx.ts` (voir `HInputInst`, `HLogInst`).
-- **Aucune logique métier** : ni store, ni router, ni appel à Miroar.
+  The `HTMLAttributes` types are those Vue gives `class` and `style` on an element: the parent can pass a string, an object or an array. To put other attributes on the root element (`id`, `data-*`), add a dedicated prop (`rootProps`), only on the day the need exists.
+- **`v-bind="$attrs"` last.** The values computed by the wrapper then act as defaults, and what the parent passes explicitly wins. Declared props are not in `$attrs`, so the wrapper keeps control of them.
+- **A component only needed in some cases is only created in those cases.** For example, a tooltip that only exists if a text is given: write `v-if` / `v-else`, even if the Naive component is repeated in both branches, rather than a tooltip that is always there and disabled.
+- **Never `useAttrs()` in a `computed`.** The `attrs` object is not reactive, and the `computed` would keep a stale value. Bind `$attrs` in the template.
+- **No re-emitting of Naive events**: they go through `$attrs`, typed. `defineEmits` is for custom events, or those the wrapper intercepts. Declaring `click` removes `onClick` from `$attrs`: the wrapper must then emit it itself.
+- **Slots relayed all at once** by the loop over `$slots`. Only the slots the parent provides are relayed. This matters: Naive changes its rendering as soon as a slot exists, even empty (space held for an icon…).
+- **A slot the wrapper renders itself** (title wrapped in a `div`, content added to the default slot) is written separately and removed from the loop: `v-for="(_, name) in slotsExcept($slots, 'title')"`, with `slotsExcept` from `@/utils/slots`. A slot that only has custom default content (the icon of `hImage` on error) does not need to be removed: the parent's slot, relayed by the loop, replaces the wrapper's.
+- **Typed slots when Naive exports their type**: `defineSlots<XxxSlots>()`, and `name as keyof XxxSlots` in the loop. This is the case for `Alert`, `AnchorLink`, `Button`, `Card`, `Collapse`, `CollapseItem`, `DatePicker`, `Ellipsis`, `Image`, `Input`, `List`, `ListItem`, `Modal`, `Popconfirm`, `Popover`, `Select`, `Switch`, `TabPane`, `Tabs`, `Tag`, `Thing` and `Tooltip`. Otherwise, keep the loop without `defineSlots`. An unknown slot name is not reported, which is a Vue limitation.
+- **Methods of the Naive instance** (`focus`, `scrollTo`…): exposed with `defineExpose`, and their public type described in `types/components/c/hXxx.ts` (see `HInputInst`, `HLogInst`).
+- **No business logic**: no store, no router, no call to Miroar.
 
-Cette stratégie a été vérifiée sur le site des Starbreakers en novembre 2026 avec Naive UI 2.43.1 et Vue 3.5.22, puis dans Miroar avec Naive UI 2.45 et Vue 3.5 : les 9 pages, en thème clair et sombre, sont identiques au pixel près à l'affichage sans wrappers.
-- **Typage** : `size`, `ghost`, `type`, `disabled`, `themeOverrides`, `onClick`, `value` et `onUpdate:value` ont strictement le même type sur le wrapper et sur le composant Naive.
-- **Rendu** : classes, `type="submit"`, `tag`, slots, héritage de `size` et de `disabled` depuis un `n-form-item` sont identiques au composant Naive. Avec un élément racine, `class` et `style` arrivent sur la racine, et les props Naive (`size`, `value`, `placeholder`) sur le composant Naive.
+This strategy was checked on the Starbreakers website in November 2026 with Naive UI 2.43.1 and Vue 3.5.22, then in Miroar with Naive UI 2.45 and Vue 3.5: the 9 pages, in light and dark theme, are pixel-identical to the display without wrappers.
+- **Typing**: `size`, `ghost`, `type`, `disabled`, `themeOverrides`, `onClick`, `value` and `onUpdate:value` have strictly the same type on the wrapper and on the Naive component.
+- **Rendering**: classes, `type="submit"`, `tag`, slots, inheriting `size` and `disabled` from an `n-form-item` are identical to the Naive component. With a root element, `class` and `style` reach the root, and the Naive props (`size`, `value`, `placeholder`) reach the Naive component.
 
-À revérifier après une mise à jour majeure de l'un ou de l'autre.
+To check again after a major update of either.

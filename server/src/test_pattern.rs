@@ -1,8 +1,8 @@
-//! Mire de test : des « images » et un son synthétiques, au rythme demandé, sans écran ni encodeur.
+//! Test pattern: synthetic "frames" and audio, at the requested rate, without a display or encoder.
 //!
-//! Le contenu n'est pas du HEVC : il sert à éprouver le réseau, la FEC, le
-//! chiffrement et l'appairage (tests de bout en bout, essai sans carte NVIDIA).
-//! Chaque image porte son numéro au début, pour vérifier l'ordre à l'arrivée.
+//! The content is not HEVC: it exercises the network, FEC,
+//! encryption and pairing (end-to-end tests, trying without an NVIDIA GPU).
+//! Each frame carries its number at the start, to check the order on arrival.
 
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,11 +13,11 @@ use miroar_protocol::video::VideoFormat;
 
 use crate::media::{AudioStream, EncodedFrame, MediaBackend, MediaError, VideoStream};
 
-/// Images clés toutes les `KEYFRAME_INTERVAL` images, comme un encodeur réel le ferait sans demande.
+/// Keyframes every `KEYFRAME_INTERVAL` frames, as a real encoder would do unprompted.
 const KEYFRAME_INTERVAL: u64 = 600;
 
 pub struct TestPatternBackend {
-    /// Taille d'une image ordinaire ; une image clé est quatre fois plus grosse.
+    /// Size of an ordinary frame; a keyframe is four times larger.
     pub frame_len: usize,
 }
 

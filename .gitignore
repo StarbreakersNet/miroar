@@ -1,18 +1,18 @@
 /target
 /dist
 
-# Système
+# System
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Éditeurs
+# Editors
 .idea/
 .vscode/
 *.swp
 *~
 
-# App cliente (Tauri + Vue)
+# Client app (Tauri + Vue)
 /app/node_modules
 /app/dist
 /app/src-tauri/gen

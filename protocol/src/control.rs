@@ -1,4 +1,4 @@
-//! Canal de contrôle (TCP) : messages JSON préfixés de leur longueur, chiffrés après la poignée de main.
+//! Control channel (TCP): length-prefixed JSON messages, encrypted after the handshake.
 
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
@@ -19,10 +19,10 @@ pub const MAX_MESSAGE_LEN: usize = 64 * 1024;
 pub struct StreamRequest {
     pub format: VideoFormat,
     pub capabilities: DecoderCapabilities,
-    /// Port UDP du client où envoyer la vidéo et le son.
+    /// The client's UDP port to send video and audio to.
     pub udp_port: u16,
     pub audio: bool,
-    /// Pourcentage de fragments de parité (FEC).
+    /// Percentage of parity shards (FEC).
     pub parity_percent: u8,
 }
 
@@ -35,7 +35,7 @@ pub enum ClientMessage {
         client_id: String,
         client_name: String,
     },
-    /// Demande au serveur d'afficher un code PIN.
+    /// Asks the server to show a PIN code.
     PairRequest,
     PairStart {
         spake: Vec<u8>,
@@ -93,10 +93,10 @@ pub enum ServerMessage {
         format: VideoFormat,
         parity_percent: u8,
         audio: Option<AudioFormat>,
-        /// Absent si le serveur ne sait pas lire l'état de l'écran (mire de test).
+        /// Absent when the server cannot read the display state (test pattern).
         color: Option<SourceColor>,
     },
-    /// Une fois par seconde pendant le flux.
+    /// Once per second during the stream.
     HostStats(HostStats),
     #[serde(rename_all = "camelCase")]
     Pong {
@@ -111,27 +111,27 @@ pub enum ServerMessage {
     },
 }
 
-/// L'hôte, étape par étape, sur la dernière seconde : de quoi voir où la cadence se perd.
+/// The host, step by step, over the last second: shows where the frame rate is lost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostStats {
-    /// Images composées par Windows sur l'écran capturé : le rythme du jeu, plafonné par l'écran.
-    /// Absent si la source ne le sait pas (mire de test).
+    /// Frames composed by Windows on the captured display: the game's pace, capped by the display.
+    /// Absent when the source does not know it (test pattern).
     pub screen_fps: Option<u16>,
     pub encoded_fps: u16,
-    /// De l'image capturée à l'image encodée (conversion, copie, NVENC), moyenne et maximum.
+    /// From captured frame to encoded frame (conversion, copy, NVENC), average and maximum.
     pub encode_us: u32,
     pub encode_us_max: u32,
-    /// Découpage, FEC, chiffrement et envoi UDP d'une image, en moyenne.
+    /// Splitting, FEC, encryption and UDP send of one frame, on average.
     pub send_us: u32,
-    /// QP de l'encodeur, moyen et maximal : plus bas, plus fidèle.
+    /// Encoder QP, average and maximum: lower is more faithful.
     pub qp_average: Option<u16>,
     pub qp_max: Option<u16>,
-    /// Windows a accordé à Miroar la priorité GPU haute, devant le jeu.
+    /// Windows granted Miroar high GPU priority, ahead of the game.
     pub has_gpu_priority: bool,
 }
 
-/// Erreurs annoncées à l'autre côté ; le client les traduit pour l'utilisateur.
+/// Errors announced to the other side; the client translates them for the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ErrorKind {
@@ -170,7 +170,7 @@ fn write_frame(writer: &mut impl Write, body: &[u8]) -> io::Result<()> {
     writer.flush()
 }
 
-/// Sens lecture du canal.
+/// Reading half of the channel.
 pub struct ChannelReader<S> {
     stream: S,
     cipher: Option<MessageCipher>,
@@ -186,7 +186,7 @@ impl<S: Read> ChannelReader<S> {
     }
 }
 
-/// Sens écriture du canal.
+/// Writing half of the channel.
 pub struct ChannelWriter<S> {
     stream: S,
     cipher: Option<MessageCipher>,
@@ -202,14 +202,14 @@ impl<S: Write> ChannelWriter<S> {
     }
 }
 
-/// Le canal entier, pendant la poignée de main ; [`Channel::split`] le sépare ensuite en deux sens.
+/// The whole channel, during the handshake; [`Channel::split`] then splits it into two halves.
 pub struct Channel<S> {
     reader: ChannelReader<S>,
     writer: ChannelWriter<S>,
 }
 
 impl<S: Read + Write> Channel<S> {
-    /// `stream` et `other` sont deux poignées du même flux (par exemple `TcpStream::try_clone`).
+    /// `stream` and `other` are two handles to the same stream (for example `TcpStream::try_clone`).
     pub fn new(stream: S, other: S) -> Self {
         Self { reader: ChannelReader { stream, cipher: None }, writer: ChannelWriter { stream: other, cipher: None } }
     }
@@ -222,7 +222,7 @@ impl<S: Read + Write> Channel<S> {
         self.reader.recv()
     }
 
-    /// Chiffre la suite des échanges.
+    /// Encrypts the rest of the exchange.
     pub fn secure(&mut self, send_key: &Key, recv_key: &Key) {
         self.writer.cipher = Some(MessageCipher::new(send_key));
         self.reader.cipher = Some(MessageCipher::new(recv_key));

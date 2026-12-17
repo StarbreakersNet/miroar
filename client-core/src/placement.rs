@@ -1,12 +1,12 @@
-//! Position et taille de la fenêtre du flux sur l'écran du client, en points, origine en bas à gauche
-//! (repère d'AppKit). Sans dépendance au système : testé sous Linux, utilisé par `macos::window`.
+//! Position and size of the stream window on the client's display, in points, origin at the bottom left
+//! (AppKit coordinates). No system dependency: tested on Linux, used by `macos::window`.
 //!
-//! Cas d'usage principal : un flux 3840 × 1080 posé sans bordure sur la moitié basse d'un écran
-//! 3840 × 2160, au pixel près.
+//! Main use case: a 3840 × 1080 stream placed borderless on the bottom half of a
+//! 3840 × 2160 display, pixel-exact.
 
 use crate::platform::{WindowMode, WindowPlacement};
 
-/// Part de l'écran occupée au plus par une fenêtre centrée.
+/// Largest share of the display taken by a centered window.
 const CENTERED_SHARE: f64 = 0.9;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,18 +39,18 @@ impl Rect {
     }
 }
 
-/// L'écran tel qu'AppKit le décrit (`NSScreen`).
+/// The display as AppKit describes it (`NSScreen`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Screen {
     pub frame: Rect,
-    /// Sans la barre des menus ni le Dock.
+    /// Without the menu bar or the Dock.
     pub visible: Rect,
-    /// Pixels par point (2 sur un écran Retina).
+    /// Pixels per point (2 on a Retina display).
     pub scale: f64,
 }
 
-/// Rectangle du contenu (le flux, sans la barre de titre) pour une vidéo de `video_width` ×
-/// `video_height` pixels. `title_bar` est la hauteur de la barre de titre en mode fenêtré.
+/// Content rectangle (the stream, without the title bar) for a video of `video_width` ×
+/// `video_height` pixels. `title_bar` is the title bar height in windowed mode.
 pub fn content_rect(
     screen: &Screen,
     video_width: u32,
@@ -80,8 +80,8 @@ pub fn content_rect(
     Rect::new(x.round(), y.round(), width.round(), height.round())
 }
 
-/// Sans bordure, les moitiés se calculent sur l'écran entier (au pixel près), sans passer sous la
-/// barre des menus ; fenêtrée, sur la partie visible.
+/// Borderless, halves are computed on the whole display (pixel-exact), without going under the
+/// menu bar; windowed, on the visible area.
 fn region(screen: &Screen, mode: WindowMode, placement: WindowPlacement) -> Rect {
     let base = match mode {
         WindowMode::Borderless => screen.frame,
@@ -95,7 +95,7 @@ fn region(screen: &Screen, mode: WindowMode, placement: WindowPlacement) -> Rect
     region.below(screen.visible.top())
 }
 
-/// Le plus grand rectangle aux proportions `aspect` qui tient dans `width` × `height`.
+/// The largest rectangle with the `aspect` ratio that fits in `width` × `height`.
 fn fit(aspect: f64, width: f64, height: f64) -> (f64, f64) {
     if width / height > aspect { (height * aspect, height) } else { (width, width / aspect) }
 }
@@ -104,7 +104,7 @@ fn fit(aspect: f64, width: f64, height: f64) -> (f64, f64) {
 mod tests {
     use super::*;
 
-    /// Odyssey Ark 2 en 4K, « 1920 × 1080 » HiDPI : barre des menus de 25 points, Dock masqué.
+    /// Odyssey Ark 2 in 4K, "1920 × 1080" HiDPI: 25-point menu bar, Dock hidden.
     fn ark() -> Screen {
         Screen { frame: Rect::new(0.0, 0.0, 1920.0, 1080.0), visible: Rect::new(0.0, 0.0, 1920.0, 1055.0), scale: 2.0 }
     }

@@ -1,4 +1,4 @@
-//! DLL du pilote NVIDIA chargées à l'exécution : sans carte NVIDIA, le serveur démarre quand même (mire de test).
+//! NVIDIA driver DLLs loaded at runtime: without an NVIDIA GPU, the server still starts (test pattern).
 
 use std::mem;
 
@@ -11,13 +11,13 @@ pub struct Library {
     name: &'static str,
 }
 
-// SAFETY: un HMODULE est valable dans tout le processus, quel que soit le fil qui s'en sert.
+// SAFETY: an HMODULE is valid in the whole process, whatever thread uses it.
 unsafe impl Send for Library {}
 
 impl Library {
-    /// Cherche seulement dans System32, où le pilote NVIDIA installe ses DLL : jamais à côté de l'exécutable.
+    /// Only looks in System32, where the NVIDIA driver installs its DLLs: never next to the executable.
     pub fn load(name: &'static str) -> Result<Self, String> {
-        // SAFETY: les DLL chargées ici sont celles du pilote, sans contrainte d'initialisation.
+        // SAFETY: the DLLs loaded here are the driver's, with no initialization constraint.
         let module = unsafe { LoadLibraryExW(&HSTRING::from(name), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }
             .map_err(|error| format!("{name} not found (NVIDIA driver missing?): {error}"))?;
         Ok(Self { module, name })
@@ -25,21 +25,21 @@ impl Library {
 
     /// # Safety
     ///
-    /// `T` est le type exact (pointeur de fonction) du symbole ; `symbol` se termine par `\0`.
+    /// `T` is the exact type (function pointer) of the symbol; `symbol` ends with `\0`.
     pub unsafe fn symbol<T: Copy>(&self, symbol: &'static str) -> Result<T, String> {
         const { assert!(mem::size_of::<T>() == mem::size_of::<usize>()) };
         debug_assert!(symbol.ends_with('\0'));
-        // SAFETY: `symbol` est une chaîne C terminée par `\0`, `module` reste chargé tant que `self` vit.
+        // SAFETY: `symbol` is a `\0`-terminated C string, `module` stays loaded while `self` lives.
         let address = unsafe { GetProcAddress(self.module, PCSTR(symbol.as_ptr())) };
         let address = address.ok_or_else(|| format!("{}: {} missing", self.name, symbol.trim_end_matches('\0')))?;
-        // SAFETY: l'appelant garantit que `T` est le type de ce symbole ; les tailles sont égales.
+        // SAFETY: the caller guarantees that `T` is this symbol's type; the sizes are equal.
         Ok(unsafe { mem::transmute_copy(&address) })
     }
 }
 
 impl Drop for Library {
     fn drop(&mut self) {
-        // SAFETY: `module` vient de LoadLibraryExW ; plus aucun pointeur de fonction n'est utilisé après.
+        // SAFETY: `module` comes from LoadLibraryExW; no function pointer is used afterwards.
         if let Err(error) = unsafe { FreeLibrary(self.module) } {
             log::warn!("Cannot unload {:?}: {error}", self.name);
         }

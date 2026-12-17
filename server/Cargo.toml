@@ -1,12 +1,12 @@
-# Serveur de Miroar : tourne sur l'hôte Windows, capture l'écran, l'encode avec
-# NVENC et l'envoie en UDP au client.
+# Miroar server: runs on the Windows host, captures the display, encodes it with
+# NVENC and sends it over UDP to the client.
 [package]
 name = "miroar-server"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Serveur Windows de Miroar : capture de l'écran, encodage NVENC, son, envoi UDP, appairage"
+description = "Miroar Windows server: display capture, NVENC encoding, audio, UDP send, pairing"
 
 [lints]
 workspace = true

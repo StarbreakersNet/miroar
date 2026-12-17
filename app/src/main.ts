@@ -7,7 +7,7 @@ import "@/assets/tokens.css";
 import "@/assets/main.scss";
 
 async function start() {
-  // yarn dev:mock : faux cœur Rust, pour faire tourner le front seul dans un navigateur
+  // yarn dev:mock: fake Rust core, to run the front end alone in a browser
   if (import.meta.env.MODE === "mock") {
     const { installTauriMock } = await import("@/mocks/tauri");
     installTauriMock();

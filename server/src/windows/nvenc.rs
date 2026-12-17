@@ -1,9 +1,9 @@
-//! Encodeur NVENC (nvEncodeAPI64.dll, livrée avec le pilote) en HEVC, réglé pour la latence la plus basse.
+//! NVENC encoder (nvEncodeAPI64.dll, shipped with the driver) in HEVC, tuned for the lowest latency.
 //!
-//! Mode synchrone, sans image B ni anticipation, GOP infini : une image clé à l'ouverture et sur
-//! demande seulement (perte côté client). VPS, SPS et PPS précèdent chaque image clé. Débit
-//! constant avec un tampon VBV d'une image : aucune image ne dépasse sa part du débit.
-//! La session est ouverte sur le contexte CUDA de [`super::cuda`] et lit son tampon.
+//! Synchronous mode, no B-frames or lookahead, infinite GOP: a keyframe at opening and on
+//! request only (loss on the client). VPS, SPS and PPS precede each keyframe. Constant
+//! bitrate with a one-frame VBV buffer: no frame exceeds its share of the bitrate.
+//! The session is opened on [`super::cuda`]'s CUDA context and reads its buffer.
 
 use std::ffi::{CStr, c_void};
 use std::ptr;
@@ -16,15 +16,15 @@ use super::dll::Library;
 use super::nvenc_sys::*;
 use crate::media::MediaError;
 
-/// Pilote 531.61 ou plus récent (Windows) pour l'API 12.1.
+/// Driver 531.61 or newer (Windows) for API 12.1.
 const REQUIRED_API: u32 = (NVENCAPI_MAJOR_VERSION << 4) | NVENCAPI_MINOR_VERSION;
 
 const CODEC_HEVC: GUID = guid(0x790cdc88, 0x4522, 0x4d7b, [0x94, 0x25, 0xbd, 0xa9, 0x97, 0x5f, 0x76, 0x03]);
 const PROFILE_MAIN: GUID = guid(0xb514c39a, 0xb55b, 0x40fa, [0x87, 0x8f, 0xf1, 0x25, 0x3b, 0x4d, 0xfd, 0xec]);
 const PROFILE_MAIN10: GUID = guid(0xfa4d2b6c, 0x3a5b, 0x411a, [0x80, 0x18, 0x0a, 0x3f, 0x5e, 0x3c, 0x9b, 0xe5]);
-/// « Format range extensions » : seul profil HEVC qui porte le 4:4:4.
+/// "Format range extensions": the only HEVC profile that carries 4:4:4.
 const PROFILE_FREXT: GUID = guid(0x51ec32b5, 0x1b4c, 0x453c, [0x9c, 0xbd, 0xb6, 0x16, 0xbd, 0x62, 0x13, 0x41]);
-/// P1, le plus rapide : à 4K 165 i/s en 4:4:4, le débit d'images de NVENC compte plus que l'efficacité.
+/// P1, the fastest: at 4K 165 fps in 4:4:4, NVENC's frame throughput matters more than efficiency.
 const PRESET_P1: GUID = guid(0xfc0a8d3e, 0x45f8, 0x4cf8, [0x80, 0xc7, 0x29, 0x88, 0x71, 0x59, 0x0e, 0xbf]);
 
 const LOADED: &str = "function checked at load time";
@@ -37,7 +37,7 @@ const fn struct_version(version: u32) -> u32 {
     NVENCAPI_VERSION | (version << 16) | (0x7 << 28)
 }
 
-/// Les structures marquées ainsi dans nvEncodeAPI.h portent en plus le bit 31.
+/// Structures marked this way in nvEncodeAPI.h also carry bit 31.
 const fn struct_version_ext(version: u32) -> u32 {
     struct_version(version) | (1 << 31)
 }
@@ -53,7 +53,7 @@ pub struct Api {
 impl Api {
     pub fn load() -> Result<Self, MediaError> {
         let library = Library::load("nvEncodeAPI64.dll").map_err(MediaError::Encoder)?;
-        // SAFETY: types déclarés par nvEncodeAPI.h pour ces deux points d'entrée.
+        // SAFETY: types declared by nvEncodeAPI.h for these two entry points.
         let (max_version, create): (GetMaxSupportedVersion, CreateInstance) = unsafe {
             (
                 library.symbol("NvEncodeAPIGetMaxSupportedVersion\0").map_err(MediaError::Encoder)?,
@@ -61,7 +61,7 @@ impl Api {
             )
         };
         let mut supported = 0;
-        // SAFETY: écrit un u32.
+        // SAFETY: writes a u32.
         check(unsafe { max_version(&mut supported) }, "NvEncodeAPIGetMaxSupportedVersion")?;
         if supported < REQUIRED_API {
             return Err(MediaError::Encoder(format!(
@@ -73,7 +73,7 @@ impl Api {
             )));
         }
         let mut functions = Box::new(NV_ENCODE_API_FUNCTION_LIST { version: struct_version(2), ..Default::default() });
-        // SAFETY: `functions` est une liste vide à la bonne version, que le pilote remplit.
+        // SAFETY: `functions` is an empty list at the right version, which the driver fills.
         check(unsafe { create(&mut *functions) }, "NvEncodeAPICreateInstance")?;
         let api = Self { functions, _library: library };
         api.check_loaded()?;
@@ -123,7 +123,7 @@ fn status_name(status: NVENCSTATUS) -> String {
     }
 }
 
-/// Ce que la carte sait encoder en HEVC, lu avant de choisir le format.
+/// What the GPU can encode in HEVC, read before choosing the format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Capabilities {
     pub yuv444: bool,
@@ -133,7 +133,7 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// Le format demandé, ramené à ce que la carte encode.
+    /// The requested format, brought within what the GPU encodes.
     pub fn clamp(self, chroma: ChromaSampling, bit_depth: BitDepth) -> (ChromaSampling, BitDepth) {
         let chroma = if self.yuv444 { chroma } else { ChromaSampling::Yuv420 };
         let bit_depth = if self.ten_bits { bit_depth } else { BitDepth::Eight };
@@ -174,7 +174,7 @@ impl Settings {
         self.bitrate_kbps.saturating_mul(1000)
     }
 
-    /// Tampon VBV d'une seule image.
+    /// One-frame VBV buffer.
     fn vbv_bits(&self) -> u32 {
         self.bitrate() / u32::from(self.fps.max(1))
     }
@@ -193,7 +193,7 @@ pub struct Encoder {
     last_qp: u32,
 }
 
-// SAFETY: la session NVENC ne dépend pas du fil appelant ; un seul fil s'en sert à la fois (`&mut self`).
+// SAFETY: the NVENC session does not depend on the calling thread; one thread uses it at a time (`&mut self`).
 unsafe impl Send for Encoder {}
 
 impl Encoder {
@@ -207,7 +207,7 @@ impl Encoder {
         };
         let mut session = ptr::null_mut();
         let open = api.functions.nvEncOpenEncodeSessionEx.expect(LOADED);
-        // SAFETY: `context` est un contexte CUDA valide, qui survit à la session (voir l'ordre des champs de la capture).
+        // SAFETY: `context` is a valid CUDA context, which outlives the session (see the field order of the capture).
         check(unsafe { open(&mut params, &mut session) }, "nvEncOpenEncodeSessionEx")?;
         Ok(Self {
             api,
@@ -236,13 +236,13 @@ impl Encoder {
         let mut param = NV_ENC_CAPS_PARAM { version: struct_version(1), capsToQuery: capability, ..Default::default() };
         let mut value = 0;
         let get_caps = self.api.functions.nvEncGetEncodeCaps.expect(LOADED);
-        // SAFETY: session ouverte ; `param` et `value` vivent pendant l'appel.
+        // SAFETY: session open; `param` and `value` live during the call.
         let status = unsafe { get_caps(self.session, CODEC_HEVC, &mut param, &mut value) };
         self.check(status, "nvEncGetEncodeCaps")?;
         Ok(value)
     }
 
-    /// Prépare la session et enregistre `buffer`, le tampon CUDA dont chaque image est encodée.
+    /// Prepares the session and registers `buffer`, the CUDA buffer each frame is encoded from.
     pub fn initialize(&mut self, settings: &Settings, buffer: CuDevicePtr, pitch: u32) -> Result<(), MediaError> {
         let mut config = self.preset_config()?;
         configure(&mut config, settings);
@@ -266,7 +266,7 @@ impl Encoder {
             ..Default::default()
         };
         let initialize = self.api.functions.nvEncInitializeEncoder.expect(LOADED);
-        // SAFETY: `params` et `config`, qu'il désigne, vivent pendant l'appel.
+        // SAFETY: `params` and the `config` it points to live during the call.
         self.check(unsafe { initialize(self.session, &mut params) }, "nvEncInitializeEncoder")?;
         self.create_bitstream()?;
         self.buffer_format = settings.buffer_format();
@@ -281,7 +281,7 @@ impl Encoder {
             ..Default::default()
         };
         let get_preset = self.api.functions.nvEncGetEncodePresetConfigEx.expect(LOADED);
-        // SAFETY: session ouverte ; `preset` vit pendant l'appel.
+        // SAFETY: session open; `preset` lives during the call.
         let status = unsafe {
             get_preset(self.session, CODEC_HEVC, PRESET_P1, NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY, &mut preset)
         };
@@ -292,7 +292,7 @@ impl Encoder {
     fn create_bitstream(&mut self) -> Result<(), MediaError> {
         let mut params = NV_ENC_CREATE_BITSTREAM_BUFFER { version: struct_version(1), ..Default::default() };
         let create = self.api.functions.nvEncCreateBitstreamBuffer.expect(LOADED);
-        // SAFETY: session initialisée ; le tampon est détruit dans Drop.
+        // SAFETY: session initialized; the buffer is destroyed in Drop.
         self.check(unsafe { create(self.session, &mut params) }, "nvEncCreateBitstreamBuffer")?;
         self.bitstream = params.bitstreamBuffer;
         Ok(())
@@ -311,13 +311,13 @@ impl Encoder {
             ..Default::default()
         };
         let register = self.api.functions.nvEncRegisterResource.expect(LOADED);
-        // SAFETY: `buffer` est un tampon CUDA du contexte de la session, libéré après le Drop de l'encodeur.
+        // SAFETY: `buffer` is a CUDA buffer of the session's context, freed after the encoder's Drop.
         self.check(unsafe { register(self.session, &mut params) }, "nvEncRegisterResource")?;
         self.registered = params.registeredResource;
         Ok(())
     }
 
-    /// Encode le contenu actuel du tampon CUDA dans `out` ; rend `true` pour une image clé.
+    /// Encodes the current content of the CUDA buffer into `out`; returns `true` for a keyframe.
     pub fn encode(&mut self, force_keyframe: bool, out: &mut Vec<u8>) -> Result<bool, MediaError> {
         let mut map = NV_ENC_MAP_INPUT_RESOURCE {
             version: struct_version(4),
@@ -325,11 +325,11 @@ impl Encoder {
             ..Default::default()
         };
         let map_input = self.api.functions.nvEncMapInputResource.expect(LOADED);
-        // SAFETY: ressource enregistrée dans `initialize` ; libérée par nvEncUnmapInputResource ci-dessous.
+        // SAFETY: resource registered in `initialize`; released by nvEncUnmapInputResource below.
         self.check(unsafe { map_input(self.session, &mut map) }, "nvEncMapInputResource")?;
         let encoded = self.encode_mapped(map.mappedResource, map.mappedBufferFmt, force_keyframe, out);
         let unmap = self.api.functions.nvEncUnmapInputResource.expect(LOADED);
-        // SAFETY: `mappedResource` vient de la projection ci-dessus ; l'encodage synchrone est terminé.
+        // SAFETY: `mappedResource` comes from the mapping above; synchronous encoding is finished.
         let unmapped = unsafe { unmap(self.session, map.mappedResource) };
         let is_keyframe = encoded?;
         self.check(unmapped, "nvEncUnmapInputResource")?;
@@ -359,12 +359,12 @@ impl Encoder {
         };
         self.frame_index = self.frame_index.wrapping_add(1);
         let encode = self.api.functions.nvEncEncodePicture.expect(LOADED);
-        // SAFETY: `input` est projetée, `bitstream` créé dans `initialize` ; mode synchrone, sans image B.
+        // SAFETY: `input` is mapped, `bitstream` created in `initialize`; synchronous mode, no B-frames.
         self.check(unsafe { encode(self.session, &mut picture) }, "nvEncEncodePicture")?;
         self.read_bitstream(out)
     }
 
-    /// QP moyen de la dernière image : plus il est bas, plus l'image est fidèle.
+    /// Average QP of the last frame: the lower, the more faithful the frame.
     pub fn last_qp(&self) -> u32 {
         self.last_qp
     }
@@ -376,24 +376,24 @@ impl Encoder {
             ..Default::default()
         };
         let lock_bitstream = self.api.functions.nvEncLockBitstream.expect(LOADED);
-        // SAFETY: `bitstream` vient de recevoir une image ; déverrouillé juste après la copie.
+        // SAFETY: `bitstream` just received a frame; unlocked right after the copy.
         self.check(unsafe { lock_bitstream(self.session, &mut lock) }, "nvEncLockBitstream")?;
         out.clear();
         if !lock.bitstreamBufferPtr.is_null() {
-            // SAFETY: NVENC garantit `bitstreamSizeInBytes` octets lisibles tant que le tampon est verrouillé.
+            // SAFETY: NVENC guarantees `bitstreamSizeInBytes` readable bytes while the buffer is locked.
             let data = unsafe {
                 std::slice::from_raw_parts(lock.bitstreamBufferPtr as *const u8, lock.bitstreamSizeInBytes as usize)
             };
             out.extend_from_slice(data);
         }
         let unlock = self.api.functions.nvEncUnlockBitstream.expect(LOADED);
-        // SAFETY: verrouillé ci-dessus ; `data` n'est plus utilisé.
+        // SAFETY: locked above; `data` is no longer used.
         self.check(unsafe { unlock(self.session, self.bitstream) }, "nvEncUnlockBitstream")?;
         self.last_qp = lock.frameAvgQP;
         Ok(lock.pictureType == NV_ENC_PIC_TYPE_IDR)
     }
 
-    /// Ajoute le message du pilote, plus précis que le code d'erreur.
+    /// Adds the driver's message, more precise than the error code.
     fn check(&self, status: NVENCSTATUS, call: &str) -> Result<(), MediaError> {
         check(status, call).map_err(|error| match self.last_error() {
             Some(detail) => MediaError::Encoder(format!("{error} ({detail})")),
@@ -403,18 +403,18 @@ impl Encoder {
 
     fn last_error(&self) -> Option<String> {
         let last_error = self.api.functions.nvEncGetLastErrorString.expect(LOADED);
-        // SAFETY: rend une chaîne C gérée par le pilote, valable jusqu'au prochain appel sur la session.
+        // SAFETY: returns a C string owned by the driver, valid until the next call on the session.
         let message = unsafe { last_error(self.session) };
         if message.is_null() {
             return None;
         }
-        // SAFETY: chaîne non nulle terminée par `\0`, copiée aussitôt.
+        // SAFETY: non-null `\0`-terminated string, copied right away.
         let text = unsafe { CStr::from_ptr(message) }.to_string_lossy().trim().to_owned();
         (!text.is_empty()).then_some(text)
     }
 }
 
-/// Réglages appliqués par-dessus le préréglage P1 « latence ultra-basse ».
+/// Settings applied on top of the P1 "ultra-low latency" preset.
 fn configure(config: &mut NV_ENC_CONFIG, settings: &Settings) {
     config.profileGUID = settings.profile();
     config.gopLength = NVENC_INFINITE_GOPLENGTH;
@@ -429,7 +429,7 @@ fn configure(config: &mut NV_ENC_CONFIG, settings: &Settings) {
     rc.set_zeroReorderDelay(1);
     rc.set_enableLookahead(0);
     rc.lowDelayKeyFrameScale = 1;
-    // SAFETY: le codec est HEVC (CODEC_HEVC) : `hevcConfig` est le membre actif de l'union.
+    // SAFETY: the codec is HEVC (CODEC_HEVC): `hevcConfig` is the active member of the union.
     let hevc = unsafe { &mut config.encodeCodecConfig.hevcConfig };
     hevc.set_chromaFormatIDC(match settings.layout.chroma {
         ChromaSampling::Yuv444 => 3,
@@ -453,16 +453,16 @@ impl Drop for Encoder {
     fn drop(&mut self) {
         let f = &self.api.functions;
         if !self.registered.is_null() {
-            // SAFETY: enregistrée dans `register`, plus projetée.
+            // SAFETY: registered in `register`, no longer mapped.
             let status = unsafe { f.nvEncUnregisterResource.expect(LOADED)(self.session, self.registered) };
             log_failure(status, "nvEncUnregisterResource");
         }
         if !self.bitstream.is_null() {
-            // SAFETY: créé dans `create_bitstream`, plus verrouillé.
+            // SAFETY: created in `create_bitstream`, no longer locked.
             let status = unsafe { f.nvEncDestroyBitstreamBuffer.expect(LOADED)(self.session, self.bitstream) };
             log_failure(status, "nvEncDestroyBitstreamBuffer");
         }
-        // SAFETY: session ouverte dans `open` ; plus aucune ressource ne s'y rattache.
+        // SAFETY: session opened in `open`; no resource is attached to it anymore.
         let status = unsafe { f.nvEncDestroyEncoder.expect(LOADED)(self.session) };
         log_failure(status, "nvEncDestroyEncoder");
     }

@@ -1,6 +1,6 @@
-//! Regarder un hôte depuis l'app. La connexion bloque (réseau, saisie du PIN, ouverture de la
-//! fenêtre du flux) : elle tourne dans le pool bloquant de Tauri, jamais sur le thread
-//! principal, qui fait tourner la boucle des fenêtres dont la fenêtre du flux a besoin.
+//! Watching a host from the app. Connecting blocks (network, PIN entry, opening the
+//! stream window): it runs in Tauri's blocking pool, never on the main
+//! thread, which runs the window loop the stream window needs.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::{CommandError, Store};
 
-/// Sans réponse dans ce délai, l'appairage est abandonné (le serveur oublie aussi son code).
+/// Without an answer within this delay, pairing is abandoned (the server forgets its code too).
 const PIN_TIMEOUT: Duration = Duration::from_secs(120);
 
 const EVENT_PIN_REQUESTED: &str = "session-pin-requested";
@@ -67,8 +67,8 @@ pub async fn disconnect(app: AppHandle) {
     stop_active(&app).await;
 }
 
-/// Arrêter attend la fin des threads de la session, et la fenêtre du flux se ferme sur le
-/// thread principal : jamais depuis lui.
+/// Stopping waits for the session's threads to end, and the stream window closes on the
+/// main thread: never from it.
 async fn stop_active(app: &AppHandle) {
     let session = app.state::<ActiveSession>().session.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(session) = session {
@@ -148,13 +148,13 @@ fn native_platform() -> Result<Box<dyn Platform>, miroar_client_core::platform::
     Ok(Box::new(miroar_client_core::macos::MacPlatform::new()?))
 }
 
-/// Sans affichage natif (Linux, Windows) : le flux est reçu et compté, les stats arrivent quand même.
+/// Without native display (Linux, Windows): the stream is received and counted, stats still arrive.
 #[cfg(not(target_os = "macos"))]
 fn native_platform() -> Result<Box<dyn Platform>, miroar_client_core::platform::OutputError> {
     Ok(Box::new(miroar_client_core::platform::NullPlatform::default()))
 }
 
-/// Nom de ce client, montré par le serveur pendant l'appairage.
+/// Name of this client, shown by the server during pairing.
 fn client_name() -> String {
     std::env::var("HOSTNAME").ok().filter(|name| !name.is_empty()).unwrap_or_else(|| "Client".to_owned())
 }

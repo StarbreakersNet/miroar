@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Conventional Commits (docs/conventions/commits.md) : titre de la PR et messages des commits.
-// Usage : node scripts/check-commits.mjs <base> <head> ["titre de la PR"]
+// Conventional Commits (docs/conventions/commits.md): PR title and commit messages.
+// Usage: node scripts/check-commits.mjs <base> <head> ["PR title"]
 import { execFileSync } from "node:child_process";
 
 const TYPES = ["feat", "fix", "perf", "refactor", "style", "test", "docs", "build", "ci", "chore", "revert"];
@@ -11,13 +11,13 @@ const HEADER = new RegExp(`^(${TYPES.join("|")})(\\((${SCOPES.join("|")})\\))?!?
 export function headerErrors(header) {
   const errors = [];
   if (!HEADER.test(header)) {
-    errors.push(`format attendu "type(portée): description" (types : ${TYPES.join(", ")} ; portées : ${SCOPES.join(", ")})`);
+    errors.push(`expected format "type(scope): description" (types: ${TYPES.join(", ")}; scopes: ${SCOPES.join(", ")})`);
   }
   if (header.length > MAX_LENGTH) {
-    errors.push(`${header.length} caractères, ${MAX_LENGTH} au plus`);
+    errors.push(`${header.length} characters, ${MAX_LENGTH} at most`);
   }
   if (/\.$/.test(header)) {
-    errors.push("pas de point à la fin");
+    errors.push("no period at the end");
   }
   return errors;
 }
@@ -36,19 +36,19 @@ const [base, head, title] = process.argv.slice(2);
 if (base && head) {
   const entries = commitHeaders(base, head);
   if (title) {
-    entries.unshift({ label: "titre de la PR", header: title });
+    entries.unshift({ label: "PR title", header: title });
   }
   let failures = 0;
   for (const { label, header } of entries) {
     const errors = headerErrors(header);
     if (errors.length) {
       failures += 1;
-      console.error(`✗ ${label} : "${header}"\n  ${errors.join("\n  ")}`);
+      console.error(`✗ ${label}: "${header}"\n  ${errors.join("\n  ")}`);
     }
   }
   if (failures) {
-    console.error(`\n${failures} message(s) hors convention : voir docs/conventions/commits.md`);
+    console.error(`\n${failures} message(s) off convention: see docs/conventions/commits.md`);
     process.exit(1);
   }
-  process.stdout.write(`${entries.length} message(s) conformes à Conventional Commits\n`);
+  process.stdout.write(`${entries.length} message(s) follow Conventional Commits\n`);
 }

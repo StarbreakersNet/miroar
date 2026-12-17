@@ -7,7 +7,7 @@ import { i18n } from "@/utils/locale";
 import type { HostEntry } from "@/types/Host";
 import type { ConnectedInfo, EndReason, PinRequest, StreamStats } from "@/types/Session";
 
-// Une seule session à la fois : le serveur n'accepte qu'un spectateur
+// One session at a time: the server accepts a single viewer
 export const useSessionStore = defineStore("session", () => {
   const message = useAppMessage();
   const hostsStore = useHostsStore();

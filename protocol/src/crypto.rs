@@ -1,9 +1,9 @@
-//! Chiffrement des datagrammes et du canal de contrôle (AES-256-GCM), et dérivation des clés.
+//! Encryption of datagrams and of the control channel (AES-256-GCM), and key derivation.
 //!
-//! AES-GCM plutôt que ChaCha20 : les processeurs des deux côtés l'accélèrent
-//! (AES-NI, extensions ARMv8), ce qui compte à 800 Mbit/s. Un nonce ne sert
-//! jamais deux fois avec la même clé : celle des datagrammes est neuve à chaque
-//! session, et leur nonce vient de (type, image, fragment), uniques dans une session.
+//! AES-GCM rather than ChaCha20: the processors on both sides accelerate it
+//! (AES-NI, ARMv8 extensions), which matters at 800 Mbit/s. A nonce is never
+//! used twice with the same key: the datagram key is new for every session,
+//! and their nonce comes from (type, frame, shard), unique within a session.
 
 use std::fmt;
 
@@ -37,7 +37,7 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
     bytes
 }
 
-/// Chiffre et déchiffre les datagrammes d'une session.
+/// Encrypts and decrypts a session's datagrams.
 #[derive(Clone)]
 pub struct PacketCipher(Aes256Gcm);
 
@@ -46,7 +46,7 @@ impl PacketCipher {
         Self(Aes256Gcm::new(key.into()))
     }
 
-    /// Écrit dans `out` (vidé d'abord) l'en-tête, le fragment chiffré et l'étiquette.
+    /// Writes the header, the encrypted shard and the tag into `out` (cleared first).
     pub fn seal_datagram(&self, header: &PacketHeader, payload: &[u8], out: &mut Vec<u8>) {
         out.clear();
         header.write_to(out);
@@ -59,7 +59,7 @@ impl PacketCipher {
         out.extend_from_slice(&tag);
     }
 
-    /// Vérifie et déchiffre un datagramme sur place ; rend l'en-tête et le fragment en clair.
+    /// Verifies and decrypts a datagram in place; returns the header and the plaintext shard.
     pub fn open_datagram<'a>(&self, datagram: &'a mut [u8]) -> Result<(PacketHeader, &'a [u8]), DatagramError> {
         if datagram.len() < HEADER_LEN + TAG_LEN {
             return Err(DatagramError::TooShort(datagram.len()));
@@ -103,7 +103,7 @@ fn packet_nonce(header: &PacketHeader) -> Nonce<aes_gcm::aead::consts::U12> {
     nonce.into()
 }
 
-/// Chiffre les messages d'un sens du canal de contrôle : le nonce est un compteur.
+/// Encrypts the messages of one direction of the control channel: the nonce is a counter.
 pub struct MessageCipher {
     cipher: Aes256Gcm,
     counter: u64,
@@ -121,7 +121,7 @@ impl MessageCipher {
         nonce.into()
     }
 
-    /// Chiffre `message` sur place et y ajoute l'étiquette.
+    /// Encrypts `message` in place and appends the tag.
     pub fn seal(&mut self, message: &mut Vec<u8>) {
         let nonce = self.next_nonce();
         let tag = self
@@ -131,7 +131,7 @@ impl MessageCipher {
         message.extend_from_slice(&tag);
     }
 
-    /// Vérifie et déchiffre sur place ; retire l'étiquette.
+    /// Verifies and decrypts in place; removes the tag.
     pub fn open(&mut self, message: &mut Vec<u8>) -> Result<(), CryptoError> {
         if message.len() < TAG_LEN {
             return Err(CryptoError);
@@ -144,7 +144,7 @@ impl MessageCipher {
     }
 }
 
-/// Clés d'une session, dérivées du secret d'appairage et des deux nonces de la poignée de main.
+/// Session keys, derived from the pairing secret and the two handshake nonces.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SessionKeys {
     pub media: Key,
@@ -173,12 +173,12 @@ pub fn derive_session_keys(secret: &Key, client_nonce: &Key, server_nonce: &Key)
     }
 }
 
-/// Preuve qu'un côté connaît `key`, liée au rôle et aux nonces de la session.
+/// Proof that a side knows `key`, bound to the role and to the session's nonces.
 pub fn proof(key: &Key, role: &[u8], client_nonce: &Key, server_nonce: &Key) -> Key {
     proof_mac(key, role, client_nonce, server_nonce).finalize().into_bytes().into()
 }
 
-/// Comparaison en temps constant.
+/// Constant-time comparison.
 pub fn verify_proof(key: &Key, role: &[u8], client_nonce: &Key, server_nonce: &Key, candidate: &[u8]) -> bool {
     proof_mac(key, role, client_nonce, server_nonce).verify_slice(candidate).is_ok()
 }
@@ -238,15 +238,15 @@ mod tests {
     fn messages_round_trip_in_order_only() {
         let key = [3; KEY_LEN];
         let (mut sender, mut receiver) = (MessageCipher::new(&key), MessageCipher::new(&key));
-        let mut first = b"un".to_vec();
-        let mut second = b"deux".to_vec();
+        let mut first = b"one".to_vec();
+        let mut second = b"two".to_vec();
         sender.seal(&mut first);
         sender.seal(&mut second);
         assert_eq!(receiver.open(&mut second.clone()), Err(CryptoError));
         let mut receiver = MessageCipher::new(&key);
         receiver.open(&mut first).unwrap();
         receiver.open(&mut second).unwrap();
-        assert_eq!((first, second), (b"un".to_vec(), b"deux".to_vec()));
+        assert_eq!((first, second), (b"one".to_vec(), b"two".to_vec()));
     }
 
     #[test]

@@ -66,7 +66,7 @@ function closePinDialog() {
 </template>
 
 <style lang="scss">
-// Non scoped : la modale est téléportée hors du composant
+// Not scoped: the modal is teleported out of the component
 .pin-dialog {
   width: 420px;
 }

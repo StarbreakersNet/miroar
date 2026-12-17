@@ -1,7 +1,7 @@
 import type { GlobalThemeOverrides } from "naive-ui";
 import { withAlpha } from "@/utils/color";
 
-// Identité de Miroar : voir docs/identite.md
+// Miroar's identity: see docs/identity.md
 
 const FONT_FAMILY =
   'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
@@ -27,7 +27,7 @@ interface Shades {
 
 type Family = "primary" | "info" | "success" | "warning" | "error";
 
-// Une famille de couleurs Naive UI depuis trois teintes : Suppl, l'accompagnement, reprend le survol
+// A Naive UI color family from three shades: Suppl, the companion, reuses the hover
 function family(name: Family, { color, hover, pressed }: Shades): GlobalThemeOverrides["common"] {
   return {
     [`${name}Color`]: color,
@@ -37,7 +37,7 @@ function family(name: Family, { color, hover, pressed }: Shades): GlobalThemeOve
   };
 }
 
-// Palette "Aube", teintes OKLCH 323 à 346° : loin du violet de Baskul et du vert de Metrx (docs/identite.md)
+// "Aube" palette, OKLCH hues 323 to 346°: far from Baskul's purple and Metrx's green (docs/identity.md)
 const ACCENT_LIGHT: Shades = { color: "#9a19a9", hover: "#b02dc0", pressed: "#851293" };
 const ACCENT_DARK: Shades = { color: "#f9a8d4", hover: "#ffc5e3", pressed: "#de8fba" };
 
@@ -98,7 +98,7 @@ const DARK: GlobalThemeOverrides["common"] = {
   scrollbarColorHover: "rgba(243, 236, 240, 0.34)",
 };
 
-/** Rayon des panneaux : cartes */
+/** Panel radius: cards */
 export const PANEL_RADIUS = "16px";
 
 const COMPONENTS: GlobalThemeOverrides = {

@@ -1,9 +1,9 @@
 name: release
 
-# Publie une Release avec le serveur Windows et le client macOS :
-# - quand un tag est poussé (par exemple `0.2.0`) ;
-# - ou à la main (onglet Actions → release → Run workflow) : le tag est alors
-#   la version de Cargo.toml, créé sur le commit choisi.
+# Publishes a Release with the Windows server and the macOS client:
+# - when a tag is pushed (for example `0.2.0`);
+# - or by hand (Actions tab → release → Run workflow): the tag is then the
+#   version from Cargo.toml, created on the chosen commit.
 on:
   push:
     tags: ["*"]
@@ -20,7 +20,7 @@ jobs:
     needs: checks
     uses: ./.github/workflows/build.yml
     with:
-      platforms: tous
+      platforms: all
       release_profile: true
 
   release:

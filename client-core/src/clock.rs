@@ -1,10 +1,10 @@
-//! Écart entre l'horloge du serveur et celle du client, estimé par les ping/pong du canal de contrôle.
+//! Offset between the server clock and the client clock, estimated from the control channel's ping/pong.
 //!
-//! La latence affichée (capture sur l'hôte → image décodée sur le client) compare
-//! deux horloges : on garde l'échange au plus court aller-retour des dernières
-//! secondes, dont l'estimation est la plus précise.
+//! The displayed latency (capture on the host → decoded frame on the client) compares
+//! two clocks: we keep the exchange with the shortest round trip over the last
+//! seconds, whose estimate is the most precise.
 
-/// Échanges gardés pour l'estimation.
+/// Exchanges kept for the estimate.
 const WINDOW: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +19,7 @@ pub struct ClockSync {
 }
 
 impl ClockSync {
-    /// `client_sent_us` et `client_received_us` : horloge du client ; `server_time_us` : celle du serveur.
+    /// `client_sent_us` and `client_received_us`: client clock; `server_time_us`: server clock.
     pub fn record(&mut self, client_sent_us: u64, server_time_us: u64, client_received_us: u64) {
         let rtt_us = client_received_us.saturating_sub(client_sent_us);
         let midpoint = client_sent_us + rtt_us / 2;
@@ -38,7 +38,7 @@ impl ClockSync {
         self.best().map(|sample| sample.rtt_us)
     }
 
-    /// Âge, au moment `client_now_us`, d'un instant de l'horloge du serveur.
+    /// Age, at `client_now_us`, of an instant on the server clock.
     pub fn age_us(&self, server_time_us: u64, client_now_us: u64) -> Option<i64> {
         let offset = self.best()?.offset_us;
         Some(client_now_us as i64 + offset - server_time_us as i64)

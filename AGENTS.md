@@ -1,93 +1,93 @@
 # AGENTS.md
 
-Consignes communes à tous les agents de code (Claude, Codex, Copilot, Gemini…), et règles valables partout dans Miroar. `CLAUDE.md` importe ce fichier.
+Instructions shared by every coding agent (Claude, Codex, Copilot, Gemini…), and rules that apply everywhere in Miroar. `CLAUDE.md` imports this file.
 
-Miroar affiche l'écran d'un hôte (Windows aujourd'hui) sur un client (macOS pour le MVP, puis Windows, Linux, peut-être iOS et Android), à faible latence : visionnage seul, sans clavier, souris ni manette. Six crates Rust (le protocole `protocol/`, les journaux `logging/`, les mises à jour `update/`, le serveur Windows `server/`, le cœur du client `client-core/`, l'app Tauri `app/src-tauri/`) et un front Vue 3 (`app/src/` : TypeScript, Pinia, Naive UI via les wrappers `h-*`). Installation, compilation et architecture : [`README.md`](README.md).
+Miroar shows the screen of a host (Windows today) on a client (macOS for the MVP, then Windows, Linux, maybe iOS and Android), with low latency: viewing only, no keyboard, mouse or gamepad. Six Rust crates (the protocol `protocol/`, the logs `logging/`, the updates `update/`, the Windows server `server/`, the client core `client-core/`, the Tauri app `app/src-tauri/`) and a Vue 3 front end (`app/src/`: TypeScript, Pinia, Naive UI through the `h-*` wrappers). Setup, build and architecture: [`README.md`](README.md).
 
-## Avant de modifier
+## Before changing anything
 
-Lire d'abord le fichier de [`docs/conventions/`](docs/conventions/README.md) qui correspond à ce qui est modifié. Les règles marquées **`lint`** y sont vérifiées par `yarn lint` (front) ou par `cargo clippy` (Rust).
+First read the file in [`docs/conventions/`](docs/conventions/README.md) that matches what is being changed. Rules marked **`lint`** there are checked by `yarn lint` (front end) or by `cargo clippy` (Rust).
 
-| Ce qui est modifié | À lire |
+| What is changed | Read |
 |---|---|
-| Du Rust (`protocol/`, `server/`, `client-core/`, `app/src-tauri/`) | [`rust.md`](docs/conventions/rust.md) |
-| Un composant ou une vue (`.vue`) | [`composants.md`](docs/conventions/composants.md) |
-| Un wrapper de `app/src/components/c/`, ou un composant Naive UI sans wrapper | [`wrappers.md`](docs/conventions/wrappers.md) |
-| Des styles : bloc `<style>`, `app/src/assets/` | [`styles.md`](docs/conventions/styles.md) |
-| Un store, un composable, `app/src/utils/`, ou un nouveau fichier du front | [`organisation.md`](docs/conventions/organisation.md) |
-| Un message de commit, un titre de PR | [`commits.md`](docs/conventions/commits.md) |
+| Rust (`protocol/`, `logging/`, `update/`, `server/`, `client-core/`, `app/src-tauri/`) | [`rust.md`](docs/conventions/rust.md) |
+| A component or a view (`.vue`) | [`components.md`](docs/conventions/components.md) |
+| A wrapper in `app/src/components/c/`, or a Naive UI component with no wrapper | [`wrappers.md`](docs/conventions/wrappers.md) |
+| Styles: a `<style>` block, `app/src/assets/` | [`styles.md`](docs/conventions/styles.md) |
+| A store, a composable, `app/src/utils/`, or a new front-end file | [`organization.md`](docs/conventions/organization.md) |
+| A commit message, a PR title | [`commits.md`](docs/conventions/commits.md) |
 
-## Avant de rendre la main
+## Before handing back
 
-- **Front**, dans `app/` : `yarn format`, `yarn lint`, `yarn type-check` et `yarn test`, sans nouvelle erreur ni nouvel avertissement dans les fichiers touchés.
-- **Rust** : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` et `./scripts/xcheck.sh` (code Windows et macOS vérifié depuis Linux).
-- **Commits** : [Conventional Commits](docs/conventions/commits.md), type et portée en anglais, description en français : `feat(front): activité récente sur l'accueil`. Le titre de la PR suit le même format. Aucune mention "Generated with…" ni lien de session, ni dans une PR ni dans un commentaire ; seule une ligne `Co-Authored-By:` est admise dans un commit.
-- **PR empilées** : jamais de merge dans une branche de pile, elle se met à jour par rebase ; voir [`commits.md`](docs/conventions/commits.md#pr-empilées).
-- Si une règle de la charte semble inadaptée, le signaler plutôt que la contourner.
+- **Front end**, in `app/`: `yarn format`, `yarn lint`, `yarn type-check` and `yarn test`, with no new error or warning in the files touched.
+- **Rust**: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `./scripts/xcheck.sh` (Windows and macOS code checked from Linux).
+- **Commits**: [Conventional Commits](docs/conventions/commits.md), type and scope in English, description in French: `feat(front): activité récente sur l'accueil`. The PR title follows the same format. No "Generated with…" line and no session link, in a PR or in a comment; only a `Co-Authored-By:` line is allowed, in a commit.
+- **Stacked PRs**: never merge into a stack branch, it is updated by rebase; see [`commits.md`](docs/conventions/commits.md#stacked-prs).
+- If a rule of these conventions looks wrong, say so rather than work around it.
 
-## Nommage
+## Naming
 
-| Élément | Convention | Exemples |
+| Item | Convention | Examples |
 |---|---|---|
-| Composant | PascalCase, au moins deux mots | `SettingRow.vue`, `HotkeyInput.vue` |
-| Vue | suffixe `View` | `HomeView.vue` |
-| Wrapper | `hXxx.vue`, importé `HXxx`, balise `<h-xxx>` | `hButton.vue` |
-| Variable, fonction (TypeScript) | camelCase, en anglais | `selectedName`, `startRefreshing` |
-| Constante de module (TypeScript) | UPPER_SNAKE_CASE | `REFRESH_MS` |
-| Booléen | `isXxx`, `hasXxx`, `canXxx`, `showXxx` (Rust : `is_xxx`, `has_xxx`…) | `isRestarting`, `showFooter` |
-| Loader (`useLoader`) | L'action en cours, en *-ing* | `saving`, `switching` |
-| Gestionnaire d'événement | `handleXxx`, ou le verbe de son action ; jamais `onXxx` | `handleKeyDown`, `generateSecret` |
-| Ref de template | suffixe `Ref` | `inputRef` |
-| Type, interface | PascalCase ; `interface` pour un objet, `type` pour une union | `VideoFormat`, `WindowMode` |
-| Store | `useXxxStore`, fichier et id identiques | `stores/status.ts`, `useStatusStore`, `"status"` |
-| Événement émis | camelCase, au participe passé | `saved`, `itemClick` |
-| Classe CSS | kebab-case, préfixée par le nom du composant | `.layout-tile`, `.home-title` |
-| Rust | conventions de Rust : `snake_case`, `CamelCase` pour les types, `SCREAMING_SNAKE_CASE` pour les constantes | `remote_abs_motion`, `HookWatch`, `ACTIVITY_INTERVAL` |
+| Component | PascalCase, at least two words | `SettingRow.vue`, `HotkeyInput.vue` |
+| View | `View` suffix | `HomeView.vue` |
+| Wrapper | `hXxx.vue`, imported as `HXxx`, tag `<h-xxx>` | `hButton.vue` |
+| Variable, function (TypeScript) | camelCase, in English | `selectedName`, `startRefreshing` |
+| Module constant (TypeScript) | UPPER_SNAKE_CASE | `REFRESH_MS` |
+| Boolean | `isXxx`, `hasXxx`, `canXxx`, `showXxx` (Rust: `is_xxx`, `has_xxx`…) | `isRestarting`, `showFooter` |
+| Loader (`useLoader`) | The running action, in *-ing* | `saving`, `switching` |
+| Event handler | `handleXxx`, or the verb of its action; never `onXxx` | `handleKeyDown`, `generateSecret` |
+| Template ref | `Ref` suffix | `inputRef` |
+| Type, interface | PascalCase; `interface` for an object, `type` for a union | `VideoFormat`, `WindowMode` |
+| Store | `useXxxStore`, same file name and id | `stores/status.ts`, `useStatusStore`, `"status"` |
+| Emitted event | camelCase, past participle | `saved`, `itemClick` |
+| CSS class | kebab-case, prefixed with the component name | `.layout-tile`, `.home-title` |
+| Rust | Rust conventions: `snake_case`, `CamelCase` for types, `SCREAMING_SNAKE_CASE` for constants | `remote_abs_motion`, `HookWatch`, `ACTIVITY_INTERVAL` |
 
-`yarn lint` vérifie ces noms dans le front, sauf ceux des booléens et des classes CSS, et le participe passé des événements. Pour les gestionnaires d'événement, il refuse seulement `onXxx`.
+`yarn lint` checks these names in the front end, except for booleans and CSS classes, and the past participle of events. For event handlers, it only refuses `onXxx`.
 
-## Langue, textes et commentaires
+## Language, text and comments
 
-- On parle d'**hôte** (`host`) et de **client** (`client`), jamais de PC ni de Mac : dans l'interface, la surcouche, les journaux, les commentaires et la doc. Un système n'est nommé que pour du code qui lui est propre (`server/src/windows/`, `client-core/src/macos/`).
-- **Anglais d'abord pour tout ce qui est technique** : identifiants, journaux, messages d'erreur techniques. Le nouveau code est commenté en anglais. Guillemets droits partout : `"Retirer"`, pas `« Retirer »`. **`lint`** (front)
-- **Textes affichés** : jamais en dur dans le code. Ils sont dans `locales/fr.json` et `locales/en.json` (section `app` pour la fenêtre), avec des guillemets droits eux aussi.
-- **Par défaut, pas de commentaire.** Un commentaire n'existe que si, sans lui, quelqu'un qui lit ou modifie le code mergé se tromperait : une contrainte qui ne se voit pas dans le code, un comportement surprenant de Windows, de macOS, de Naive UI ou de Tauri, un choix de sécurité. Par exemple, dans `hRadioButton.vue` : `NRadioGroup` reconnaît ses boutons à leur nom de composant.
-- **Le test : servira-t-il dans six mois à quelqu'un qui découvre le fichier ?** Un commentaire qui n'a servi que pendant le développement ou le débogage est retiré avant la PR.
-- **Jamais de commentaire pour** :
-  - dire ce que fait le code, ou ce qu'est un champ ou une fonction dont le nom le dit déjà ;
-  - rappeler le fonctionnement de Vue, de Naive UI, de Rust ou du navigateur ;
-  - raconter l'historique du développement : ce qui existait avant, ce qui a été essayé, pourquoi on n'a pas fait autrement ;
-  - répéter une règle de la charte ou le message d'une règle de lint.
-- Exception en Rust : chaque bloc `unsafe` garde son commentaire `// SAFETY:`, qui dit pourquoi l'appel est sûr.
-- Un commentaire tient en une ligne si possible.
-- Pas de code commenté : l'historique git le garde.
-- Pas de `console.log` oublié. **`lint`** `console.warn` et `console.error` restent pour un vrai diagnostic. En Rust, pas de `println!` ni de `dbg!` : les journaux passent par `log::…`.
+- Say **host** and **client**, never PC or Mac: in the UI, the overlay, the logs, the comments and the docs. A system is only named in code specific to it (`server/src/windows/`, `client-core/src/macos/`).
+- **English first for everything technical**: identifiers, logs, technical error messages, code comments, technical docs (`README.md`, `AGENTS.md`, `docs/`), scripts and CI. Only commit and PR descriptions stay in French (see [`commits.md`](docs/conventions/commits.md)). Straight quotes everywhere: `"Remove"`, not `« Remove »`. **`lint`** (front end)
+- **Displayed text**: never hard-coded. It lives in `locales/fr.json` and `locales/en.json` (the `app` section for the window), with straight quotes too. The user picks the language in the settings.
+- **No comment by default.** A comment only exists if, without it, someone reading or changing the merged code would get it wrong: a constraint that the code does not show, a surprising behavior of Windows, macOS, Naive UI or Tauri, a security choice. For example, in `hRadioButton.vue`: `NRadioGroup` recognizes its buttons by their component name.
+- **The test: will it help, six months from now, someone who discovers the file?** A comment that only served during development or debugging is removed before the PR.
+- **Never a comment to**:
+  - say what the code does, or what a field or a function already named for it is;
+  - recall how Vue, Naive UI, Rust or the browser work;
+  - tell the development history: what existed before, what was tried, why it was not done another way;
+  - repeat a rule of these conventions or the message of a lint rule.
+- Exception in Rust: every `unsafe` block keeps its `// SAFETY:` comment, which says why the call is sound.
+- A comment fits on one line if possible.
+- No commented-out code: git history keeps it.
+- No leftover `console.log`. **`lint`** `console.warn` and `console.error` stay for a real diagnosis. In Rust, no `println!` and no `dbg!`: logs go through `log::…`.
 
-## À éviter (front)
+## Avoid (front end)
 
-| À éviter | À la place |
+| Avoid | Instead |
 |---|---|
 | `defineProps({ size: { type: String as PropType<…> } })` | `defineProps<{ size?: … }>()` |
-| `props.size` | `size`, déstructuré |
+| `props.size` | `size`, destructured |
 | `defineEmits(["saved"])` | `defineEmits<{ saved: [] }>()` |
-| Prop `value` + émission `update:value` à la main | `defineModel` |
-| Modifier une prop, même en profondeur (`config.role = …`) | `defineModel("config")` et `v-model:config` côté parent |
-| `<n-button>` dans une vue ou un composant | `<h-button>`, ou un nouveau wrapper |
-| Wrapper qui recopie chaque prop Naive | `extends /* @vue-ignore */ XxxProps` |
-| Booléen Naive redéclaré sans défaut (`const { disabled } = …`) | `disabled = undefined` |
-| `useAttrs()` lu dans un `computed` | `v-bind="$attrs"` dans le template |
-| `style="margin-top: 8px"` | Une classe nommée en SCSS scoped |
-| `const inputRef = ref()` pour une ref de template | `useTemplateRef("inputRef")` |
+| A `value` prop + a hand-written `update:value` emit | `defineModel` |
+| Changing a prop, even deep inside (`config.role = …`) | `defineModel("config")` and `v-model:config` in the parent |
+| `<n-button>` in a view or a component | `<h-button>`, or a new wrapper |
+| A wrapper that copies every Naive prop | `extends /* @vue-ignore */ XxxProps` |
+| A Naive boolean redeclared with no default (`const { disabled } = …`) | `disabled = undefined` |
+| `useAttrs()` read in a `computed` | `v-bind="$attrs"` in the template |
+| `style="margin-top: 8px"` | A named class in scoped SCSS |
+| `const inputRef = ref()` for a template ref | `useTemplateRef("inputRef")` |
 | `const handleClick = () => {}` | `function handleClick() {}` |
-| `if (!isReady) { return; }`, puis la suite | `if (isReady) { … }`, la suite dans le `if` |
-| Quatre niveaux de blocs imbriqués | Une fonction nommée pour le bloc intérieur |
-| `watch` qui recopie une valeur dérivée | `computed` |
-| `Object.assign`, déstructuration ou `toRefs` sur un `reactive` | Un `ref` d'objet : `form.value = { … }` |
-| `any` | Le type exact, ou `unknown` |
-| `import … from "@/stores/status.ts"`, ou `../stores/status` | `import … from "@/stores/status"` |
-| `@click="$router.push(…)"` | Une fonction qui appelle `router.push` |
-| `clientCore.…` ou `invoke(…)` dans un composant | Une action de store |
-| `useMessage()` ou `useNotification()` de `naive-ui` | `useAppMessage()` |
-| `const saving = ref(false)`, passé à `true` puis à `false` | `const saving = useLoader()` et `await saving.run(…)` |
-| `<style scoped></style>` vide | Pas de bloc `<style>` |
-| `v-if` qui fait apparaître un élément d'un coup | Une transition (`fade`, `<expand-transition>`) ou un squelette (`h-skeleton`) : voir [`composants.md`](docs/conventions/composants.md#rien-napparaît-dun-coup) |
+| `if (!isReady) { return; }`, then the rest | `if (isReady) { … }`, the rest inside the `if` |
+| Four levels of nested blocks | A named function for the inner block |
+| A `watch` that copies a derived value | `computed` |
+| `Object.assign`, destructuring or `toRefs` on a `reactive` | An object `ref`: `form.value = { … }` |
+| `any` | The exact type, or `unknown` |
+| `import … from "@/stores/status.ts"`, or `../stores/status` | `import … from "@/stores/status"` |
+| `@click="$router.push(…)"` | A function that calls `router.push` |
+| `clientCore.…` or `invoke(…)` in a component | A store action |
+| `useMessage()` or `useNotification()` from `naive-ui` | `useAppMessage()` |
+| `const saving = ref(false)`, set to `true` then `false` | `const saving = useLoader()` and `await saving.run(…)` |
+| An empty `<style scoped></style>` | No `<style>` block |
+| A `v-if` that makes an element appear all at once | A transition (`fade`, `<expand-transition>`) or a skeleton (`h-skeleton`): see [`components.md`](docs/conventions/components.md#nothing-appears-all-at-once) |

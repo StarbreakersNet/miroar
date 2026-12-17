@@ -1,9 +1,9 @@
-//! API pilote de CUDA (nvcuda.dll), réduite à ce qu'il faut pour donner une texture D3D11 à NVENC.
+//! CUDA driver API (nvcuda.dll), reduced to what is needed to hand a D3D11 texture to NVENC.
 //!
-//! NVENC refuse le YUV 4:4:4 10 bits venant d'une texture D3D11. La texture des plans est donc
-//! enregistrée auprès de CUDA et recopiée à chaque image (copie dans la carte, sans passer par
-//! la mémoire centrale) dans un tampon CUDA, que NVENC encode dans une session ouverte sur le
-//! contexte CUDA de la même carte. Toutes les voies (4:4:4 et 4:2:0, 8 et 10 bits) passent par là.
+//! NVENC refuses 10-bit YUV 4:4:4 coming from a D3D11 texture. The planes texture is therefore
+//! registered with CUDA and copied on every frame (a copy within the GPU, never through
+//! system memory) into a CUDA buffer, which NVENC encodes in a session opened on the
+//! CUDA context of the same GPU. Every path (4:4:4 and 4:2:0, 8 and 10-bit) goes through it.
 
 use std::ffi::c_void;
 use std::ptr;
@@ -28,10 +28,10 @@ const CU_CTX_SCHED_BLOCKING_SYNC: u32 = 0x04;
 const CU_GRAPHICS_REGISTER_FLAGS_NONE: u32 = 0;
 const CU_MEMORYTYPE_DEVICE: u32 = 2;
 const CU_MEMORYTYPE_ARRAY: u32 = 3;
-/// Alignement des lignes du tampon : 16 octets, le plus grand que permet cuMemAllocPitch.
+/// Row alignment of the buffer: 16 bytes, the largest cuMemAllocPitch allows.
 const PITCH_ELEMENT_BYTES: u32 = 16;
 
-/// `CUDA_MEMCPY2D` de cuda.h.
+/// `CUDA_MEMCPY2D` from cuda.h.
 #[repr(C)]
 struct Memcpy2d {
     src_x_in_bytes: usize,
@@ -73,7 +73,7 @@ struct Functions {
 
 impl Functions {
     fn load(library: &Library) -> Result<Self, String> {
-        // SAFETY: chaque type est celui que déclare cuda.h (ou cudaD3D11.h) pour ce symbole, en convention CUDAAPI (__stdcall).
+        // SAFETY: each type is the one cuda.h (or cudaD3D11.h) declares for this symbol, with the CUDAAPI (__stdcall) convention.
         unsafe {
             Ok(Self {
                 init: library.symbol("cuInit\0")?,
@@ -99,7 +99,7 @@ fn check(result: CuResult, call: &str) -> Result<(), MediaError> {
     if result == CUDA_SUCCESS { Ok(()) } else { Err(MediaError::Encoder(format!("{call}: CUDA error {result}"))) }
 }
 
-/// Le contexte CUDA de la carte qui capture, la texture des plans enregistrée, et le tampon que lit NVENC.
+/// The capturing GPU's CUDA context, the registered planes texture, and the buffer NVENC reads.
 pub struct CudaInterop {
     functions: Functions,
     context: CuContext,
@@ -108,12 +108,12 @@ pub struct CudaInterop {
     pitch: usize,
     row_bytes: usize,
     rows: usize,
-    /// Gardée en vie tant que CUDA l'a enregistrée.
+    /// Kept alive while CUDA has it registered.
     registered_texture: Option<ID3D11Texture2D>,
     _library: Library,
 }
 
-// SAFETY: le contexte CUDA n'est attaché à aucun fil : chaque appel l'active (push) puis le retire (pop).
+// SAFETY: the CUDA context is not bound to any thread: every call pushes it, then pops it.
 unsafe impl Send for CudaInterop {}
 
 impl CudaInterop {
@@ -142,24 +142,24 @@ impl CudaInterop {
         self.buffer
     }
 
-    /// Écart en octets entre deux lignes du tampon (aligné par CUDA).
+    /// Distance in bytes between two rows of the buffer (aligned by CUDA).
     pub fn pitch(&self) -> u32 {
         self.pitch as u32
     }
 
-    /// `texture` porte tous les plans, l'un sous l'autre (voir [`PlaneLayout`]).
+    /// `texture` holds all planes, one below the other (see [`PlaneLayout`]).
     pub fn register(&mut self, texture: &ID3D11Texture2D, layout: PlaneLayout) -> Result<(), MediaError> {
         self.row_bytes = layout.row_bytes() as usize;
         self.rows = layout.texture_height() as usize;
         self.registered_texture = Some(texture.clone());
         self.with_context(|this| {
             let functions = &this.functions;
-            // SAFETY: la texture vit au moins jusqu'au Drop de `self`, qui la désenregistre.
+            // SAFETY: the texture lives at least until `self` is dropped, which unregisters it.
             let result = unsafe {
                 (functions.register_d3d11)(&mut this.texture, texture.as_raw(), CU_GRAPHICS_REGISTER_FLAGS_NONE)
             };
             check(result, "cuGraphicsD3D11RegisterResource")?;
-            // SAFETY: les pointeurs de sortie sont des champs de `self` ; libéré dans Drop.
+            // SAFETY: the output pointers are fields of `self`; freed in Drop.
             let result = unsafe {
                 (functions.mem_alloc_pitch)(
                     &mut this.buffer,
@@ -173,14 +173,14 @@ impl CudaInterop {
         })
     }
 
-    /// Recopie la texture dans le tampon. CUDA attend la fin du travail D3D11 en cours sur la texture.
+    /// Copies the texture into the buffer. CUDA waits for the pending D3D11 work on the texture.
     pub fn copy_texture(&mut self) -> Result<(), MediaError> {
         self.with_context(|this| {
             let functions = &this.functions;
-            // SAFETY: `texture` est enregistrée ; le flux nul sérialise avec NVENC, qui lit ensuite le tampon.
+            // SAFETY: `texture` is registered; the null stream serializes with NVENC, which then reads the buffer.
             check(unsafe { (functions.map)(1, &mut this.texture, ptr::null_mut()) }, "cuGraphicsMapResources")?;
             let copied = this.copy_mapped();
-            // SAFETY: la ressource est projetée juste au-dessus.
+            // SAFETY: the resource is mapped just above.
             let unmapped = unsafe { (functions.unmap)(1, &mut this.texture, ptr::null_mut()) };
             copied.and(check(unmapped, "cuGraphicsUnmapResources"))
         })
@@ -188,7 +188,7 @@ impl CudaInterop {
 
     fn copy_mapped(&self) -> Result<(), MediaError> {
         let mut array: CuArray = ptr::null_mut();
-        // SAFETY: la ressource est projetée par l'appelant ; sous-ressource 0, niveau 0 (texture sans mipmap).
+        // SAFETY: the resource is mapped by the caller; subresource 0, level 0 (texture without mipmaps).
         let result = unsafe { (self.functions.mapped_array)(&mut array, self.texture, 0, 0) };
         check(result, "cuGraphicsSubResourceGetMappedArray")?;
         let copy = Memcpy2d {
@@ -209,32 +209,32 @@ impl CudaInterop {
             width_in_bytes: self.row_bytes,
             height: self.rows,
         };
-        // SAFETY: le tableau et le tampon font tous deux `rows` lignes d'au moins `row_bytes` octets.
+        // SAFETY: the array and the buffer both have `rows` rows of at least `row_bytes` bytes.
         check(unsafe { (self.functions.memcpy_2d)(&copy) }, "cuMemcpy2D")
     }
 
     fn with_context<R>(&mut self, call: impl FnOnce(&mut Self) -> Result<R, MediaError>) -> Result<R, MediaError> {
-        // SAFETY: `context` est valide jusqu'au Drop ; il est retiré du fil juste après l'appel.
+        // SAFETY: `context` is valid until Drop; it is popped from the thread right after the call.
         check(unsafe { (self.functions.ctx_push)(self.context) }, "cuCtxPushCurrent")?;
         let result = call(self);
         let mut popped = ptr::null_mut();
-        // SAFETY: retire le contexte activé ci-dessus.
+        // SAFETY: pops the context pushed above.
         check(unsafe { (self.functions.ctx_pop)(&mut popped) }, "cuCtxPopCurrent")?;
         result
     }
 }
 
 fn create_context(functions: &Functions, adapter: &IDXGIAdapter) -> Result<CuContext, MediaError> {
-    // SAFETY: cuInit n'a pas d'autre précondition que d'être appelé avant le reste de l'API.
+    // SAFETY: cuInit has no precondition other than being called before the rest of the API.
     check(unsafe { (functions.init)(0) }, "cuInit")?;
     let mut device: CuDevice = 0;
-    // SAFETY: `adapter` est un IDXGIAdapter valide pendant l'appel.
+    // SAFETY: `adapter` is a valid IDXGIAdapter during the call.
     check(unsafe { (functions.d3d11_get_device)(&mut device, adapter.as_raw()) }, "cuD3D11GetDevice")?;
     let mut context = ptr::null_mut();
-    // SAFETY: `device` vient de cuD3D11GetDevice ; le contexte est détruit dans le Drop de CudaInterop.
+    // SAFETY: `device` comes from cuD3D11GetDevice; the context is destroyed in CudaInterop's Drop.
     check(unsafe { (functions.ctx_create)(&mut context, CU_CTX_SCHED_BLOCKING_SYNC, device) }, "cuCtxCreate")?;
     let mut popped = ptr::null_mut();
-    // SAFETY: cuCtxCreate active le contexte sur ce fil ; il est retiré pour rester libre de tout fil.
+    // SAFETY: cuCtxCreate makes the context current on this thread; it is popped to stay free of any thread.
     check(unsafe { (functions.ctx_pop)(&mut popped) }, "cuCtxPopCurrent")?;
     Ok(context)
 }
@@ -243,11 +243,11 @@ impl Drop for CudaInterop {
     fn drop(&mut self) {
         let released = self.with_context(|this| {
             if !this.texture.is_null() {
-                // SAFETY: enregistrée dans `register`, plus projetée.
+                // SAFETY: registered in `register`, no longer mapped.
                 check(unsafe { (this.functions.unregister)(this.texture) }, "cuGraphicsUnregisterResource")?;
             }
             if this.buffer != 0 {
-                // SAFETY: alloué dans `register` ; NVENC l'a désenregistré avant (voir l'ordre des champs de la capture).
+                // SAFETY: allocated in `register`; NVENC unregistered it before (see the field order of the capture).
                 check(unsafe { (this.functions.mem_free)(this.buffer) }, "cuMemFree")?;
             }
             Ok(())
@@ -255,7 +255,7 @@ impl Drop for CudaInterop {
         if let Err(error) = released {
             log::warn!("Cannot release CUDA resources: {error}");
         }
-        // SAFETY: plus rien n'utilise le contexte.
+        // SAFETY: nothing uses the context anymore.
         if let Err(error) = check(unsafe { (self.functions.ctx_destroy)(self.context) }, "cuCtxDestroy") {
             log::warn!("Cannot release CUDA resources: {error}");
         }

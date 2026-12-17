@@ -1,21 +1,49 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useAppMessage } from "@/composables/useAppMessage";
 import { clientCore, isCommandError } from "@/utils/clientCore";
 import { i18n } from "@/utils/locale";
-import type { HostEntry } from "@/types/Host";
+import type { DiscoveredHost, HostEntry } from "@/types/Host";
 
 export const useHostsStore = defineStore("hosts", () => {
   const message = useAppMessage();
   const hosts = ref<HostEntry[]>([]);
+  // Hosts heard on the local network, saved or not
+  const discovered = ref<DiscoveredHost[]>([]);
 
-  async function load() {
-    hosts.value = await clientCore.listHosts();
+  const newHosts = computed(() =>
+    discovered.value.filter(found => !hosts.value.some(host => isSameHost(host, found)))
+  );
+
+  function isSameHost(host: HostEntry, found: DiscoveredHost) {
+    return host.serverId === found.serverId || host.address === found.address;
   }
 
-  async function add(name: string, address: string) {
+  function isOnLocalNetwork(host: HostEntry) {
+    return discovered.value.some(found => isSameHost(host, found));
+  }
+
+  async function load() {
+    [hosts.value, discovered.value] = await Promise.all([
+      clientCore.listHosts(),
+      clientCore.discoveredHosts(),
+    ]);
+  }
+
+  async function listen() {
+    await Promise.all([
+      clientCore.listenDiscoveredHosts(found => {
+        discovered.value = found;
+      }),
+      clientCore.listenHosts(saved => {
+        hosts.value = saved;
+      }),
+    ]);
+  }
+
+  async function add(name: string, address: string, serverId: string | null = null) {
     try {
-      hosts.value = await clientCore.addHost(name, address);
+      hosts.value = await clientCore.addHost(name, address, serverId);
       return true;
     } catch (error) {
       const key = isCommandError(error) ? `errors.${error.kind}` : "errors.unknown";
@@ -28,5 +56,5 @@ export const useHostsStore = defineStore("hosts", () => {
     hosts.value = await clientCore.removeHost(address);
   }
 
-  return { hosts, load, add, remove };
+  return { hosts, discovered, newHosts, isOnLocalNetwork, load, listen, add, remove };
 });

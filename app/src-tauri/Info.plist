@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged by Tauri into Miroar.app's Info.plist. -->
+<plist version="1.0">
+<dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Miroar finds your hosts on the local network and receives their screen and sound.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_miroar._tcp</string>
+	</array>
+</dict>
+</plist>

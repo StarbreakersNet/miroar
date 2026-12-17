@@ -4,6 +4,7 @@ import HCard from "@/components/c/hCard.vue";
 import HEmpty from "@/components/c/hEmpty.vue";
 import HFlex from "@/components/c/hFlex.vue";
 import AddHostForm from "@/components/AddHostForm.vue";
+import DiscoveredHostList from "@/components/DiscoveredHostList.vue";
 import HostCard from "@/components/HostCard.vue";
 import SessionPanel from "@/components/SessionPanel.vue";
 import { useHostsStore } from "@/stores/hosts";
@@ -19,7 +20,11 @@ const { t } = useI18n();
     <transition name="fade">
       <session-panel v-if="sessionStore.connected" />
     </transition>
+    <h-card size="small" :title="t('hosts.discoveredTitle')">
+      <discovered-host-list />
+    </h-card>
     <h-card size="small" :title="t('hosts.addTitle')">
+      <p class="help-text">{{ t("hosts.addHelp") }}</p>
       <add-host-form />
     </h-card>
     <transition mode="out-in" name="fade">

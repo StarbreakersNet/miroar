@@ -6,7 +6,11 @@
       "logs": "Logs"
     },
     "hosts": {
-      "addTitle": "Add a host",
+      "discoveredTitle": "On the local network",
+      "searching": "Looking for Miroar hosts on the local network… Hosts already added do not show here.",
+      "incompatible": "Version {version} is not compatible: update the host or the client",
+      "addTitle": "Add a host by its address",
+      "addHelp": "For a host that does not show on the local network: remotely through a VPN, or on another subnet.",
       "name": "Name",
       "namePlaceholder": "Gaming PC",
       "address": "IP address",
@@ -17,7 +21,8 @@
       "empty": "No host yet: add the computer running the Miroar server.",
       "watching": "Watching",
       "paired": "Paired",
-      "notPaired": "Not paired yet"
+      "notPaired": "Not paired yet",
+      "onLocalNetwork": "On the local network"
     },
     "settings": {
       "formatTitle": "Video stream",

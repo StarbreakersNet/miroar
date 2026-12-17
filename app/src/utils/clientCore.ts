@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { AppInfo, CommandError } from "@/types/App";
-import type { HostEntry } from "@/types/Host";
+import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { LogPage, LogQuery, LogSide } from "@/types/Log";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
 import type { UpdateInfo } from "@/types/Update";
@@ -10,8 +10,14 @@ import type { StreamSettings } from "@/types/Video";
 export const clientCore = {
   appInfo: () => invoke<AppInfo>("app_info"),
   listHosts: () => invoke<HostEntry[]>("list_hosts"),
-  addHost: (name: string, address: string) => invoke<HostEntry[]>("add_host", { name, address }),
+  addHost: (name: string, address: string, serverId: string | null = null) =>
+    invoke<HostEntry[]>("add_host", { name, address, serverId }),
   removeHost: (address: string) => invoke<HostEntry[]>("remove_host", { address }),
+  discoveredHosts: () => invoke<DiscoveredHost[]>("discovered_hosts"),
+  listenDiscoveredHosts: (handler: (hosts: DiscoveredHost[]) => void) =>
+    listen<DiscoveredHost[]>("hosts-discovered", event => handler(event.payload)),
+  listenHosts: (handler: (hosts: HostEntry[]) => void) =>
+    listen<HostEntry[]>("hosts-changed", event => handler(event.payload)),
   streamSettings: () => invoke<StreamSettings>("stream_settings"),
   saveStreamSettings: (settings: StreamSettings) =>
     invoke<void>("save_stream_settings", { settings }),

@@ -68,6 +68,8 @@ impl Default for StreamSettings {
 pub struct HostEntry {
     pub name: String,
     pub address: SocketAddr,
+    /// Known once paired, or when added from the local network.
+    pub server_id: Option<String>,
     pub is_paired: bool,
 }
 
@@ -101,17 +103,48 @@ impl ClientStore {
         self.state
             .hosts
             .iter()
-            .map(|host| HostEntry { name: host.name.clone(), address: host.address, is_paired: host.secret.is_some() })
+            .map(|host| HostEntry {
+                name: host.name.clone(),
+                address: host.address,
+                server_id: host.server_id.clone(),
+                is_paired: host.secret.is_some(),
+            })
             .collect()
     }
 
     /// Adds a host, or renames it if already known at this address (its pairing is kept).
-    pub fn add_host(&mut self, name: &str, address: SocketAddr) {
+    /// `server_id`: announced on the local network, it lets [`Self::follow_host`] find the host again.
+    pub fn add_host(&mut self, name: &str, address: SocketAddr, server_id: Option<&str>) {
         match self.state.hosts.iter_mut().find(|host| host.address == address) {
-            Some(host) => host.name = name.to_owned(),
-            None => self.state.hosts.push(StoredHost { name: name.to_owned(), address, server_id: None, secret: None }),
+            Some(host) => {
+                host.name = name.to_owned();
+                if host.secret.is_none() {
+                    host.server_id = server_id.map(str::to_owned).or(host.server_id.take());
+                }
+            }
+            None => self.state.hosts.push(StoredHost {
+                name: name.to_owned(),
+                address,
+                server_id: server_id.map(str::to_owned),
+                secret: None,
+            }),
         }
         self.persist();
+    }
+
+    /// A known host heard on the local network at a new address (new DHCP lease, other network
+    /// card): its entry follows it. Whether an entry changed.
+    pub fn follow_host(&mut self, server_id: &str, address: SocketAddr) -> bool {
+        if self.find(address).is_some() {
+            return false;
+        }
+        let Some(host) = self.state.hosts.iter_mut().find(|host| host.server_id.as_deref() == Some(server_id)) else {
+            return false;
+        };
+        log::info!("Host {:?} moved from {} to {address}", host.name, host.address);
+        host.address = address;
+        self.persist();
+        true
     }
 
     pub fn remove_host(&mut self, address: SocketAddr) {
@@ -200,20 +233,41 @@ mod tests {
     #[test]
     fn renaming_keeps_the_pairing() {
         let mut store = ClientStore::open(None);
-        store.add_host("PC", address());
+        store.add_host("PC", address(), None);
         store.save_pairing(address(), "server", &[3; 32]);
-        store.add_host("Gaming host", address());
-        assert_eq!(store.hosts(), [HostEntry { name: "Gaming host".into(), address: address(), is_paired: true }]);
+        store.add_host("Gaming host", address(), Some("other"));
+        assert_eq!(
+            store.hosts(),
+            [HostEntry {
+                name: "Gaming host".into(),
+                address: address(),
+                server_id: Some("server".into()),
+                is_paired: true
+            }]
+        );
         assert_eq!(store.secret(address()), Some([3; 32]));
         store.forget_pairing(address());
         assert_eq!(store.secret(address()), None);
     }
 
     #[test]
+    fn a_known_host_is_followed_to_its_new_address() {
+        let mut store = ClientStore::open(None);
+        let moved: SocketAddr = "192.168.1.42:47300".parse().unwrap();
+        store.add_host("Gaming host", address(), Some("server"));
+        assert!(!store.follow_host("someone-else", moved));
+        assert!(!store.follow_host("server", address()));
+        assert!(store.follow_host("server", moved));
+        assert_eq!(store.hosts()[0].address, moved);
+        store.add_host("Other", address(), None);
+        assert!(!store.follow_host("server", address()));
+    }
+
+    #[test]
     fn persists_identity_and_hosts() {
         let path = std::env::temp_dir().join(format!("miroar-client-{}.json", hex(&crypto::random_bytes::<4>())));
         let mut store = ClientStore::open(Some(path.clone()));
-        store.add_host("PC", address());
+        store.add_host("PC", address(), None);
         let mut settings = StreamSettings::default();
         settings.window.mode = WindowMode::Fullscreen;
         settings.format.fps = 120;

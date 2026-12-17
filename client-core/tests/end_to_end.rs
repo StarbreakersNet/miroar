@@ -62,7 +62,7 @@ fn wait_for(what: &str, condition: impl Fn() -> bool) {
 fn pairs_streams_and_reconnects() {
     let server = start_server();
     let mut store = ClientStore::open(None);
-    store.add_host("PC", server.address);
+    store.add_host("PC", server.address, None);
 
     let platform = NullPlatform::default();
     let events = Arc::new(Mutex::new(Vec::new()));

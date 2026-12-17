@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatSummary, hostStatsRows, statsRows } from "@/utils/sessionStats";
+import {
+  formatEncoder,
+  formatSummary,
+  hostStatsRows,
+  isExperimental,
+  statsRows,
+} from "@/utils/sessionStats";
 
 describe("statsRows", () => {
   it("formats the values and leaves missing ones empty", () => {
@@ -107,5 +113,17 @@ describe("hostStatsRows", () => {
       { key: "send", value: "0.9 ms" },
       { key: "qp", value: null },
     ]);
+  });
+});
+
+describe("formatEncoder", () => {
+  it("names the encoder and the host's GPU, and flags AMD and Intel as experimental", () => {
+    const nvenc = { kind: "nvenc" as const, gpu: "NVIDIA GeForce RTX 4080" };
+    const amf = { kind: "amf" as const, gpu: "AMD Radeon RX 7800 XT" };
+    expect(formatEncoder(nvenc)).toBe("NVENC · NVIDIA GeForce RTX 4080");
+    expect(formatEncoder({ kind: "testPattern", gpu: "" })).toBe("—");
+    expect(isExperimental(nvenc)).toBe(false);
+    expect(isExperimental(amf)).toBe(true);
+    expect(isExperimental({ kind: "qsv", gpu: "Intel(R) Arc(TM) A770" })).toBe(true);
   });
 });

@@ -7,7 +7,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { AppInfo, AppMode, CommandError } from "@/types/App";
-import type { HostEntry } from "@/types/Host";
+import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStatus } from "@/types/Hosting";
 import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
@@ -29,7 +29,7 @@ const APP_INFO: AppInfo = {
     hdr: true,
   },
   defaultFormat: {
-    resolution: { width: 3840, height: 1080 },
+    resolution: { width: 0, height: 0 },
     fps: 165,
     codec: "hevc",
     chroma: "yuv444",
@@ -41,12 +41,77 @@ const APP_INFO: AppInfo = {
 };
 
 let hosts: HostEntry[] = [
-  { name: "Gaming host", address: `192.168.1.20:${DEFAULT_PORT}`, isPaired: true },
+  {
+    name: "Gaming host",
+    address: `192.168.1.20:${DEFAULT_PORT}`,
+    serverId: "5f1c0a9e",
+    isPaired: true,
+    displays: [
+      {
+        id: "display-ultrawide",
+        name: "Odyssey G9",
+        resolution: { width: 3840, height: 1080 },
+        refreshHz: 165,
+        isPrimary: true,
+        isHdr: true,
+        canStream: true,
+      },
+      {
+        id: "display-side",
+        name: "DELL U2723QE",
+        resolution: { width: 3840, height: 2160 },
+        refreshHz: 60,
+        isPrimary: false,
+        isHdr: false,
+        canStream: true,
+      },
+      {
+        id: "display-igpu",
+        name: "",
+        resolution: { width: 1920, height: 1080 },
+        refreshHz: 60,
+        isPrimary: false,
+        isHdr: false,
+        canStream: false,
+      },
+    ],
+    display: "display-ultrawide",
+  },
+];
+
+const DISCOVERED: DiscoveredHost[] = [
+  {
+    serverId: "5f1c0a9e",
+    name: "Gaming host",
+    address: `192.168.1.20:${DEFAULT_PORT}`,
+    version: "0.1.0",
+    isCompatible: true,
+  },
+  {
+    serverId: "a7d24b10",
+    name: "Living room",
+    address: `192.168.1.34:${DEFAULT_PORT}`,
+    version: "0.1.0",
+    isCompatible: true,
+  },
+  {
+    serverId: "c03e98f2",
+    name: "Office",
+    address: `192.168.1.51:${DEFAULT_PORT}`,
+    version: "0.0.9",
+    isCompatible: false,
+  },
 ];
 
 let settings: StreamSettings = {
   format: structuredClone(APP_INFO.defaultFormat),
-  window: { mode: "borderless", placement: "remembered", showStats: true, hdrPeakNits: 1000 },
+  window: {
+    mode: "borderless",
+    placement: "remembered",
+    showStats: true,
+    hdrPeakNits: 1000,
+    scaling: "fit",
+  },
   audio: true,
   parityPercent: 10,
 };
@@ -67,12 +132,19 @@ function withPort(address: string) {
   return address.includes(":") ? address : `${address}:${DEFAULT_PORT}`;
 }
 
-function addHost({ name, address }: { name: string; address: string }) {
-  if (!/^[\d.]+(:\d+)?$/.test(address.trim())) {
-    const error: CommandError = { kind: "invalidAddress", message: address };
+function addHost({ name, address, serverId }: Record<string, string | null>) {
+  if (!name || !address || !/^[\d.]+(:\d+)?$/.test(address.trim())) {
+    const error: CommandError = { kind: "invalidAddress", message: address ?? "" };
     throw error;
   }
-  const entry = { name, address: withPort(address.trim()), isPaired: false };
+  const entry = {
+    name,
+    address: withPort(address.trim()),
+    serverId,
+    isPaired: false,
+    displays: [],
+    display: null,
+  };
   hosts = [...hosts.filter(host => host.address !== entry.address), entry];
   return hosts;
 }
@@ -149,7 +221,15 @@ async function connect(address: string): Promise<ConnectedInfo> {
       },
     });
   }, 1000);
-  return { address, serverName: host.name, format: settings.format, hasAudio: settings.audio };
+  return {
+    address,
+    serverName: host.name,
+    format: settings.format,
+    hasAudio: settings.audio,
+    display: host.display,
+    encoder: { kind: "nvenc", gpu: "NVIDIA GeForce RTX 4080" },
+    limits: [],
+  };
 }
 
 const MOCK_LOG_MESSAGES: Omit<LogEntry, "time">[] = [
@@ -237,17 +317,17 @@ function checkUpdate() {
 let hostSettings: HostSettings = {
   name: "",
   port: DEFAULT_PORT,
-  display: 0,
   maxBitrateKbps: 1000000,
   audio: true,
+  announce: true,
   autoUpdate: true,
   testPattern: false,
   startAtLogin: true,
-  computerName: "GAMING-PC",
+  computerName: "LIVING-ROOM",
 };
 
 let hostStatus: HostStatus = {
-  name: "GAMING-PC",
+  name: "LIVING-ROOM",
   port: DEFAULT_PORT,
   localAddress: "192.168.1.20",
   isListening: true,
@@ -349,9 +429,16 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "list_hosts":
       return hosts;
     case "add_host":
-      return addHost({ name: params.name, address: params.address });
+      return addHost(params);
+    case "discovered_hosts":
+      return DISCOVERED;
     case "remove_host":
       hosts = hosts.filter(host => host.address !== params.address);
+      return hosts;
+    case "choose_host_display":
+      hosts = hosts.map(host =>
+        host.address === params.address ? { ...host, display: params.display } : host
+      );
       return hosts;
     case "stream_settings":
       return settings;

@@ -9,6 +9,7 @@
 pub mod annexb;
 pub mod capabilities;
 pub mod clock;
+pub mod discovery;
 pub mod hosts;
 pub mod jitter;
 #[cfg(target_os = "macos")]

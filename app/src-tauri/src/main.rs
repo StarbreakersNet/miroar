@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod discovery;
 mod host;
 mod logs;
 mod mode;
@@ -43,6 +44,7 @@ fn main() {
                 AppMode::Client => {
                     app.manage(commands::Store::open());
                     app.manage(session::ActiveSession::default());
+                    app.manage(discovery::LocalNetwork::start(app.handle()));
                 }
             }
             if !is_hidden {
@@ -63,6 +65,8 @@ fn main() {
             commands::list_hosts,
             commands::add_host,
             commands::remove_host,
+            commands::choose_host_display,
+            discovery::discovered_hosts,
             commands::stream_settings,
             commands::save_stream_settings,
             session::connect,

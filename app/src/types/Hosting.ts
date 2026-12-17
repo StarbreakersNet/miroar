@@ -32,9 +32,9 @@ export interface HostSettings {
   /** Empty: the computer's name */
   name: string;
   port: number;
-  display: number;
   maxBitrateKbps: number;
   audio: boolean;
+  announce: boolean;
   autoUpdate: boolean;
   testPattern: boolean;
   startAtLogin: boolean;

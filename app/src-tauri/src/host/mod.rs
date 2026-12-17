@@ -151,9 +151,9 @@ pub struct HostSettings {
     /// Empty: the computer's name.
     name: String,
     port: u16,
-    display: u32,
     max_bitrate_kbps: u32,
     audio: bool,
+    announce: bool,
     auto_update: bool,
     test_pattern: bool,
     start_at_login: bool,
@@ -163,16 +163,18 @@ pub struct HostSettings {
 }
 
 impl HostSettings {
-    fn into_config(self) -> ServerConfig {
+    /// `current` keeps what the page does not show: the default display, chosen by the client.
+    fn into_config(self, current: ServerConfig) -> ServerConfig {
         let name = self.name.trim();
         ServerConfig {
             port: self.port,
             name: (!name.is_empty()).then(|| name.to_owned()),
-            display: self.display,
             max_bitrate_kbps: self.max_bitrate_kbps,
             test_pattern: self.test_pattern,
             audio: self.audio,
+            announce: self.announce,
             auto_update: self.auto_update,
+            ..current
         }
     }
 }
@@ -182,9 +184,9 @@ fn settings_of(app: &AppHandle, host: &HostState) -> HostSettings {
     HostSettings {
         name: config.name.unwrap_or_default(),
         port: config.port,
-        display: config.display,
         max_bitrate_kbps: config.max_bitrate_kbps,
         audio: config.audio,
+        announce: config.announce,
         auto_update: config.auto_update,
         test_pattern: config.test_pattern,
         start_at_login: app.autolaunch().is_enabled().unwrap_or(false),
@@ -209,7 +211,9 @@ pub fn save_host_settings(
     host: State<'_, HostState>,
 ) -> Result<HostSettings, CommandError> {
     let start_at_login = settings.start_at_login;
-    host.service.apply_settings(settings.into_config()).map_err(|error| CommandError::new("saveFailed", error))?;
+    host.service
+        .apply_settings(settings.into_config(host.service.settings()))
+        .map_err(|error| CommandError::new("saveFailed", error))?;
     let autostart = app.autolaunch();
     if autostart.is_enabled().unwrap_or(false) != start_at_login {
         let result = if start_at_login { autostart.enable() } else { autostart.disable() };

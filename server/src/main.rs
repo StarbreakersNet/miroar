@@ -10,6 +10,7 @@ use miroar_logging::Side;
 use miroar_server::check;
 use miroar_server::config::ServerConfig;
 use miroar_server::control::Server;
+use miroar_server::discovery;
 use miroar_server::media::backend_for;
 use miroar_server::store::ServerStore;
 
@@ -64,6 +65,8 @@ fn run() -> Result<(), String> {
     let show_pin = Arc::new(|pin: &str| {
         log::warn!("Pairing code to enter on the client: {pin}");
     });
+    let _announcement =
+        config.announce.then(|| discovery::announce(&config.display_name(), store.server_id(), config.port)).flatten();
     let server = Arc::new(Server::new(config, backend, store, show_pin));
     server.serve(listener).map_err(|error| error.to_string())
 }

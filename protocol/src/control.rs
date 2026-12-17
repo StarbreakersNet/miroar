@@ -10,7 +10,7 @@ use crate::audio::AudioFormat;
 use crate::capabilities::DecoderCapabilities;
 use crate::crypto::{Key, MessageCipher};
 use crate::logs::{LogPage, LogQuery};
-use crate::video::{SourceColor, VideoFormat};
+use crate::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
 
 pub const MAX_MESSAGE_LEN: usize = 64 * 1024;
 
@@ -24,6 +24,9 @@ pub struct StreamRequest {
     pub audio: bool,
     /// Percentage of parity shards (FEC).
     pub parity_percent: u8,
+    /// [`HostDisplay::id`] of the display to capture; the host's default one when absent or unplugged.
+    #[serde(default)]
+    pub display: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +98,15 @@ pub enum ServerMessage {
         audio: Option<AudioFormat>,
         /// Absent when the server cannot read the display state (test pattern).
         color: Option<SourceColor>,
+        /// The host's displays, to choose another one next time.
+        displays: Vec<HostDisplay>,
+        /// [`HostDisplay::id`] of the captured display.
+        display: Option<String>,
+        #[serde(default)]
+        encoder: Option<EncoderInfo>,
+        /// What was lowered in the requested format, and why.
+        #[serde(default)]
+        limits: Vec<FormatLimit>,
     },
     /// Once per second during the stream.
     HostStats(HostStats),
@@ -138,6 +150,8 @@ pub enum ErrorKind {
     VersionMismatch,
     NotPaired,
     WrongPin,
+    /// Too many wrong codes in a row, or another pairing in progress.
+    PairingLocked,
     AuthFailed,
     Busy,
     CaptureFailed,

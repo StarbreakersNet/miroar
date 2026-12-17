@@ -17,7 +17,6 @@ import { useHostingStore } from "@/stores/hosting";
 
 const PORT_MIN = 1024;
 const PORT_MAX = 65535;
-const DISPLAY_MAX = 15;
 
 const hostingStore = useHostingStore();
 const saving = useLoader();
@@ -37,15 +36,6 @@ const port = computed({
   set: (value: number | null) => {
     if (value !== null && hostingStore.settings) {
       hostingStore.settings.port = Math.round(value);
-    }
-  },
-});
-
-const display = computed({
-  get: () => hostingStore.settings?.display ?? null,
-  set: (value: number | null) => {
-    if (value !== null && hostingStore.settings) {
-      hostingStore.settings.display = Math.round(value);
     }
   },
 });
@@ -79,13 +69,6 @@ onMounted(() => {
               :min="PORT_MIN"
               :show-button="false" />
           </h-form-item>
-          <h-form-item :label="t('hostSettings.display')">
-            <h-input-number
-              v-model:value="display"
-              class="host-settings-field"
-              :max="DISPLAY_MAX"
-              :min="0" />
-          </h-form-item>
           <h-form-item :label="t('hostSettings.maxBitrate')">
             <h-input-number
               v-model:value="maxBitrateMbps"
@@ -98,6 +81,9 @@ onMounted(() => {
           </h-form-item>
           <h-form-item :label="t('hostSettings.audio')">
             <h-switch v-model:value="hostingStore.settings.audio" />
+          </h-form-item>
+          <h-form-item :label="t('hostSettings.announce')">
+            <h-switch v-model:value="hostingStore.settings.announce" />
           </h-form-item>
           <h-form-item :label="t('hostSettings.startAtLogin')">
             <h-switch v-model:value="hostingStore.settings.startAtLogin" />

@@ -19,6 +19,8 @@ pub struct ServerConfig {
     /// Test pattern instead of the display and NVENC.
     pub test_pattern: bool,
     pub audio: bool,
+    /// Announces the host on the local network, so that clients find it without its address.
+    pub announce: bool,
     /// Downloads new versions and installs them when no client is watching.
     pub auto_update: bool,
 }
@@ -32,6 +34,7 @@ impl Default for ServerConfig {
             max_bitrate_kbps: 1_000_000,
             test_pattern: false,
             audio: true,
+            announce: true,
             auto_update: true,
         }
     }

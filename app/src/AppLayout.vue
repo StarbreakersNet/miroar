@@ -55,7 +55,12 @@ function startMode() {
   if (appStore.isHost) {
     return [useHostingStore().listen()];
   }
-  return [useStreamStore().load(), useHostsStore().load(), useSessionStore().listen()];
+  return [
+    useStreamStore().load(),
+    useHostsStore().load(),
+    useHostsStore().listen(),
+    useSessionStore().listen(),
+  ];
 }
 
 onMounted(async () => {

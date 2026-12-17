@@ -1,13 +1,14 @@
 //! Paired clients and server identity, in `%APPDATA%\Miroar\server.json`.
 //!
-//! The pairing secret is stored in plain text there, readable by the Windows user
-//! only (their profile folder): like Sunshine's keys. Protecting it
-//! with DPAPI is a possible improvement.
+//! On Windows, each pairing secret is sealed with DPAPI (`dpapi:` prefix): a copy of
+//! the file (backup, roaming profile, another account) does not give it away. Elsewhere
+//! (tests, test pattern), it is plain hex in a file readable by its owner only.
 
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use miroar_protocol::crypto::{self, Key};
+use miroar_protocol::crypto::{self, KEY_LEN, Key};
 use miroar_protocol::handshake::{Identity, PairingStore};
 use serde::{Deserialize, Serialize};
 
@@ -36,8 +37,12 @@ impl ServerStore {
     pub fn open(path: Option<PathBuf>) -> Self {
         let state = path.as_deref().and_then(read_state).unwrap_or_default();
         let mut store = Self { path, state };
+        let mut is_changed = store.seal_plain_secrets();
         if store.state.server_id.is_empty() {
             store.state.server_id = hex(&crypto::random_bytes::<16>());
+            is_changed = true;
+        }
+        if is_changed {
             store.persist();
         }
         store
@@ -60,15 +65,26 @@ impl ServerStore {
         self.persist();
     }
 
+    /// Secrets written before DPAPI sealing, or while it failed.
+    fn seal_plain_secrets(&mut self) -> bool {
+        let mut is_changed = false;
+        for client in &mut self.state.clients {
+            if client.secret.starts_with(SEALED_PREFIX) {
+                continue;
+            }
+            if let Some(sealed) = parse_hex::<KEY_LEN>(&client.secret).and_then(|secret| seal(&secret)) {
+                client.secret = sealed;
+                is_changed = true;
+            }
+        }
+        is_changed
+    }
+
     fn persist(&self) {
         let Some(path) = &self.path else {
             return;
         };
-        let written = path
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(path, serde_json::to_vec_pretty(&self.state).unwrap_or_default()));
-        if let Err(error) = written {
+        if let Err(error) = write_private(path, &serde_json::to_vec_pretty(&self.state).unwrap_or_default()) {
             log::error!("Cannot save {path:?}: {error}");
         }
     }
@@ -77,7 +93,11 @@ impl ServerStore {
 impl PairingStore for ServerStore {
     fn secret(&self, client_id: &str) -> Option<Key> {
         let client = self.state.clients.iter().find(|client| client.id == client_id)?;
-        parse_hex(&client.secret)
+        let secret = open_secret(&client.secret);
+        if secret.is_none() {
+            log::warn!("Cannot read the pairing secret of {:?}: it must pair again", client.name);
+        }
+        secret
     }
 
     fn save(&mut self, client: &Identity, secret: Key) {
@@ -85,10 +105,28 @@ impl PairingStore for ServerStore {
         self.state.clients.push(PairedClient {
             id: client.id.clone(),
             name: client.name.clone(),
-            secret: hex(&secret),
+            secret: seal(&secret).unwrap_or_else(|| hex(&secret)),
         });
         self.persist();
     }
+}
+
+/// Written aside then renamed, so a crash never leaves half a file; readable by this user only.
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let temp = path.with_extension("json.tmp");
+    let mut file = fs::File::create(&temp)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&temp, path)
 }
 
 fn read_state(path: &Path) -> Option<StoredState> {
@@ -96,19 +134,51 @@ fn read_state(path: &Path) -> Option<StoredState> {
     serde_json::from_slice(&bytes).inspect_err(|error| log::error!("Ignoring unreadable {path:?}: {error}")).ok()
 }
 
+const SEALED_PREFIX: &str = "dpapi:";
+
+/// `None`: sealing is unavailable (not Windows) or failed; the secret then stays in hex.
+fn seal(secret: &Key) -> Option<String> {
+    #[cfg(windows)]
+    {
+        match crate::windows::dpapi::protect(secret) {
+            Ok(sealed) => return Some(format!("{SEALED_PREFIX}{}", hex(&sealed))),
+            Err(error) => log::warn!("Cannot seal a pairing secret with DPAPI, kept in plain text: {error}"),
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = secret;
+    None
+}
+
+fn open_secret(stored: &str) -> Option<Key> {
+    let Some(sealed) = stored.strip_prefix(SEALED_PREFIX) else {
+        return parse_hex(stored);
+    };
+    #[cfg(windows)]
+    {
+        let sealed = parse_hex_bytes(sealed)?;
+        crate::windows::dpapi::unprotect(&sealed).ok()?.try_into().ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = sealed;
+        None
+    }
+}
+
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub fn parse_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
-    if text.len() != N * 2 {
+    parse_hex_bytes(text)?.try_into().ok()
+}
+
+fn parse_hex_bytes(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
         return None;
     }
-    let mut bytes = [0u8; N];
-    for (index, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(text.get(index * 2..index * 2 + 2)?, 16).ok()?;
-    }
-    Some(bytes)
+    (0..text.len()).step_by(2).map(|index| u8::from_str_radix(text.get(index..index + 2)?, 16).ok()).collect()
 }
 
 #[cfg(test)]
@@ -132,8 +202,21 @@ mod tests {
         let reopened = ServerStore::open(Some(path.clone()));
         assert_eq!(reopened.server_id(), store.server_id());
         assert_eq!(reopened.secret("mac"), Some([7; 32]));
+        #[cfg(windows)]
+        assert!(!fs::read_to_string(&path).unwrap().contains(&hex(&[7; 32])));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         store.remove("mac");
         assert_eq!(ServerStore::open(Some(path.clone())).secret("mac"), None);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn plain_secrets_stay_readable() {
+        assert_eq!(open_secret(&hex(&[7; 32])), Some([7; 32]));
+        assert_eq!(open_secret("dpapi:zz"), None);
     }
 }

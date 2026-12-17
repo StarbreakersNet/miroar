@@ -13,6 +13,7 @@ use serde::Serialize;
 use crate::check::{self, CheckReport};
 use crate::config::ServerConfig;
 use crate::control::{ActiveSession, HostEvents, Server};
+use crate::discovery::{self, Announcement};
 use crate::media::backend_for;
 use crate::store::ServerStore;
 
@@ -57,6 +58,7 @@ pub struct HostService {
     config_path: Option<PathBuf>,
     events: Arc<dyn HostEvents>,
     listening: Mutex<Listening>,
+    announcement: Mutex<Option<Announcement>>,
 }
 
 impl HostService {
@@ -70,8 +72,15 @@ impl HostService {
         let backend = backend_for(&config)?;
         let port = config.port;
         let server = Arc::new(Server::new(config, backend, store, events.clone()));
-        let service = Arc::new(Self { server, config_path, events, listening: Mutex::new(Listening::default()) });
+        let service = Arc::new(Self {
+            server,
+            config_path,
+            events,
+            listening: Mutex::new(Listening::default()),
+            announcement: Mutex::new(None),
+        });
         service.listen(port);
+        service.announce();
         Ok(service)
     }
 
@@ -119,10 +128,14 @@ impl HostService {
         }
         log::info!("Host settings changed: {settings:?}");
         let port = settings.port;
+        let new = settings.clone();
         self.server.set_config(settings, backend);
         if port != old.port {
             self.stop_listening();
             self.listen(port);
+        }
+        if (new.announce, new.display_name(), new.port) != (old.announce, old.display_name(), old.port) {
+            self.announce();
         }
         self.events.status_changed();
         Ok(())
@@ -147,6 +160,16 @@ impl HostService {
         let report = check::run(self.server.backend().as_ref());
         self.server.end_reservation();
         Some(report)
+    }
+
+    /// Replaces the announcement on the local network, so that it carries the current name and port.
+    fn announce(&self) {
+        let mut announcement = self.announcement.lock().unwrap_or_else(|e| e.into_inner());
+        *announcement = None;
+        let config = self.server.config();
+        if config.announce {
+            *announcement = discovery::announce(&config.display_name(), &self.server.server_id(), config.port);
+        }
     }
 
     fn listening(&self) -> MutexGuard<'_, Listening> {
@@ -263,7 +286,7 @@ mod tests {
     }
 
     fn start(port: u16) -> Arc<HostService> {
-        let config = ServerConfig { port, test_pattern: true, ..ServerConfig::default() };
+        let config = ServerConfig { port, test_pattern: true, announce: false, ..ServerConfig::default() };
         let events = Arc::new(Counter(Default::default()));
         HostService::start(config, None, ServerStore::open(None), events).unwrap()
     }

@@ -35,7 +35,8 @@ pub fn command(program: &Path) -> Command {
 
 fn curl(user_agent: &str) -> Command {
     let mut command = command(&system_tool("curl"));
-    command.args(["-fsSL", "--connect-timeout", "20", "--retry", "2", "-A", user_agent]);
+    command.args(["-fsSL", "--proto", "=https", "--proto-redir", "=https"]);
+    command.args(["--connect-timeout", "20", "--retry", "2", "-A", user_agent]);
     command
 }
 

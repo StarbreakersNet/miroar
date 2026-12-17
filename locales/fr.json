@@ -72,6 +72,7 @@
       "unknown": "Erreur inattendue avec \"{address}\"",
       "unreachable": "Impossible de joindre \"{address}\" : le serveur Miroar tourne-t-il ?",
       "wrongPin": "Code incorrect",
+      "pairingLocked": "\"{address}\" refuse l'appairage pour l'instant (trop de codes incorrects, ou un autre appairage en cours) : réessayez dans quelques minutes",
       "notPaired": "Ce client n'est plus appairé avec \"{address}\" : relancez pour l'appairer à nouveau",
       "busy": "\"{address}\" diffuse déjà vers un autre client",
       "authFailed": "Échec de l'authentification avec \"{address}\" : relancez pour l'appairer à nouveau",

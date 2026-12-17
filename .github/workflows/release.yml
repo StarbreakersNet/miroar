@@ -48,6 +48,10 @@ jobs:
   checks:
     needs: notes
     uses: ./.github/workflows/checks.yml
+    # A called workflow cannot get more than its caller grants: checks.yml asks for both
+    permissions:
+      contents: read
+      pull-requests: read
 
   build:
     needs: checks

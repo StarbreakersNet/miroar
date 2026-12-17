@@ -1,34 +1,34 @@
-//! Tampon de gigue du son : absorbe l'irrégularité des arrivées et la dérive des horloges.
+//! Audio jitter buffer: absorbs irregular arrivals and clock drift.
 //!
-//! Le réseau pousse le son au rythme de l'horloge de l'hôte, la sortie le tire au
-//! rythme de celle du client : les deux ne battent jamais exactement à la même
-//! fréquence (quelques dizaines de ppm d'écart). Sans correction, le tampon se
-//! vide ou déborde au bout de quelques minutes. Le tampon vise donc un
-//! remplissage (`target`) et lit un peu plus vite ou plus lentement (au plus
-//! [`MAX_DRIFT`]) pour y revenir, par interpolation cubique.
+//! The network pushes audio at the pace of the host's clock, the output pulls it at
+//! the pace of the client's: the two never tick at exactly the same
+//! frequency (a few tens of ppm apart). Without correction, the buffer
+//! drains or overflows after a few minutes. The buffer therefore aims at a
+//! fill level (`target`) and reads slightly faster or slower (at most
+//! [`MAX_DRIFT`]) to get back to it, with cubic interpolation.
 //!
-//! Une coupure franche dans une onde s'entend comme un clic : chaque rupture
-//! (manque, trop-plein, paquet perdu) passe par un fondu ou un fondu enchaîné
-//! de l'ordre de la milliseconde. Un manque relève la marge, jusqu'à un plafond ;
-//! elle redescend d'une milliseconde par [`RELAX_SECONDS`] sans manque, pour
-//! qu'un accroc passager (création du décodeur vidéo…) ne coûte pas de la
-//! latence pour toute la session.
+//! A hard cut in a waveform is heard as a click: every break
+//! (underrun, overflow, lost packet) goes through a fade or a crossfade
+//! of about a millisecond. An underrun raises the margin, up to a cap;
+//! it goes back down by one millisecond every [`RELAX_SECONDS`] without an underrun, so
+//! that a passing hiccup (video decoder creation…) does not cost
+//! latency for the whole session.
 
 use std::collections::VecDeque;
 
 use crate::stats::AudioStats;
 
-/// Trames lues autour de la position : deux avant, deux après (interpolation cubique).
+/// Frames read around the position: two before, two after (cubic interpolation).
 const CONTEXT_FRAMES: usize = 4;
-/// Fondu enchaîné à une coupure : 64 trames, 1,3 ms à 48 kHz.
+/// Crossfade at a break: 64 frames, 1.3 ms at 48 kHz.
 const SPLICE_FRAMES: usize = 64;
 const FADE_SECONDS: f64 = 0.002;
-/// Écart de lecture par milliseconde d'écart à la cible : 1 ms d'avance lit 100 ppm plus vite.
+/// Read speed offset per millisecond away from the target: 1 ms ahead reads 100 ppm faster.
 const DRIFT_PER_MS: f64 = 100e-6;
-/// 1000 ppm : 1,7 cent de hauteur, inaudible, et dix fois la dérive d'horloges courantes.
+/// 1000 ppm: 1.7 cents of pitch, inaudible, and ten times the drift of common clocks.
 pub const MAX_DRIFT: f64 = 1e-3;
 const LEVEL_SMOOTHING_SECONDS: f64 = 1.0;
-/// Un silence plus court après un manque est un retard du réseau, pas une pause du son.
+/// A shorter silence after an underrun is a network delay, not a pause in the audio.
 const SHORT_GAP_SECONDS: f64 = 0.2;
 pub const RELAX_SECONDS: f64 = 5.0;
 
@@ -36,12 +36,12 @@ pub const RELAX_SECONDS: f64 = 5.0;
 pub struct JitterConfig {
     pub sample_rate: u32,
     pub channels: usize,
-    /// Marge au-dessus du bloc que la sortie tire à chaque rendu.
+    /// Margin above the block the output pulls on each render.
     pub margin_ms: u32,
-    /// Plafond de la marge, relevée à chaque manque.
+    /// Cap of the margin, raised on each underrun.
     pub max_margin_ms: u32,
     pub margin_step_ms: u32,
-    /// Avance tolérée au-delà de la cible avant de jeter le plus ancien.
+    /// Lead tolerated beyond the target before dropping the oldest.
     pub headroom_ms: u32,
 }
 
@@ -103,7 +103,7 @@ impl JitterBuffer {
         self.queue.len() / self.channels
     }
 
-    /// Cible en trames : le plus grand bloc tiré par la sortie, plus la marge.
+    /// Target in frames: the largest block pulled by the output, plus the margin.
     pub fn target(&self) -> usize {
         self.block + self.margin
     }
@@ -117,7 +117,7 @@ impl JitterBuffer {
         self.drop_excess();
     }
 
-    /// Ajoute un paquet qui suit une perte : sa tête se fond dans la fin du précédent.
+    /// Adds a packet that follows a loss: its head fades into the end of the previous one.
     pub fn push_after_gap(&mut self, samples: &[i16]) {
         let before = self.frames();
         self.queue.extend(samples);
@@ -128,7 +128,7 @@ impl JitterBuffer {
         self.drop_excess();
     }
 
-    /// Remplit `out` (échantillons entrelacés) : du son s'il y en a assez, du silence sinon.
+    /// Fills `out` (interleaved samples): audio if there is enough, silence otherwise.
     pub fn pull(&mut self, out: &mut [i16]) {
         let frames = out.len() / self.channels;
         self.block = self.block.max(frames);
@@ -181,7 +181,7 @@ impl JitterBuffer {
         self.repeat_first_frame();
     }
 
-    /// L'interpolation lit une trame avant la position : la première est doublée pour être jouée.
+    /// Interpolation reads one frame before the position: the first one is doubled to be played.
     fn repeat_first_frame(&mut self) {
         for channel in (0..self.channels).rev() {
             let sample = self.queue[channel];
@@ -205,7 +205,7 @@ impl JitterBuffer {
         }
     }
 
-    /// Lisse le remplissage sur une seconde et en déduit la vitesse de lecture.
+    /// Smooths the fill level over one second and derives the read speed from it.
     fn follow_level(&mut self) {
         let frames = self.frames() as f64;
         let alpha = (self.block as f64 / (self.sample_rate * LEVEL_SMOOTHING_SECONDS)).min(1.0);
@@ -235,7 +235,7 @@ impl JitterBuffer {
         self.queue.drain(..samples);
     }
 
-    /// Fait décroître la dernière trame jouée jusqu'au silence, au lieu d'une coupure nette.
+    /// Fades the last played frame down to silence, instead of a hard cut.
     fn fade_out(&self, out: &mut [i16]) {
         for (index, frame) in out.chunks_exact_mut(self.channels).enumerate() {
             let gain = (1.0 - (index + 1) as f32 / self.fade_len as f32).max(0.0);
@@ -259,12 +259,12 @@ impl JitterBuffer {
         }
     }
 
-    /// Pendant la lecture, les trames sous la position servent encore à l'interpolation.
+    /// While reading, frames below the position are still used for interpolation.
     fn first_editable(&self) -> usize {
         if self.is_filling { 0 } else { CONTEXT_FRAMES }
     }
 
-    /// Retire `count` trames à partir de `at`, en fondant les suivantes dans celles retirées.
+    /// Removes `count` frames starting at `at`, fading the following ones into the removed ones.
     fn remove_with_splice(&mut self, at: usize, count: usize) {
         let count = count.min(self.frames().saturating_sub(at));
         let fade = SPLICE_FRAMES.min(self.frames().saturating_sub(at + count));
@@ -281,12 +281,12 @@ impl JitterBuffer {
     }
 }
 
-/// Vitesse de lecture relative pour une avance (ou un retard, négatif) sur la cible.
+/// Relative read speed for a lead (or a lag, negative) on the target.
 fn reading_speed(lead_ms: f64) -> f64 {
     1.0 + (lead_ms * DRIFT_PER_MS).clamp(-MAX_DRIFT, MAX_DRIFT)
 }
 
-/// Interpolation de Hermite (Catmull-Rom) entre `y1` (t = 0) et `y2` (t = 1).
+/// Hermite (Catmull-Rom) interpolation between `y1` (t = 0) and `y2` (t = 1).
 fn cubic(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
     let c1 = 0.5 * (y2 - y0);
     let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
@@ -302,7 +302,7 @@ fn to_i16(value: f32) -> i16 {
 mod tests {
     use super::*;
 
-    /// 1 trame = 1 ms : les tests comptent en millisecondes.
+    /// 1 frame = 1 ms: tests count in milliseconds.
     fn config(margin_ms: u32, headroom_ms: u32) -> JitterConfig {
         JitterConfig {
             sample_rate: 1000,
@@ -331,7 +331,7 @@ mod tests {
         assert_eq!(pull(&mut buffer, 2), [0, 0]);
         buffer.push(&ramp(5..20));
         let out = pull(&mut buffer, 10);
-        assert_eq!(out[0], 0, "le fondu d'entrée part du silence");
+        assert_eq!(out[0], 0, "the fade-in starts from silence");
         assert_eq!(out[2..], ramp(2..10));
     }
 
@@ -342,7 +342,7 @@ mod tests {
         buffer.push(&[1000; 200]);
         let out = pull(&mut buffer, 196);
         assert!(out[2..].iter().all(|&sample| sample == 1000), "{out:?}");
-        // Restent les quatre dernières, et la précédente pour l'interpolation.
+        // The last four remain, plus the previous one for interpolation.
         assert_eq!(buffer.frames(), 5);
     }
 
@@ -387,7 +387,7 @@ mod tests {
             buffer.push(&[1; 12]);
             pull(&mut buffer, 12);
         }
-        assert_eq!(buffer.target(), 16, "jamais sous la marge de départ");
+        assert_eq!(buffer.target(), 16, "never below the starting margin");
     }
 
     #[test]
@@ -412,9 +412,9 @@ mod tests {
         assert_eq!(reading_speed(-1000.0), 1.0 - MAX_DRIFT);
     }
 
-    /// Sortie 48 kHz par blocs de 256 trames, hôte qui rend deux paquets toutes les 10 ms
-    /// sur une horloge décalée de `pc_ppm`, pendant trois minutes simulées. Rend les
-    /// statistiques finales et la dérive compensée en moyenne sur la dernière minute.
+    /// 48 kHz output in 256-frame blocks, host delivering two packets every 10 ms
+    /// on a clock offset by `pc_ppm`, for three simulated minutes. Returns the
+    /// final statistics and the compensated drift averaged over the last minute.
     fn simulate_drift(pc_ppm: f64) -> (AudioStats, f64) {
         let mut buffer = JitterBuffer::new(JitterConfig {
             sample_rate: 48_000,

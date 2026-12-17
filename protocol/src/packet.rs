@@ -1,21 +1,21 @@
-//! Datagrammes UDP : en-tête en clair (gros-boutiste), charge chiffrée, étiquette d'authentification.
+//! UDP datagrams: plaintext header (big-endian), encrypted payload, authentication tag.
 //!
-//! | Octets | Champ |
+//! | Bytes | Field |
 //! |---|---|
 //! | 0..2 | `b"MR"` |
-//! | 2 | version du protocole |
-//! | 3 | type : 1 vidéo, 2 son |
-//! | 4 | drapeaux (bit 0 : image clé) |
-//! | 5 | réservé, à 0 |
-//! | 6..10 | numéro de l'image (ou du paquet de son) |
-//! | 10..14 | taille de l'image, en octets |
-//! | 14..16 | numéro du fragment : données d'abord, puis parité (FEC) |
-//! | 16..18 | nombre de fragments de données |
-//! | 18..20 | nombre de fragments de parité |
-//! | 20..28 | instant de la capture sur le serveur, en microsecondes (horloge du serveur) |
+//! | 2 | protocol version |
+//! | 3 | type: 1 video, 2 audio |
+//! | 4 | flags (bit 0: keyframe) |
+//! | 5 | reserved, 0 |
+//! | 6..10 | frame number (or audio packet number) |
+//! | 10..14 | frame size, in bytes |
+//! | 14..16 | shard number: data first, then parity (FEC) |
+//! | 16..18 | number of data shards |
+//! | 18..20 | number of parity shards |
+//! | 20..28 | capture time on the server, in microseconds (server clock) |
 //!
-//! Suivent le fragment, chiffré en AES-256-GCM avec l'en-tête comme données associées,
-//! puis les 16 octets de l'étiquette (voir `crypto`).
+//! Then the shard, encrypted with AES-256-GCM using the header as associated data,
+//! then the 16-byte tag (see `crypto`).
 
 use std::fmt;
 

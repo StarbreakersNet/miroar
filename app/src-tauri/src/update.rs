@@ -1,4 +1,4 @@
-//! Mises à jour du client : relaie miroar-update vers le front (événement `update-state`).
+//! Client updates: relays miroar-update to the front end (`update-state` event).
 
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ impl ClientUpdater {
         Self(updater)
     }
 
-    /// À la fermeture : une version prête s'installe, elle sera lancée la prochaine fois.
+    /// On close: a ready version gets installed, it will be launched next time.
     pub fn install_on_exit(&self) {
         if matches!(self.0.state(), UpdateState::Ready { .. }) {
             let _ = self.0.install();

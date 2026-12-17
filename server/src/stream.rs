@@ -1,4 +1,4 @@
-//! Envoi du flux : boucles vidéo et son, découpage avec FEC, chiffrement, UDP.
+//! Stream sending: video and audio loops, splitting with FEC, encryption, UDP.
 
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
@@ -18,7 +18,7 @@ use quinn_udp::{Transmit, UdpSocketState};
 
 use crate::media::{AudioStream, MediaError, VideoStream};
 
-/// Attente maximale d'une image ou d'un paquet de son avant de revérifier l'arrêt.
+/// Longest wait for a frame or an audio packet before checking for a stop again.
 const POLL: Duration = Duration::from_millis(100);
 
 pub struct PacketSender {
@@ -35,7 +35,7 @@ impl PacketSender {
         Self { cipher, fec: FecEncoder::default(), datagram: Vec::with_capacity(MAX_DATAGRAM_LEN), batch }
     }
 
-    /// Envoie une image (ou un paquet de son) ; rend le nombre de datagrammes.
+    /// Sends a frame (or an audio packet); returns the number of datagrams.
     pub fn send(&mut self, frame: FrameInfo, data: &[u8], parity_percent: u8) -> io::Result<usize> {
         let encoded = self.fec.encode(frame, data, parity_percent).map_err(io::Error::other)?;
         for (header, shard) in encoded.shards() {
@@ -47,12 +47,12 @@ impl PacketSender {
     }
 }
 
-/// Un envoi groupé reste sous 64 Ko, la limite de la segmentation UDP des systèmes.
+/// A batched send stays under 64 KB, the systems' UDP segmentation limit.
 const MAX_BATCH_DATAGRAMS: usize = u16::MAX as usize / MAX_DATAGRAM_LEN;
 
-/// Datagrammes de même taille confiés au système en un seul appel, qui les découpe lui-même
-/// (segmentation UDP) : à 500 Mbit/s, des dizaines de milliers d'appels en moins par seconde.
-/// Sans cette segmentation, un appel par datagramme.
+/// Datagrams of the same size handed to the system in a single call, which splits them itself
+/// (UDP segmentation): at 500 Mbit/s, tens of thousands fewer calls per second.
+/// Without this segmentation, one call per datagram.
 struct DatagramBatch {
     socket: UdpSocket,
     state: Option<UdpSocketState>,
@@ -126,7 +126,7 @@ impl DatagramBatch {
     }
 }
 
-/// Une image de 500 Mbit/s à 165 i/s fait près de 400 Ko : elle doit tenir d'un coup dans la file du système.
+/// A 500 Mbit/s frame at 165 fps is close to 400 KB: it must fit at once in the system queue.
 const SEND_BUFFER: usize = 4 * 1024 * 1024;
 
 fn enlarge_send_buffer(socket: &UdpSocket) {
@@ -135,19 +135,19 @@ fn enlarge_send_buffer(socket: &UdpSocket) {
     }
 }
 
-/// Ce que les boucles signalent à la session : une erreur arrête le flux.
+/// What the loops report to the session: an error stops the stream.
 pub type ErrorHandler = Arc<dyn Fn(MediaError) + Send + Sync>;
 
-/// Bilan de l'hôte, une fois par seconde.
+/// Host report, once per second.
 pub type StatsHandler = Box<dyn Fn(HostStats) + Send>;
 
 const STATS_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Images encodées en attente d'envoi : au-delà, l'encodage attend le réseau. Jeter une image
-/// encodée casserait les suivantes, qui la prennent pour référence.
+/// Encoded frames waiting to be sent: beyond that, encoding waits for the network. Dropping an
+/// encoded frame would break the following ones, which use it as a reference.
 const SEND_QUEUE: usize = 2;
 
-/// Mesures de l'hôte sur une fenêtre d'une seconde.
+/// Host measurements over a one-second window.
 struct HostWindow {
     start: Instant,
     encoded: u32,
@@ -195,7 +195,7 @@ impl HostWindow {
         now.duration_since(self.start) >= STATS_INTERVAL
     }
 
-    /// Le bilan de la fenêtre écoulée ; repart à zéro.
+    /// The report for the elapsed window; starts over.
     fn take(&mut self, now: Instant, screen_frames: Option<u32>, has_gpu_priority: bool) -> HostStats {
         let seconds = now.duration_since(self.start).as_secs_f64().max(f64::EPSILON);
         let per_second = |count: u32| (f64::from(count) / seconds).round().min(f64::from(u16::MAX)) as u16;
@@ -218,7 +218,7 @@ impl HostWindow {
     }
 }
 
-/// Une boucle d'envoi, arrêtée à la destruction.
+/// A send loop, stopped when dropped.
 pub struct Worker {
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
@@ -247,13 +247,13 @@ struct Outgoing {
     data: Vec<u8>,
 }
 
-/// Une image partie : son tampon revient à l'encodage, avec la durée de l'envoi.
+/// A frame that left: its buffer goes back to encoding, with the send duration.
 struct Sent {
     data: Vec<u8>,
     send_time: Duration,
 }
 
-/// Deux fils : l'encodage de l'image suivante avance pendant l'envoi de la précédente.
+/// Two threads: encoding of the next frame moves on while the previous one is sent.
 pub fn spawn_video(
     stream: Box<dyn VideoStream>,
     sender: PacketSender,
@@ -412,7 +412,7 @@ mod tests {
             let (header, payload) = cipher.open_datagram(&mut buffer[..len]).unwrap();
             complete = complete.or(assembler.push(&header, payload));
         }
-        complete.expect("image reconstruite").data
+        complete.expect("rebuilt frame").data
     }
 
     fn loopback(cipher: &PacketCipher) -> (UdpSocket, PacketSender) {

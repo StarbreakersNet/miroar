@@ -1,7 +1,7 @@
-//! Passage des images décodées au thread de rendu : seule la plus récente compte.
+//! Hands decoded frames to the render thread: only the most recent one matters.
 //!
-//! Si le rendu prend du retard (fenêtre cachée, écran plus lent que le flux), les images
-//! intermédiaires sont remplacées plutôt que mises en file : la latence n'augmente pas.
+//! If rendering falls behind (hidden window, display slower than the stream), intermediate
+//! frames are replaced rather than queued: latency does not grow.
 
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
@@ -11,8 +11,8 @@ use objc2_core_video::CVImageBuffer;
 
 pub struct DecodedFrame(CFRetained<CVImageBuffer>);
 
-// SAFETY: un CVPixelBuffer est compté par référence de façon atomique ; une fois décodé, il n'est
-// plus que lu (par le GPU), depuis un seul thread à la fois.
+// SAFETY: a CVPixelBuffer is atomically reference-counted; once decoded, it is only
+// read (by the GPU), from one thread at a time.
 unsafe impl Send for DecodedFrame {}
 
 impl DecodedFrame {
@@ -53,7 +53,7 @@ impl FrameSlot {
         self.changed.notify_all();
     }
 
-    /// L'image la plus récente, dès qu'il y en a une ; `None` une fois arrêté.
+    /// The most recent frame, as soon as there is one; `None` once stopped.
     pub fn wait(&self) -> Option<DecodedFrame> {
         const POLL: Duration = Duration::from_millis(250);
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());

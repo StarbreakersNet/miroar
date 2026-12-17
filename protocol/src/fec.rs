@@ -1,10 +1,10 @@
-//! Découpage d'une image en fragments, et correction d'erreurs (FEC, Reed-Solomon).
+//! Splitting a frame into shards, and forward error correction (FEC, Reed-Solomon).
 //!
-//! Une image devient `n` fragments de données de même taille (le dernier
-//! complété de zéros) et `p` fragments de parité : n'importe quels `n`
-//! fragments parmi les `n + p` suffisent à la reconstruire, sans attendre de
-//! renvoi. Le client abandonne une image plus ancienne qu'une image complète :
-//! la faible latence passe avant la complétude.
+//! A frame becomes `n` data shards of the same size (the last one padded
+//! with zeros) and `p` parity shards: any `n` shards out of the `n + p`
+//! are enough to rebuild it, without waiting for a resend. The client gives up
+//! on a frame older than a complete frame:
+//! low latency comes before completeness.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -14,11 +14,11 @@ use reed_solomon_simd::{ReedSolomonDecoder, ReedSolomonEncoder};
 use crate::crypto::TAG_LEN;
 use crate::packet::{HEADER_LEN, PacketHeader, PacketKind};
 
-/// Taille d'un datagramme : sous la MTU Ethernet de 1500 octets, moins les 28 d'IP et d'UDP.
+/// Datagram size: below the 1500-byte Ethernet MTU, minus 28 bytes of IP and UDP.
 pub const MAX_DATAGRAM_LEN: usize = 1400;
-/// Paire : exigence de la bibliothèque Reed-Solomon.
+/// Even: required by the Reed-Solomon library.
 pub const MAX_SHARD_LEN: usize = (MAX_DATAGRAM_LEN - HEADER_LEN - TAG_LEN) & !1;
-/// Images incomplètes gardées en attente au plus, côté client.
+/// Maximum number of incomplete frames kept waiting, on the client.
 const MAX_PENDING: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,18 +46,18 @@ impl fmt::Display for FecError {
 
 impl std::error::Error for FecError {}
 
-/// Nombre de fragments de données et taille commune des fragments pour une image de `frame_len` octets.
+/// Number of data shards and common shard size for a frame of `frame_len` bytes.
 pub fn shard_layout(frame_len: usize) -> (usize, usize) {
     let data_shards = frame_len.div_ceil(MAX_SHARD_LEN).max(1);
     let shard_len = frame_len.div_ceil(data_shards).max(2).next_multiple_of(2);
     (data_shards, shard_len)
 }
 
-/// Au moins deux fragments de parité dès que la FEC est active : avec un seul, une petite image
-/// est perdue dès le deuxième paquet manquant, et la redemander coûte une image clé.
+/// At least two parity shards as soon as FEC is on: with only one, a small frame
+/// is lost at the second missing packet, and asking for it again costs a keyframe.
 const MIN_PARITY_SHARDS: usize = 2;
 
-/// Fragments de parité pour `percent` % de pertes réparables, au moins `MIN_PARITY_SHARDS` dès que `percent` > 0.
+/// Parity shards to repair `percent`% of losses, at least `MIN_PARITY_SHARDS` as soon as `percent` > 0.
 pub fn parity_count(data_shards: usize, percent: u8) -> usize {
     if percent == 0 { 0 } else { (data_shards * usize::from(percent)).div_ceil(100).max(MIN_PARITY_SHARDS) }
 }
@@ -68,7 +68,7 @@ pub struct FecEncoder {
     encoder: Option<ReedSolomonEncoder>,
 }
 
-/// Les fragments d'une image, prêts à chiffrer et envoyer.
+/// A frame's shards, ready to encrypt and send.
 pub struct EncodedFrame<'a> {
     template: PacketHeader,
     shard_len: usize,
@@ -93,7 +93,7 @@ impl EncodedFrame<'_> {
 }
 
 impl FecEncoder {
-    /// Découpe `data` et calcule la parité. Les tampons sont réutilisés d'une image à l'autre.
+    /// Splits `data` and computes the parity. Buffers are reused from one frame to the next.
     pub fn encode(&mut self, frame: FrameInfo, data: &[u8], parity_percent: u8) -> Result<EncodedFrame<'_>, FecError> {
         let (data_shards, shard_len) = shard_layout(data.len());
         let parity_shards = parity_count(data_shards, parity_percent);
@@ -150,7 +150,7 @@ pub struct CompleteFrame {
     pub capture_time_us: u64,
     pub is_keyframe: bool,
     pub data: Vec<u8>,
-    /// Reconstruite grâce à la parité.
+    /// Rebuilt thanks to the parity.
     pub was_recovered: bool,
 }
 
@@ -215,7 +215,7 @@ impl PartialFrame {
     }
 }
 
-/// Réassemble les images à partir des fragments, en réparant les pertes avec la parité.
+/// Reassembles frames from shards, repairing losses with the parity.
 #[derive(Default)]
 pub struct FrameAssembler {
     pending: BTreeMap<u32, PartialFrame>,
@@ -234,13 +234,13 @@ impl FrameAssembler {
         self.frames_recovered
     }
 
-    /// Repart de zéro, par exemple au début d'un nouveau flux.
+    /// Starts over, for example at the start of a new stream.
     pub fn reset(&mut self) {
         self.pending.clear();
         self.last_completed = None;
     }
 
-    /// Ajoute un fragment déchiffré ; rend l'image s'il la complète.
+    /// Adds a decrypted shard; returns the frame if it completes it.
     pub fn push(&mut self, header: &PacketHeader, payload: &[u8]) -> Option<CompleteFrame> {
         if self.last_completed.is_some_and(|last| header.frame_index <= last) {
             return None;
@@ -368,7 +368,7 @@ mod tests {
         for (header, shard) in parts.iter().skip(parity) {
             complete = complete.or(assembler.push(header, shard));
         }
-        let complete = complete.expect("image réparée");
+        let complete = complete.expect("repaired frame");
         assert_eq!(complete.data, data);
         assert!(complete.was_recovered);
         assert_eq!(assembler.frames_recovered(), 1);

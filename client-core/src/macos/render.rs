@@ -1,8 +1,8 @@
-//! Rendu Metal : les plans Y et CbCr de l'image décodée, lus sans copie (CVMetalTextureCache),
-//! convertis en RGB par un shader et présentés dans le CAMetalLayer de la fenêtre du flux.
+//! Metal rendering: the Y and CbCr planes of the decoded frame, read without a copy (CVMetalTextureCache),
+//! converted to RGB by a shader and presented in the stream window's CAMetalLayer.
 //!
-//! Le calque garde la résolution du flux (`drawableSize`) ; Core Animation le met à l'échelle de
-//! la fenêtre en gardant les proportions. En SDR, l'image est celle du bureau Windows, en sRGB.
+//! The layer keeps the stream's resolution (`drawableSize`); Core Animation scales it to
+//! the window keeping the aspect ratio. In SDR, the image is the Windows desktop, in sRGB.
 //! In HDR, the PQ signal is handed to macOS untouched and without EDR metadata: macOS then clips
 //! at the client display's peak like a direct output, whereas a mastering peak makes it compress
 //! the highlights below that peak.
@@ -39,7 +39,7 @@ use crate::platform::OutputError;
 
 const SHADER: &str = include_str!("ycbcr.metal");
 
-/// Trois images en vol au plus : le décodeur n'attend jamais le rendu.
+/// At most three frames in flight: the decoder never waits for rendering.
 const DRAWABLE_COUNT: usize = 3;
 
 pub type Device = Retained<ProtocolObject<dyn MTLDevice>>;
@@ -48,7 +48,7 @@ pub fn default_device() -> Result<Device, OutputError> {
     MTLCreateSystemDefaultDevice().ok_or_else(|| OutputError::Failed("no Metal GPU".to_owned()))
 }
 
-/// Ce que le calque affiche : 10 bits sans HDR pour éviter les aplats en dégradé, PQ en HDR.
+/// What the layer shows: 10 bits without HDR to avoid banding in gradients, PQ in HDR.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Output {
     pub width: u32,
@@ -76,7 +76,7 @@ impl Output {
     }
 }
 
-/// Prépare le calque de la fenêtre ; appelé sur le thread principal, avant le premier rendu.
+/// Prepares the window's layer; called on the main thread, before the first render.
 pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     layer.setDevice(Some(device));
     layer.setPixelFormat(output.pixel_format());
@@ -85,7 +85,7 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     layer.setMaximumDrawableCount(DRAWABLE_COUNT);
     layer.setDisplaySyncEnabled(true);
     layer.setAllowsNextDrawableTimeout(true);
-    // SAFETY: constante de Core Animation, valide pendant toute l'exécution.
+    // SAFETY: Core Animation constant, valid for the whole run.
     layer.setContentsGravity(unsafe { kCAGravityResizeAspect });
     // SAFETY: Core Graphics constants, valid for the whole run.
     let space_name = unsafe { if output.is_hdr { kCGColorSpaceITUR_2100_PQ } else { kCGColorSpaceSRGB } };
@@ -102,13 +102,13 @@ pub struct Renderer {
     presented: Arc<AtomicU64>,
 }
 
-// SAFETY: les objets Metal sont utilisables depuis n'importe quel thread, et `nextDrawable` aussi ;
-// le calque a été configuré sur le thread principal avant que le rendu ne démarre, et le
-// rendu ne touche plus à ses propriétés.
+// SAFETY: Metal objects can be used from any thread, and `nextDrawable` too;
+// the layer was configured on the main thread before rendering started, and
+// rendering no longer touches its properties.
 unsafe impl Send for Renderer {}
 
 impl Renderer {
-    /// `presented` compte les images confiées à l'écran.
+    /// `presented` counts the frames handed to the display.
     pub fn new(
         device: &Device,
         layer: Retained<CAMetalLayer>,
@@ -119,15 +119,15 @@ impl Renderer {
         let queue = device.newCommandQueue().ok_or_else(|| failed("command queue"))?;
         let pipeline = pipeline(device, output.pixel_format())?;
         let mut cache: *mut CVMetalTextureCache = ptr::null_mut();
-        // SAFETY: `device` est valide ; le cache créé est rendu à l'appelant.
+        // SAFETY: `device` is valid; the created cache is returned to the caller.
         let status = unsafe { CVMetalTextureCache::create(None, None, device, None, NonNull::from(&mut cache)) };
         let cache = NonNull::new(cache).filter(|_| status == 0).ok_or_else(|| failed("texture cache"))?;
-        // SAFETY: cache créé ci-dessus, à libérer par l'appelant.
+        // SAFETY: cache created above, to be released by the caller.
         let cache = unsafe { CFRetained::from_raw(cache) };
         Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, presented })
     }
 
-    /// Rend chaque image dès qu'elle arrive, jusqu'à l'arrêt du flux.
+    /// Renders each frame as soon as it arrives, until the stream stops.
     pub fn run(self, slot: &FrameSlot) {
         while let Some(frame) = slot.wait() {
             autoreleasepool(|_| self.draw(frame));
@@ -156,8 +156,8 @@ impl Renderer {
         let completed = RcBlock::new(move |_: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
             let _ = &keep_alive;
         });
-        // SAFETY: Metal retient le bloc jusqu'à son appel ; les textures restent ainsi valides
-        // tant que le GPU les lit.
+        // SAFETY: Metal retains the block until it is called; the textures thus stay valid
+        // while the GPU reads them.
         unsafe { command.addCompletedHandler(RcBlock::as_ptr(&completed)) };
         command.presentDrawable(ProtocolObject::from_ref(&*drawable));
         command.commit();
@@ -176,14 +176,14 @@ impl Renderer {
         let chroma = CVMetalTextureGetTexture(chroma)?;
         let command = self.queue.commandBuffer()?;
         let pass = MTLRenderPassDescriptor::new();
-        // SAFETY: l'attachement 0 existe toujours.
+        // SAFETY: attachment 0 always exists.
         let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
         attachment.setTexture(Some(&drawable.texture()));
         attachment.setLoadAction(MTLLoadAction::DontCare);
         attachment.setStoreAction(MTLStoreAction::Store);
         let encoder = command.renderCommandEncoderWithDescriptor(&pass)?;
         encoder.setRenderPipelineState(&self.pipeline);
-        // SAFETY: indices et taille conformes à `ycbcr.metal` ; Metal copie les octets de `conversion`.
+        // SAFETY: indices and size match `ycbcr.metal`; Metal copies the bytes of `conversion`.
         unsafe {
             encoder.setFragmentTexture_atIndex(Some(&luma), 0);
             encoder.setFragmentTexture_atIndex(Some(&chroma), 1);
@@ -202,7 +202,7 @@ impl Renderer {
         let width = CVPixelBufferGetWidthOfPlane(image, index);
         let height = CVPixelBufferGetHeightOfPlane(image, index);
         let mut texture: *mut CVMetalTexture = ptr::null_mut();
-        // SAFETY: l'image est une IOSurface compatible Metal (demandée au décodeur), le plan existe.
+        // SAFETY: the image is a Metal-compatible IOSurface (requested from the decoder), the plane exists.
         let status = unsafe {
             CVMetalTextureCache::create_texture_from_image(
                 None,
@@ -217,7 +217,7 @@ impl Renderer {
             )
         };
         let texture = NonNull::new(texture).filter(|_| status == 0)?;
-        // SAFETY: texture créée ci-dessus, à libérer par l'appelant.
+        // SAFETY: texture created above, to be released by the caller.
         Some(unsafe { CFRetained::from_raw(texture) })
     }
 }
@@ -237,14 +237,14 @@ fn pipeline(
     let descriptor = MTLRenderPipelineDescriptor::new();
     descriptor.setVertexFunction(Some(&vertex));
     descriptor.setFragmentFunction(Some(&fragment));
-    // SAFETY: l'attachement 0 existe toujours.
+    // SAFETY: attachment 0 always exists.
     unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) }.setPixelFormat(pixel_format);
     device
         .newRenderPipelineStateWithDescriptor_error(&descriptor)
         .map_err(|error| failed(&format!("pipeline: {error}")))
 }
 
-/// Matrice YCbCr → R'G'B' (en colonnes) et décalage, au format de `Conversion` dans `ycbcr.metal`.
+/// YCbCr → R'G'B' matrix (by columns) and offset, in the layout of `Conversion` in `ycbcr.metal`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Conversion {
@@ -252,7 +252,7 @@ struct Conversion {
     offset: [f32; 4],
 }
 
-/// Formats biplanaires que le rendu sait lire : (format CoreVideo, 10 bits, plage complète).
+/// Biplanar formats the renderer can read: (CoreVideo format, 10-bit, full range).
 const BIPLANAR_FORMATS: [(u32, bool, bool); 8] = [
     (kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, false, false),
     (kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange, false, false),
@@ -264,7 +264,7 @@ const BIPLANAR_FORMATS: [(u32, bool, bool); 8] = [
     (kCVPixelFormatType_444YpCbCr10BiPlanarFullRange, true, true),
 ];
 
-/// Plans d'une image biplanaire : textures et plages de valeurs.
+/// Planes of a biplanar image: textures and value ranges.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Planes {
     luma_format: MTLPixelFormat,
@@ -285,8 +285,8 @@ impl Planes {
         Some(Self { luma_format, chroma_format, is_ten_bit, is_full_range })
     }
 
-    /// BT.709 en SDR, BT.2020 en HDR. En 10 bits, CoreVideo range les valeurs dans les bits de
-    /// poids fort de 16 bits : une unité vaut 64 / 65535 une fois lue en `unorm`.
+    /// BT.709 in SDR, BT.2020 in HDR. At 10-bit, CoreVideo stores values in the most significant
+    /// bits of 16: one unit is 64 / 65535 once read as `unorm`.
     fn conversion(self, is_hdr: bool) -> Conversion {
         let (unit, levels, max_code) =
             if self.is_ten_bit { (64.0 / 65535.0, 4.0, 1023.0) } else { (1.0 / 255.0, 1.0, 255.0) };
@@ -344,7 +344,7 @@ mod tests {
         let conversion = planes.conversion(false);
         let unorm = |value: f32| value * 64.0 / 65535.0;
         assert!(close(apply(&conversion, [unorm(940.0), unorm(512.0), unorm(512.0)]), [1.0; 3]));
-        // Rouge pur BT.709 en 10 bits, plage limitée : Y 250, Cb 409, Cr 960.
+        // Pure BT.709 red in 10-bit, limited range: Y 250, Cb 409, Cr 960.
         let red = apply(&conversion, [unorm(250.0), unorm(409.0), unorm(960.0)]);
         assert!(close(red, [1.0, 0.0, 0.0]), "{red:?}");
     }

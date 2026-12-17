@@ -1,13 +1,13 @@
-# L'app cliente : un seul exécutable. Elle héberge le cœur du client
-# (miroar-client-core) et la fenêtre principale (Vue 3, dans app/src). La
-# vidéo s'affiche dans une fenêtre native à part, jamais dans la WebView.
+# The client app: a single executable. It hosts the client core
+# (miroar-client-core) and the main window (Vue 3, in app/src). Video
+# shows in a separate native window, never in the WebView.
 [package]
 name = "miroar"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Client Miroar : regarder l'écran d'un hôte à distance, à faible latence"
+description = "Miroar client: watch a host's display remotely, with low latency"
 
 [lints]
 workspace = true
@@ -30,6 +30,6 @@ tauri = { version = "2.13.1", features = [] }
 tauri-plugin-window-state = "2.5.1"
 
 [features]
-# Activée pour les versions distribuées : le front est servi depuis
-# l'exécutable au lieu du serveur de développement Vite.
+# Enabled for distributed builds: the front end is served from
+# the executable instead of the Vite dev server.
 custom-protocol = ["tauri/custom-protocol"]

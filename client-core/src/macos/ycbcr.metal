@@ -1,5 +1,5 @@
-// Conversion YCbCr biplanaire -> R'G'B', sur un triangle qui couvre tout le calque.
-// La matrice et le décalage viennent de `Planes::conversion` (render.rs). En HDR, le PQ reste tel quel.
+// Biplanar YCbCr -> R'G'B' conversion, on a triangle covering the whole layer.
+// The matrix and the offset come from `Planes::conversion` (render.rs). In HDR, the PQ signal stays as is.
 
 #include <metal_stdlib>
 using namespace metal;

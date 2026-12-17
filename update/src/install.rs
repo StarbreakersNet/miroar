@@ -1,27 +1,27 @@
-//! Remplacement du programme par celui de l'archive téléchargée.
+//! Replaces the program with the one from the downloaded archive.
 //!
-//! Un exécutable en cours d'exécution ne peut pas être effacé sous Windows, mais il peut être
-//! renommé : l'ancien devient `….old`, effacé au démarrage suivant. Sous macOS, le paquet
-//! `.app` entier est remplacé, au même endroit.
+//! A running executable cannot be deleted on Windows, but it can be
+//! renamed: the old one becomes `….old`, deleted on the next start. On macOS, the whole
+//! `.app` bundle is replaced, in the same place.
 
 use std::path::{Path, PathBuf};
 
 use crate::fetch;
 
-/// Ce que l'archive de la Release contient pour ce programme, sur ce système.
+/// What the release archive contains for this program, on this system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Program {
-    /// Un exécutable seul (le serveur Windows) : les fichiers à côté de lui, dont ses
-    /// réglages, ne sont jamais touchés.
+    /// A single executable (the Windows server): the files next to it, including its
+    /// settings, are never touched.
     Executable { asset: &'static str, name: &'static str },
-    /// Une app macOS (`bundle` : `Miroar.app`).
+    /// A macOS app (`bundle`: `Miroar.app`).
     MacApp { asset: &'static str, bundle: &'static str },
-    /// Aucune archive publiée pour ce système : la nouvelle version est seulement signalée.
+    /// No archive published for this system: the new version is only reported.
     Manual,
 }
 
 impl Program {
-    /// Les noms d'archives sont ceux de `.github/workflows/build.yml`.
+    /// Archive names are those of `.github/workflows/build.yml`.
     pub fn server() -> Self {
         if cfg!(windows) {
             Self::Executable { asset: "Miroar-Server-Windows.zip", name: "miroar-server" }
@@ -45,7 +45,7 @@ impl Program {
         }
     }
 
-    /// Ce qui sera remplacé : l'exécutable, ou le paquet `.app` qui le contient.
+    /// What gets replaced: the executable, or the `.app` bundle that contains it.
     pub fn target(self) -> Option<PathBuf> {
         let exe = std::env::current_exe().ok()?;
         match self {
@@ -60,7 +60,7 @@ fn app_bundle(exe: &Path) -> Option<PathBuf> {
     exe.ancestors().find(|dir| dir.extension().is_some_and(|ext| ext == "app")).map(Path::to_path_buf)
 }
 
-/// Installe l'archive ; rend le chemin à relancer (l'exécutable ou le paquet `.app`).
+/// Installs the archive; returns the path to relaunch (the executable or the `.app` bundle).
 pub fn install(program: Program, archive: &Path, work: &Path) -> Result<PathBuf, String> {
     let target = program.target().ok_or("programme introuvable")?;
     match program {
@@ -71,10 +71,10 @@ pub fn install(program: Program, archive: &Path, work: &Path) -> Result<PathBuf,
     Ok(target)
 }
 
-/// Lance la version installée ; le programme en cours doit quitter juste après.
+/// Launches the installed version; the running program must quit right after.
 pub fn relaunch(target: &Path, args: &[std::ffi::OsString]) -> std::io::Result<()> {
     if target.extension().is_some_and(|ext| ext == "app") {
-        // `open` ne fait que ramener l'app au premier plan tant que l'ancienne tourne encore.
+        // `open` only brings the app to the front while the old one is still running.
         let script = "sleep 1; /usr/bin/open \"$0\"";
         std::process::Command::new("/bin/sh").arg("-c").arg(script).arg(target).spawn().map(drop)
     } else {
@@ -103,7 +103,7 @@ fn install_executable(name: &str, archive: &Path, work: &Path, exe: &Path) -> Re
     result
 }
 
-/// Le fichier à la racine de `dir`, ou dans l'un de ses sous-dossiers directs.
+/// The file at the root of `dir`, or in one of its direct subfolders.
 fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
     let direct = dir.join(name);
     if direct.is_file() {
@@ -112,7 +112,7 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
     std::fs::read_dir(dir).ok()?.filter_map(|entry| entry.ok().map(|e| e.path().join(name))).find(|p| p.is_file())
 }
 
-/// Remplace `target` par `new` ; en cas d'échec, `target` revient tel quel.
+/// Replaces `target` with `new`; on failure, `target` comes back as it was.
 fn replace_file(new: &Path, target: &Path) -> Result<(), String> {
     let old = old_path(target);
     let _ = std::fs::remove_file(&old);
@@ -131,7 +131,7 @@ pub fn old_path(target: &Path) -> PathBuf {
     target.with_file_name(name)
 }
 
-/// Le dossier de travail est à côté de l'app : les renommages restent sur le même disque.
+/// The work folder is next to the app: renames stay on the same disk.
 fn install_app(bundle_name: &str, archive: &Path, bundle: &Path) -> Result<(), String> {
     let parent = bundle.parent().ok_or("app folder not found")?;
     let work = parent.join(format!(".miroar-update-{}", std::process::id()));
@@ -155,7 +155,7 @@ fn swap_app(bundle_name: &str, archive: &Path, bundle: &Path, work: &Path) -> Re
         let _ = std::fs::rename(&old, bundle);
         return Err(format!("{}: {error}", bundle.display()));
     }
-    // Téléchargée par curl, l'app n'a normalement pas d'attribut de quarantaine ; on s'en assure.
+    // Downloaded by curl, the app normally has no quarantine attribute; make sure of it.
     let _ = run(&fetch::system_tool("xattr"), &["-dr".as_ref(), "com.apple.quarantine".as_ref(), bundle.as_os_str()]);
     Ok(())
 }
@@ -204,7 +204,7 @@ mod tests {
         let dir = temp_dir("replace");
         let (new, target) = (dir.join("new"), dir.join("miroar-server.exe"));
         std::fs::write(&target, "1").unwrap();
-        // Échec (nouveau fichier absent) : l'ancien revient.
+        // Failure (new file missing): the old one comes back.
         assert!(replace_file(&new, &target).is_err());
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "1");
         std::fs::write(&new, "2").unwrap();

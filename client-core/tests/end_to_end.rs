@@ -1,5 +1,5 @@
-//! Bout en bout en boucle locale : vrai serveur (mire de test), vrai client, vrais sockets.
-//! Appairage par PIN, puis reconnexion avec le secret ; flux chiffré, FEC, son, statistiques.
+//! End to end over loopback: real server (test pattern), real client, real sockets.
+//! PIN pairing, then reconnection with the secret; encrypted stream, FEC, audio, statistics.
 
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::atomic::Ordering;
@@ -41,7 +41,7 @@ fn start_server() -> TestServer {
 fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
     SessionConfig {
         address,
-        me: store.identity("Mac de test"),
+        me: store.identity("Test client"),
         secret: store.secret(address),
         format: VideoFormat { fps: 120, ..VideoFormat::default() },
         parity_percent: 10,
@@ -53,7 +53,7 @@ fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
 fn wait_for(what: &str, condition: impl Fn() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !condition() {
-        assert!(Instant::now() < deadline, "attente trop longue : {what}");
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
         thread::sleep(Duration::from_millis(20));
     }
 }
@@ -78,11 +78,11 @@ fn pairs_streams_and_reconnects() {
     store.save_pairing(server.address, &connected.server.id, &connected.secret);
     assert!(connected.audio.is_some());
 
-    wait_for("des images et du son", || {
+    wait_for("frames and audio", || {
         platform.frames.load(Ordering::Relaxed) >= 30 && platform.audio_samples.load(Ordering::Relaxed) > 4800
     });
     assert!(platform.keyframes.load(Ordering::Relaxed) >= 1);
-    wait_for("des statistiques", || {
+    wait_for("statistics", || {
         events.lock().unwrap().iter().any(|event| matches!(event, SessionEvent::Stats { stats } if stats.fps > 30.0))
     });
     session.stop();
@@ -92,12 +92,12 @@ fn pairs_streams_and_reconnects() {
     let (session, again) = Session::connect(
         config(&store, server.address),
         &platform,
-        &mut || panic!("le secret doit suffire, sans nouveau code"),
+        &mut || panic!("the secret must be enough, without a new code"),
         on_event,
     )
-    .expect("reconnexion avec le secret");
+    .expect("reconnect with the secret");
     assert_eq!(again.secret, connected.secret);
-    wait_for("des images après reconnexion", || platform.frames.load(Ordering::Relaxed) >= 10);
+    wait_for("frames after reconnecting", || platform.frames.load(Ordering::Relaxed) >= 10);
     drop(session);
 }
 

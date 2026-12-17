@@ -1,8 +1,8 @@
-//! Capacités de décodage du client, et format effectivement diffusé.
+//! The client's decoding capabilities, and the format actually streamed.
 //!
-//! Le client annonce ce que son décodeur matériel sait faire, le serveur
-//! ramène le format demandé dans ces limites avec [`negotiate`] : une machine
-//! moins puissante reçoit un flux qu'elle peut décoder plutôt qu'un refus.
+//! The client announces what its hardware decoder can do, and the server
+//! brings the requested format within those limits with [`negotiate`]: a less
+//! powerful machine gets a stream it can decode rather than a refusal.
 
 use serde::{Deserialize, Serialize};
 
@@ -13,14 +13,14 @@ use crate::video::{BitDepth, ChromaSampling, Resolution, VideoFormat};
 pub struct DecoderCapabilities {
     pub max_resolution: Resolution,
     pub max_fps: u16,
-    /// Pixels décodables par seconde (largeur × hauteur × images par seconde).
+    /// Decodable pixels per second (width × height × frames per second).
     pub max_pixel_rate: u64,
     pub max_chroma: ChromaSampling,
     pub max_bit_depth: BitDepth,
     pub hdr: bool,
 }
 
-/// Le format le plus proche de `requested` que le client peut décoder.
+/// The format closest to `requested` that the client can decode.
 pub fn negotiate(requested: &VideoFormat, caps: &DecoderCapabilities) -> VideoFormat {
     let chroma = requested.chroma.min(caps.max_chroma);
     let bit_depth = requested.bit_depth.min(caps.max_bit_depth);
@@ -37,7 +37,7 @@ pub fn negotiate(requested: &VideoFormat, caps: &DecoderCapabilities) -> VideoFo
     }
 }
 
-/// Réduit en gardant les proportions, en dimensions paires si la couleur est sous-échantillonnée.
+/// Scaled down keeping the aspect ratio, to even dimensions when chroma is subsampled.
 fn fit_resolution(requested: Resolution, max: Resolution, chroma: ChromaSampling) -> Resolution {
     let fitted = if requested.fits_in(max) {
         requested

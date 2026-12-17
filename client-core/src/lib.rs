@@ -1,10 +1,10 @@
-//! Cœur du client de Miroar.
+//! Miroar client core.
 //!
-//! Il ne dépend d'aucune interface : l'app Tauri ne fait que l'appeler, et une
-//! interface native (SwiftUI) pourra le reprendre tel quel. La vidéo ne passe
-//! jamais par la WebView : [`session`] reçoit les datagrammes, les déchiffre,
-//! répare les pertes (FEC), et confie les images à la [`platform`] du système
-//! (sur macOS : décodage VideoToolbox, rendu Metal dans une fenêtre native).
+//! It depends on no UI: the Tauri app only calls it, and a
+//! native UI (SwiftUI) could take it over as is. Video never goes
+//! through the WebView: [`session`] receives the datagrams, decrypts them,
+//! repairs losses (FEC), and hands the frames to the system's [`platform`]
+//! (on macOS: VideoToolbox decoding, Metal rendering in a native window).
 
 pub mod annexb;
 pub mod capabilities;

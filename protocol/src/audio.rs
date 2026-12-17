@@ -1,8 +1,8 @@
-//! Format du son : PCM 16 bits, 48 kHz, stéréo, par paquets de 5 ms.
+//! Audio format: 16-bit PCM, 48 kHz, stereo, in 5 ms packets.
 //!
-//! Pas de compression sur le réseau local : 1,5 Mbit/s, négligeable à côté de
-//! la vidéo, sans la latence ni la perte d'un codec. Opus viendra pour
-//! l'accès à distance.
+//! No compression on the local network: 1.5 Mbit/s, negligible next to
+//! the video, without a codec's latency or loss. Opus will come for
+//! remote access.
 
 use serde::{Deserialize, Serialize};
 
@@ -16,13 +16,13 @@ pub struct AudioFormat {
 impl AudioFormat {
     pub const STEREO_48K: Self = Self { sample_rate: 48_000, channels: 2 };
 
-    /// Échantillons (toutes voies confondues) d'un paquet de 5 ms.
+    /// Samples (all channels together) in a 5 ms packet.
     pub const fn samples_per_packet(&self) -> usize {
         (self.sample_rate / 200) as usize * self.channels as usize
     }
 }
 
-/// Échantillons `i16` vers octets petit-boutistes, dans `out` (vidé d'abord).
+/// `i16` samples to little-endian bytes, into `out` (cleared first).
 pub fn encode_pcm(samples: &[i16], out: &mut Vec<u8>) {
     out.clear();
     out.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
@@ -32,7 +32,7 @@ pub fn decode_pcm(bytes: &[u8]) -> impl Iterator<Item = i16> + '_ {
     bytes.as_chunks::<2>().0.iter().map(|pair| i16::from_le_bytes(*pair))
 }
 
-/// Échantillon flottant (-1 à 1) vers `i16`, saturé.
+/// Float sample (-1 to 1) to `i16`, saturated.
 pub fn f32_to_i16(sample: f32) -> i16 {
     (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16
 }

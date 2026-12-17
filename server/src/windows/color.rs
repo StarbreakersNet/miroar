@@ -1,24 +1,24 @@
-//! Image d'entrée de NVENC : YUV planaire en plage limitée (« vidéo »), calculée par le shader de conversion.
+//! NVENC input frame: planar limited-range ("video") YUV, computed by the conversion shader.
 //!
-//! En SDR, l'image est celle du bureau (sRGB) avec la matrice BT.709. En HDR, elle est en HDR10 :
-//! courbe PQ, couleurs et matrice BT.2020. Le client décode avec la même matrice et la même plage
-//! (il demande à VideoToolbox des tampons « VideoRange ») ; elles sont aussi écrites dans le VUI
-//! du flux HEVC. En 10 bits, la plage limitée garde 876 niveaux de luminance, plus que les 256
-//! d'un bureau 8 bits : rien n'est perdu. Les plans se suivent dans une seule texture, comme NVENC les attend
-//! dans un tampon CUDA : Y, puis U et V (4:4:4), ou Y puis UV entrelacés (4:2:0, NV12 ou P010).
-//! En 10 bits, chaque échantillon occupe 16 bits, la valeur dans les 10 bits de poids fort.
+//! In SDR, the frame is the desktop's (sRGB) with the BT.709 matrix. In HDR, it is HDR10:
+//! PQ curve, BT.2020 primaries and matrix. The client decodes with the same matrix and range
+//! (it asks VideoToolbox for "VideoRange" buffers); they are also written to the VUI
+//! of the HEVC stream. At 10-bit, limited range keeps 876 luma levels, more than the 256
+//! of an 8-bit desktop: nothing is lost. Planes follow each other in a single texture, as NVENC expects them
+//! in a CUDA buffer: Y, then U and V (4:4:4), or Y then interleaved UV (4:2:0, NV12 or P010).
+//! At 10-bit, each sample takes 16 bits, the value in the 10 most significant bits.
 
 use miroar_protocol::video::{BitDepth, ChromaSampling};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Colorimetry {
-    /// Le bureau tel quel : couleurs BT.709 (celles du sRGB), courbe sRGB.
+    /// The desktop as is: BT.709 primaries (sRGB's), sRGB curve.
     Sdr,
-    /// HDR10 : couleurs BT.2020, courbe PQ (SMPTE ST 2084).
+    /// HDR10: BT.2020 primaries, PQ curve (SMPTE ST 2084).
     Hdr10,
 }
 
-/// Codes du VUI HEVC (ITU-T H.273).
+/// HEVC VUI codes (ITU-T H.273).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VuiColor {
     pub primaries: u32,
@@ -34,7 +34,7 @@ impl Colorimetry {
         }
     }
 
-    /// Poids du rouge et du bleu dans la luminance (KR, KB).
+    /// Weight of red and blue in luma (KR, KB).
     const fn weights(self) -> (f32, f32) {
         match self {
             Self::Sdr => (0.2126, 0.0722),
@@ -51,7 +51,7 @@ pub struct PlaneLayout {
     pub bit_depth: BitDepth,
 }
 
-/// Une ligne de coefficients : `valeur = r * c[0] + g * c[1] + b * c[2] + c[3]`, avec r, g, b entre 0 et 1.
+/// One row of coefficients: `value = r * c[0] + g * c[1] + b * c[2] + c[3]`, with r, g, b between 0 and 1.
 pub type Row = [f32; 4];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -60,7 +60,7 @@ pub struct Coefficients {
     pub u: Row,
     pub v: Row,
     pub max_value: u32,
-    /// Décalage à gauche qui place la valeur dans les bits de poids fort de l'échantillon.
+    /// Left shift that puts the value in the sample's most significant bits.
     pub shift: u32,
 }
 
@@ -89,7 +89,7 @@ impl PlaneLayout {
         }
     }
 
-    /// Hauteur de la texture qui porte tous les plans, en lignes de `width` échantillons.
+    /// Height of the texture holding all planes, in rows of `width` samples.
     pub const fn texture_height(self) -> u32 {
         match self.chroma {
             ChromaSampling::Yuv444 => self.height * 3,
@@ -101,7 +101,7 @@ impl PlaneLayout {
         self.width * self.bytes_per_sample()
     }
 
-    /// Plage limitée : Y de 16 à 235, U et V de 16 à 240 (en 8 bits).
+    /// Limited range: Y from 16 to 235, U and V from 16 to 240 (in 8-bit).
     pub fn coefficients(self, colorimetry: Colorimetry) -> Coefficients {
         let (kr, kb) = colorimetry.weights();
         let kg = 1.0 - kr - kb;
@@ -124,7 +124,7 @@ impl PlaneLayout {
 mod tests {
     use super::*;
 
-    /// Ce que fait le shader (`quantize` dans convert.hlsl).
+    /// What the shader does (`quantize` in convert.hlsl).
     fn quantize(row: Row, rgb: [f32; 3], coefficients: &Coefficients) -> u32 {
         let value = row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2] + row[3];
         (value.round().clamp(0.0, coefficients.max_value as f32) as u32) << coefficients.shift
@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn hdr10_uses_the_bt2020_matrix() {
         let ten = layout(BitDepth::Ten);
-        // Rouge pur BT.2020 en 10 bits, plage limitée : Y 294, Cb 387, Cr 960.
+        // Pure BT.2020 red in 10-bit, limited range: Y 294, Cb 387, Cr 960.
         let red = yuv_in(ten, Colorimetry::Hdr10, [1.0, 0.0, 0.0]).map(|value| value >> 6);
         assert_eq!(red, [294, 387, 960]);
         assert_eq!(Colorimetry::Hdr10.vui(), VuiColor { primaries: 9, transfer: 16, matrix: 9 });

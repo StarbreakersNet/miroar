@@ -1,4 +1,4 @@
-//! Le flux vidéo de Windows : duplication DXGI → conversion YUV (D3D11) → copie CUDA → NVENC, sans quitter la carte.
+//! The Windows video stream: DXGI duplication → YUV conversion (D3D11) → CUDA copy → NVENC, without leaving the GPU.
 
 use std::time::Duration;
 
@@ -13,8 +13,8 @@ use super::nvenc::{Api, Encoder, Settings};
 use super::{d3d, display};
 use crate::media::{EncodedFrame, MediaError, VideoStream};
 
-/// L'ordre des champs est celui de leur libération : la session NVENC avant le tampon CUDA
-/// qu'elle a enregistré, et CUDA avant la texture D3D11 qu'il a enregistrée.
+/// Field order is drop order: the NVENC session before the CUDA buffer
+/// it registered, and CUDA before the D3D11 texture it registered.
 pub struct WindowsVideo {
     encoder: Encoder,
     cuda: CudaInterop,
@@ -91,7 +91,7 @@ impl WindowsVideo {
     }
 }
 
-/// Le HDR n'a de sens que si Windows compose le bureau en HDR, et demande 10 bits.
+/// HDR only makes sense if Windows composes the desktop in HDR, and requires 10-bit.
 fn hdr_output(requested: &VideoFormat, bit_depth: BitDepth, is_hdr_display: bool, is_linear: bool) -> bool {
     if !requested.hdr {
         return false;
@@ -129,7 +129,7 @@ impl VideoStream for WindowsVideo {
         self.has_gpu_priority
     }
 
-    /// Une image clé demandée part tout de suite, avec la dernière image du bureau si rien n'a changé.
+    /// A requested keyframe leaves right away, with the last desktop image if nothing changed.
     fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError> {
         let wait = if force_keyframe && self.has_image { Duration::ZERO } else { timeout };
         let update = self.capture.acquire(wait)?;
@@ -147,7 +147,7 @@ impl VideoStream for WindowsVideo {
     }
 }
 
-/// Le chemin complet sur une vraie carte NVIDIA : `cargo test -p miroar-server -- --ignored` sur le PC.
+/// The full pipeline on a real NVIDIA GPU: `cargo test -p miroar-server -- --ignored` on the host.
 #[cfg(test)]
 mod tests {
     use miroar_protocol::video::ChromaSampling;
@@ -158,30 +158,30 @@ mod tests {
         data.starts_with(&[0, 0, 0, 1]) || data.starts_with(&[0, 0, 1])
     }
 
-    /// Type de la première unité NAL (HEVC : 6 bits après le premier bit).
+    /// Type of the first NAL unit (HEVC: 6 bits after the first bit).
     fn first_nal_type(data: &[u8]) -> u8 {
         let start = if data.starts_with(&[0, 0, 0, 1]) { 4 } else { 3 };
         (data[start] >> 1) & 0x3F
     }
 
     #[test]
-    #[ignore = "demande un écran et une carte NVIDIA"]
+    #[ignore = "needs a display and an NVIDIA GPU"]
     fn encodes_the_desktop_in_hevc_444_ten_bits() {
         let requested = VideoFormat::default();
-        let mut video = WindowsVideo::open(0, &requested).expect("ouverture");
+        let mut video = WindowsVideo::open(0, &requested).expect("open");
         let format = video.format();
         assert_eq!((format.chroma, format.bit_depth), (ChromaSampling::Yuv444, BitDepth::Ten));
         let mut keyframes = 0;
         for index in 0..60 {
-            let Some(frame) = video.next_frame(Duration::from_millis(100), index % 20 == 0).expect("image") else {
+            let Some(frame) = video.next_frame(Duration::from_millis(100), index % 20 == 0).expect("frame") else {
                 continue;
             };
             assert!(has_start_code(frame.data), "Annex B");
             if frame.is_keyframe {
-                assert_eq!(first_nal_type(frame.data), 32, "VPS en tête d'une image clé");
+                assert_eq!(first_nal_type(frame.data), 32, "VPS at the start of a keyframe");
                 keyframes += 1;
             }
         }
-        assert!(keyframes >= 3, "une image clé par demande, même sans changement à l'écran");
+        assert!(keyframes >= 3, "one keyframe per request, even without any change on screen");
     }
 }

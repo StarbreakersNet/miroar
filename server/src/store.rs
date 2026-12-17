@@ -1,8 +1,8 @@
-//! Clients appairés et identité du serveur, dans `%APPDATA%\Miroar\server.json`.
+//! Paired clients and server identity, in `%APPDATA%\Miroar\server.json`.
 //!
-//! Le secret d'appairage y est en clair, lisible par l'utilisateur de Windows
-//! seulement (dossier de son profil) : comme les clés de Sunshine. Le protéger
-//! par DPAPI est une amélioration possible.
+//! The pairing secret is stored in plain text there, readable by the Windows user
+//! only (their profile folder): like Sunshine's keys. Protecting it
+//! with DPAPI is a possible improvement.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ pub struct ServerStore {
 }
 
 impl ServerStore {
-    /// Lit le fichier s'il existe ; sinon, une identité neuve. `None` : en mémoire seulement (tests).
+    /// Reads the file if it exists; otherwise, a new identity. `None`: in memory only (tests).
     pub fn open(path: Option<PathBuf>) -> Self {
         let state = path.as_deref().and_then(read_state).unwrap_or_default();
         let mut store = Self { path, state };

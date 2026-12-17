@@ -1,9 +1,9 @@
-//! Flux HEVC au format Annex B (NVENC) : découpage en unités NAL, jeux de paramètres,
-//! et conversion vers le format à longueurs préfixées qu'attend VideoToolbox.
+//! HEVC stream in Annex B format (NVENC): splitting into NAL units, parameter sets,
+//! and conversion to the length-prefixed format VideoToolbox expects.
 //!
-//! Aucune dépendance au système : testé sous Linux, utilisé par le décodeur macOS.
+//! No system dependency: tested on Linux, used by the macOS decoder.
 
-/// Taille du préfixe de longueur écrit par [`to_length_prefixed`].
+/// Size of the length prefix written by [`to_length_prefixed`].
 pub const LENGTH_PREFIX: usize = 4;
 
 const VPS: u8 = 32;
@@ -11,7 +11,7 @@ const SPS: u8 = 33;
 const PPS: u8 = 34;
 const ACCESS_UNIT_DELIMITER: u8 = 35;
 
-/// Unités NAL d'un flux Annex B, sans leurs codes de début (`00 00 01` ou `00 00 00 01`).
+/// NAL units of an Annex B stream, without their start codes (`00 00 01` or `00 00 00 01`).
 pub fn nal_units(data: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut rest = skip_start_code(data);
     std::iter::from_fn(move || {
@@ -26,12 +26,12 @@ pub fn nal_units(data: &[u8]) -> impl Iterator<Item = &[u8]> {
     .filter(|unit| !unit.is_empty())
 }
 
-/// Type d'une unité NAL HEVC (6 bits après le bit interdit).
+/// Type of an HEVC NAL unit (6 bits after the forbidden bit).
 pub fn nal_type(unit: &[u8]) -> Option<u8> {
     unit.first().map(|header| (header >> 1) & 0x3f)
 }
 
-/// VPS, SPS et PPS d'une image clé, dans cet ordre, tels que les attend
+/// VPS, SPS and PPS of a keyframe, in this order, as expected by
 /// `CMVideoFormatDescriptionCreateFromHEVCParameterSets`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ParameterSets {
@@ -41,7 +41,7 @@ pub struct ParameterSets {
 }
 
 impl ParameterSets {
-    /// Les jeux de paramètres d'une image, s'ils y sont tous les trois.
+    /// A frame's parameter sets, if all three are there.
     pub fn find(data: &[u8]) -> Option<Self> {
         let mut sets = Self::default();
         for unit in nal_units(data) {
@@ -61,8 +61,8 @@ impl ParameterSets {
     }
 }
 
-/// Écrit dans `out` les unités de l'image précédées de leur longueur sur 4 octets (gros-boutiste).
-/// Les jeux de paramètres et les délimiteurs sont omis : la description du format les porte déjà.
+/// Writes the frame's units into `out`, each preceded by its 4-byte length (big-endian).
+/// Parameter sets and delimiters are left out: the format description already carries them.
 pub fn to_length_prefixed(data: &[u8], out: &mut Vec<u8>) {
     out.clear();
     for unit in nal_units(data) {
@@ -83,12 +83,12 @@ fn skip_start_code(data: &[u8]) -> Option<&[u8]> {
     }
 }
 
-/// Position du prochain code `00 00 01`, et position juste après lui.
+/// Position of the next `00 00 01` code, and position right after it.
 fn find_start_code(data: &[u8]) -> Option<(usize, usize)> {
     data.windows(3).position(|window| window == [0, 0, 1]).map(|start| (start, start + 3))
 }
 
-/// Le zéro de tête d'un code de début sur 4 octets reste collé à l'unité précédente.
+/// The leading zero of a 4-byte start code stays attached to the previous unit.
 fn trim_trailing_zeros(unit: &[u8]) -> &[u8] {
     let end = unit.iter().rposition(|&byte| byte != 0).map_or(0, |last| last + 1);
     &unit[..end]

@@ -1,12 +1,12 @@
-//! Serveur de Miroar.
+//! Miroar server.
 //!
-//! [`control`] accepte un client à la fois sur TCP : poignée de main
-//! (appairage, authentification), puis démarrage du flux. [`media`] définit ce
-//! qu'un système doit fournir (image encodée, son) ; [`stream`] l'envoie en UDP
-//! avec FEC et chiffrement. Sous Windows, la capture (DXGI), l'encodage (NVENC)
-//! et le son (WASAPI) sont dans [`windows`] ; [`test_pattern`] fournit une mire
-//! partout, pour les tests et pour essayer la chaîne sans carte NVIDIA.
-//! [`update`] installe les nouvelles versions quand aucun client ne regarde.
+//! [`control`] accepts one client at a time over TCP: handshake
+//! (pairing, authentication), then stream start. [`media`] defines what
+//! a system must provide (encoded frames, audio); [`stream`] sends it over UDP
+//! with FEC and encryption. On Windows, capture (DXGI), encoding (NVENC)
+//! and audio (WASAPI) are in [`windows`]; [`test_pattern`] provides a test pattern
+//! everywhere, for tests and to try the pipeline without an NVIDIA GPU.
+//! [`update`] installs new versions when no client is watching.
 
 pub mod audio_packets;
 pub mod check;

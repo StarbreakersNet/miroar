@@ -1,9 +1,9 @@
-//! Décodage HEVC par VideoToolbox, sur le décodeur matériel du Mac.
+//! HEVC decoding with VideoToolbox, on the Mac's hardware decoder.
 //!
-//! NVENC envoie de l'Annex B ; VideoToolbox veut une description de format bâtie sur les VPS,
-//! SPS et PPS, puis des unités à longueurs préfixées. La session est recréée quand les jeux de
-//! paramètres changent (nouvelle résolution) ou quand le système l'invalide (veille, changement
-//! de GPU). Les images décodées restent en mémoire vidéo (IOSurface) et partent vers le rendu.
+//! NVENC sends Annex B; VideoToolbox wants a format description built from the VPS,
+//! SPS and PPS, then length-prefixed units. The session is recreated when the parameter
+//! sets change (new resolution) or when the system invalidates it (sleep, GPU
+//! change). Decoded frames stay in video memory (IOSurface) and go to the renderer.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -34,7 +34,7 @@ use super::frame::{DecodedFrame, FrameSlot};
 use crate::annexb::{self, LENGTH_PREFIX, ParameterSets};
 use crate::platform::OutputError;
 
-/// Partagé avec la fonction de rappel de VideoToolbox, qui tourne sur un thread du système.
+/// Shared with the VideoToolbox callback, which runs on a system thread.
 struct Shared {
     slot: Arc<FrameSlot>,
     decode_us: AtomicU64,
@@ -94,7 +94,7 @@ impl Decoder {
         }
     }
 
-    /// Images décodées depuis le dernier appel, et durée moyenne entre l'envoi au décodeur et leur sortie.
+    /// Frames decoded since the last call, and average time between submission to the decoder and output.
     pub fn take_counts(&self) -> (u64, Option<f64>) {
         let count = self.shared.decoded.swap(0, Ordering::AcqRel);
         let total = self.shared.decode_us.swap(0, Ordering::AcqRel);
@@ -128,16 +128,16 @@ impl Decoder {
 struct ActiveSession {
     session: CFRetained<VTDecompressionSession>,
     format: CFRetained<CMFormatDescription>,
-    /// `Arc<Shared>` confié à VideoToolbox, repris après l'invalidation de la session.
+    /// `Arc<Shared>` handed to VideoToolbox, taken back after the session is invalidated.
     refcon: *const Shared,
 }
 
-// SAFETY: une session VideoToolbox et sa description de format s'utilisent depuis n'importe quel
-// thread ; `Decoder` n'y accède que par `&mut`, donc depuis un seul thread à la fois.
+// SAFETY: a VideoToolbox session and its format description can be used from any
+// thread; `Decoder` only accesses them through `&mut`, so from one thread at a time.
 unsafe impl Send for ActiveSession {}
 
 impl ActiveSession {
-    /// `pixel_format` à 0 : le format natif du décodeur.
+    /// `pixel_format` at 0: the decoder's native format.
     fn new(format: CFRetained<CMFormatDescription>, pixel_format: u32, shared: &Arc<Shared>) -> Result<Self, i32> {
         let refcon = Arc::into_raw(shared.clone());
         let record = VTDecompressionOutputCallbackRecord {
@@ -145,8 +145,8 @@ impl ActiveSession {
             decompressionOutputRefCon: refcon.cast_mut().cast(),
         };
         let mut session: *mut VTDecompressionSession = ptr::null_mut();
-        // SAFETY: les dictionnaires et la description vivent pendant l'appel ; `refcon` reste valide
-        // jusqu'à `Drop`, après l'invalidation de la session.
+        // SAFETY: the dictionaries and the description live during the call; `refcon` stays valid
+        // until `Drop`, after the session is invalidated.
         let status = unsafe {
             VTDecompressionSession::create(
                 None,
@@ -158,11 +158,11 @@ impl ActiveSession {
             )
         };
         let Some(session) = NonNull::new(session).filter(|_| status == 0) else {
-            // SAFETY: la session n'a pas été créée, VideoToolbox ne garde pas `refcon`.
+            // SAFETY: the session was not created, VideoToolbox does not keep `refcon`.
             drop(unsafe { Arc::from_raw(refcon) });
             return Err(status);
         };
-        // SAFETY: `create` rend une session à libérer par l'appelant.
+        // SAFETY: `create` returns a session the caller must release.
         let session = unsafe { CFRetained::from_raw(session) };
         set_real_time(&session);
         Ok(Self { session, format, refcon })
@@ -171,8 +171,8 @@ impl ActiveSession {
     fn decode(&self, sample: &CMSampleBuffer) -> i32 {
         let mut info = VTDecodeInfoFlags(0);
         let submitted = now_us() as usize as *mut c_void;
-        // SAFETY: `sample` est un tampon prêt, retenu par VideoToolbox jusqu'à la sortie de l'image ;
-        // le décodage asynchrone rend la main aussitôt, sans retenir la réception des paquets.
+        // SAFETY: `sample` is a ready buffer, retained by VideoToolbox until the frame comes out;
+        // asynchronous decoding returns right away, without holding up packet reception.
         unsafe {
             self.session.decode_frame(
                 sample,
@@ -186,8 +186,8 @@ impl ActiveSession {
 
 impl Drop for ActiveSession {
     fn drop(&mut self) {
-        // SAFETY: après l'attente et l'invalidation, VideoToolbox n'appelle plus `on_decoded`,
-        // la référence confiée peut être rendue.
+        // SAFETY: after the wait and the invalidation, VideoToolbox no longer calls `on_decoded`,
+        // the handed-over reference can be taken back.
         unsafe {
             self.session.wait_for_asynchronous_frames();
             self.session.invalidate();
@@ -196,7 +196,7 @@ impl Drop for ActiveSession {
     }
 }
 
-/// Appelée par VideoToolbox pour chaque image décodée (ou perdue).
+/// Called by VideoToolbox for each decoded (or dropped) frame.
 unsafe extern "C-unwind" fn on_decoded(
     refcon: *mut c_void,
     submitted: *mut c_void,
@@ -206,7 +206,7 @@ unsafe extern "C-unwind" fn on_decoded(
     _presentation: CMTime,
     _duration: CMTime,
 ) {
-    // SAFETY: `refcon` est l'`Arc<Shared>` gardé par `ActiveSession` tant que la session vit.
+    // SAFETY: `refcon` is the `Arc<Shared>` kept by `ActiveSession` while the session lives.
     let shared = unsafe { &*refcon.cast::<Shared>() };
     let elapsed = now_us().saturating_sub(submitted as usize as u64);
     let is_dropped = flags.0 & VTDecodeInfoFlags::FrameDropped.0 != 0;
@@ -214,7 +214,7 @@ unsafe extern "C-unwind" fn on_decoded(
         Some(image) if status == 0 && !is_dropped => {
             shared.decode_us.fetch_add(elapsed, Ordering::Relaxed);
             shared.decoded.fetch_add(1, Ordering::Relaxed);
-            // SAFETY: l'image n'est prêtée que pendant l'appel ; la retenir la garde pour le rendu.
+            // SAFETY: the image is only lent during the call; retaining it keeps it for rendering.
             let image = unsafe { CFRetained::retain(image) };
             shared.slot.put(DecodedFrame::new(image));
         }
@@ -222,8 +222,8 @@ unsafe extern "C-unwind" fn on_decoded(
     }
 }
 
-/// Le format de sortie qui évite une conversion : celui que produit le décodeur pour ce flux.
-/// NVENC encode en plage limitée (« vidéo »).
+/// The output format that avoids a conversion: the one the decoder produces for this stream.
+/// NVENC encodes in limited ("video") range.
 fn output_pixel_format(format: &VideoFormat) -> u32 {
     match (format.chroma, format.bit_depth) {
         (ChromaSampling::Yuv444, BitDepth::Ten) => kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange,
@@ -238,7 +238,7 @@ fn format_description(sets: &ParameterSets) -> Result<CFRetained<CMFormatDescrip
     let pointers = slices.map(|set| NonNull::from(set).cast::<u8>());
     let sizes = slices.map(<[u8]>::len);
     let mut description: *const CMFormatDescription = ptr::null();
-    // SAFETY: trois pointeurs et trois tailles valides pendant l'appel ; CoreMedia copie les données.
+    // SAFETY: three pointers and three sizes valid during the call; CoreMedia copies the data.
     let status = unsafe {
         CMVideoFormatDescriptionCreateFromHEVCParameterSets(
             None,
@@ -251,17 +251,17 @@ fn format_description(sets: &ParameterSets) -> Result<CFRetained<CMFormatDescrip
         )
     };
     match NonNull::new(description.cast_mut()) {
-        // SAFETY: la fonction rend une description à libérer par l'appelant.
+        // SAFETY: the function returns a description the caller must release.
         Some(description) if status == 0 => Ok(unsafe { CFRetained::from_raw(description) }),
         _ => Err(OutputError::Failed(format!("HEVC parameter sets refused: error {status}"))),
     }
 }
 
-/// Copie l'image dans un bloc CoreMedia : VideoToolbox peut le garder après `decode_frame`.
+/// Copies the frame into a CoreMedia block: VideoToolbox may keep it after `decode_frame`.
 fn sample_buffer(data: &[u8], format: &CMFormatDescription) -> Result<CFRetained<CMSampleBuffer>, OutputError> {
     let failed = |what: &str, status: i32| OutputError::Failed(format!("{what}: error {status}"));
     let mut block: *mut CMBlockBuffer = ptr::null_mut();
-    // SAFETY: sans bloc fourni, CoreMedia alloue `data.len()` octets et écrit le pointeur de sortie.
+    // SAFETY: without a provided block, CoreMedia allocates `data.len()` bytes and writes the output pointer.
     let status = unsafe {
         CMBlockBuffer::create_with_memory_block(
             None,
@@ -276,16 +276,16 @@ fn sample_buffer(data: &[u8], format: &CMFormatDescription) -> Result<CFRetained
         )
     };
     let block = NonNull::new(block).filter(|_| status == 0).ok_or_else(|| failed("CoreMedia block", status))?;
-    // SAFETY: bloc créé ci-dessus, à libérer par l'appelant.
+    // SAFETY: block created above, to be released by the caller.
     let block = unsafe { CFRetained::from_raw(block) };
-    // SAFETY: le bloc fait exactement `data.len()` octets.
+    // SAFETY: the block is exactly `data.len()` bytes.
     let status = unsafe { CMBlockBuffer::replace_data_bytes(NonNull::from(data).cast(), &block, 0, data.len()) };
     if status != 0 {
         return Err(failed("copy into CoreMedia block", status));
     }
     let sizes = [data.len()];
     let mut sample: *mut CMSampleBuffer = ptr::null_mut();
-    // SAFETY: un échantillon sans horodatage, une taille ; le tampon retient le bloc et le format.
+    // SAFETY: one sample without timing, one size; the buffer retains the block and the format.
     let status = unsafe {
         CMSampleBuffer::create_ready(
             None,
@@ -300,21 +300,21 @@ fn sample_buffer(data: &[u8], format: &CMFormatDescription) -> Result<CFRetained
         )
     };
     let sample = NonNull::new(sample).filter(|_| status == 0).ok_or_else(|| failed("CoreMedia sample", status))?;
-    // SAFETY: échantillon créé ci-dessus, à libérer par l'appelant.
+    // SAFETY: sample created above, to be released by the caller.
     Ok(unsafe { CFRetained::from_raw(sample) })
 }
 
 fn decoder_specification() -> CFRetained<CFDictionary<CFString, CFType>> {
-    // SAFETY: constante de VideoToolbox, valide pendant toute l'exécution.
+    // SAFETY: VideoToolbox constant, valid for the whole run.
     let key = unsafe { kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder };
     CFDictionary::from_slices(&[key], &[CFBoolean::new(true) as &CFType])
 }
 
-/// Images compatibles Metal, en IOSurface : le rendu les lit sans copie.
+/// Metal-compatible images, in IOSurface: the renderer reads them without a copy.
 fn image_attributes(pixel_format: u32) -> CFRetained<CFDictionary<CFString, CFType>> {
     let surface = CFDictionary::<CFString, CFType>::empty();
     let pixel_format = CFNumber::new_i32(pixel_format as i32);
-    // SAFETY: constantes de CoreVideo, valides pendant toute l'exécution.
+    // SAFETY: CoreVideo constants, valid for the whole run.
     let (format_key, metal_key, surface_key) = unsafe {
         (kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferMetalCompatibilityKey, kCVPixelBufferIOSurfacePropertiesKey)
     };
@@ -328,7 +328,7 @@ fn image_attributes(pixel_format: u32) -> CFRetained<CFDictionary<CFString, CFTy
 }
 
 fn set_real_time(session: &VTDecompressionSession) {
-    // SAFETY: propriété booléenne documentée des sessions de décompression.
+    // SAFETY: documented boolean property of decompression sessions.
     let status =
         unsafe { VTSessionSetProperty(session, kVTDecompressionPropertyKey_RealTime, Some(CFBoolean::new(true))) };
     if status != 0 {

@@ -1,4 +1,4 @@
-//! Réglages du serveur : `miroar-server.toml` à côté de l'exécutable, sinon les valeurs par défaut.
+//! Server settings: `miroar-server.toml` next to the executable, otherwise the defaults.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,16 +10,16 @@ use serde::Deserialize;
 #[serde(default, rename_all = "snake_case", deny_unknown_fields)]
 pub struct ServerConfig {
     pub port: u16,
-    /// Nom montré au client ; par défaut, celui de l'ordinateur.
+    /// Name shown to the client; defaults to the computer's name.
     pub name: Option<String>,
-    /// Index de l'écran capturé, dans l'ordre de DXGI.
+    /// Index of the captured display, in DXGI order.
     pub display: u32,
-    /// Plafond du débit demandé par un client.
+    /// Cap on the bitrate a client may ask for.
     pub max_bitrate_kbps: u32,
-    /// Mire de test à la place de l'écran et de NVENC.
+    /// Test pattern instead of the display and NVENC.
     pub test_pattern: bool,
     pub audio: bool,
-    /// Télécharge les nouvelles versions et les installe quand aucun client ne regarde.
+    /// Downloads new versions and installs them when no client is watching.
     pub auto_update: bool,
 }
 

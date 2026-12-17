@@ -13,7 +13,7 @@ use miroar_server::store::ServerStore;
 use miroar_server::test_pattern::TestPatternBackend;
 use miroar_server::update;
 
-/// Après une mise à jour, l'ancien serveur peut encore tenir le port quelques instants.
+/// After an update, the old server may hold the port for a few more moments.
 const BIND_PATIENCE: Duration = Duration::from_secs(15);
 const BIND_RETRY: Duration = Duration::from_millis(500);
 
@@ -84,9 +84,9 @@ fn bind(port: u16) -> Result<TcpListener, String> {
     }
 }
 
-/// Sans client : capture, encodage et son quelques secondes, puis un compte rendu.
+/// Without a client: capture, encoding and audio for a few seconds, then a report.
 fn run_check(backend: &dyn MediaBackend) -> Result<(), String> {
-    // HDR demandé : le serveur ne le garde que si Windows affiche cet écran en HDR.
+    // HDR requested: the server only keeps it if Windows shows this display in HDR.
     let requested = VideoFormat { hdr: true, ..VideoFormat::default() };
     log::info!("Checking video, requested format: {requested:?}");
     let video = check::check_video(backend, &requested);

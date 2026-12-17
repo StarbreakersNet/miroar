@@ -1,6 +1,6 @@
-"""Regénère logos et icônes Miroar.
-Usage : python3 build.py <SpaceGrotesk-SemiBold.ttf> <dossier de sortie>
-Dépendances : pip install cairosvg fonttools pillow"""
+"""Regenerates the Miroar logos and icons.
+Usage: python3 build.py <SpaceGrotesk-SemiBold.ttf> <output folder>
+Dependencies: pip install cairosvg fonttools pillow"""
 import os, io, sys, cairosvg
 from PIL import Image
 from fontTools.ttLib import TTFont

@@ -1,4 +1,4 @@
-//! Format vidéo d'un flux : ce que le serveur encode et ce que le client décode.
+//! Video format of a stream: what the server encodes and the client decodes.
 
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +8,7 @@ pub enum Codec {
     Hevc,
 }
 
-/// Sous-échantillonnage de la couleur. Ordonné : `Yuv444` est le plus fidèle.
+/// Chroma subsampling. Ordered: `Yuv444` is the most faithful.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChromaSampling {
@@ -32,7 +32,7 @@ pub struct Resolution {
 
 impl Resolution {
     pub const UHD: Self = Self { width: 3840, height: 2160 };
-    /// Ultra-large 32:9, deux écrans Full HD côte à côte.
+    /// 32:9 ultrawide, two Full HD displays side by side.
     pub const DUAL_FHD: Self = Self { width: 3840, height: 1080 };
 
     pub const fn pixels(self) -> u64 {
@@ -48,35 +48,35 @@ impl Resolution {
 #[serde(rename_all = "camelCase")]
 pub struct VideoFormat {
     pub resolution: Resolution,
-    /// Images par seconde.
+    /// Frames per second.
     pub fps: u16,
     pub codec: Codec,
     pub chroma: ChromaSampling,
     pub bit_depth: BitDepth,
-    /// HDR10 (PQ, BT.2020) : demande 10 bits.
+    /// HDR10 (PQ, BT.2020): requires 10-bit.
     pub hdr: bool,
     pub bitrate_kbps: u32,
 }
 
-/// État couleur de l'écran capturé sur l'hôte, annoncé au début du flux : le client s'en sert
-/// pour caler le blanc du bureau sur le sien en HDR, et l'affiche dans ses statistiques.
+/// Color state of the captured display on the host, announced when the stream starts: the client uses it
+/// to match the desktop white to its own in HDR, and shows it in its statistics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceColor {
-    /// Windows affiche l'écran en HDR.
+    /// Windows shows the display in HDR.
     pub is_hdr_display: bool,
-    /// Le bureau est capturé tel que Windows le compose en HDR, sans sa conversion en 8 bits.
+    /// The desktop is captured as Windows composes it in HDR, without its 8-bit conversion.
     pub is_hdr_capture: bool,
-    /// Blanc des applications SDR (réglage "Luminosité du contenu SDR" de Windows).
+    /// White level of SDR apps (Windows "SDR content brightness" setting).
     pub sdr_white_nits: u16,
-    /// Luminances de l'écran annoncées par Windows ; 0 si inconnues.
+    /// Display luminances reported by Windows; 0 when unknown.
     pub max_luminance_nits: u16,
     pub max_full_frame_nits: u16,
     pub min_luminance_millinits: u32,
 }
 
 impl VideoFormat {
-    /// Cible la plus haute prévue par Miroar : 4K à 165 i/s, HEVC 4:4:4 10 bits.
+    /// Highest target planned by Miroar: 4K at 165 fps, 10-bit HEVC 4:4:4.
     pub const MAX_TARGET: Self = Self {
         resolution: Resolution::UHD,
         fps: 165,

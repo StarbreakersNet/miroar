@@ -1,9 +1,9 @@
-//! Une session avec un serveur : connexion, poignée de main, flux, statistiques, arrêt.
+//! A session with a server: connection, handshake, stream, statistics, stop.
 //!
-//! Trois threads après [`Session::connect`] : réception UDP (déchiffrement,
-//! FEC, décodage, son), lecture du canal de contrôle (pong, erreurs), ping
-//! chaque seconde (recalage des horloges, présence). Le premier qui voit la
-//! fin de la session l'annonce une seule fois par [`SessionEvent::Ended`].
+//! Three threads after [`Session::connect`]: UDP receive (decryption,
+//! FEC, decoding, audio), control channel reading (pong, errors), ping
+//! every second (clock sync, presence). The first one to see the
+//! end of the session announces it once through [`SessionEvent::Ended`].
 
 use std::fmt;
 use std::io;
@@ -33,24 +33,24 @@ use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOpt
 use crate::stats::{AudioStats, StatsWindow, StreamStats};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-/// Sans message du serveur pendant ce temps (il répond à un ping par seconde), la session est perdue.
+/// Without a message from the server for this long (it answers one ping per second), the session is lost.
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
 const PING_INTERVAL: Duration = Duration::from_secs(1);
 const LOG_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const UDP_POLL: Duration = Duration::from_millis(50);
-/// Au plus une demande d'image clé par intervalle : l'encodeur met une image à la produire.
+/// At most one keyframe request per interval: the encoder takes a frame to produce it.
 const KEYFRAME_REQUEST_INTERVAL: Duration = Duration::from_millis(250);
-/// Tampon de réception : une image clé de plusieurs Mo arrive d'un bloc.
+/// Receive buffer: a keyframe of several MB arrives all at once.
 const UDP_BUFFER: usize = 2048;
-/// File du socket UDP, essayée de la plus grande à la plus petite. macOS donne 768 Ko par
-/// défaut, 12 ms à 500 Mbit/s : un décodage un peu long suffit à perdre des paquets, son compris.
-/// Au-delà de `kern.ipc.maxsockbuf` (8 Mo par défaut), il refuse.
+/// UDP socket queue, tried from the largest to the smallest. macOS gives 768 KB by
+/// default, 12 ms at 500 Mbit/s: a slightly long decode is enough to lose packets, audio included.
+/// Beyond `kern.ipc.maxsockbuf` (8 MB by default), it refuses.
 const SOCKET_BUFFER_SIZES: [usize; 4] = [7 << 20, 4 << 20, 2 << 20, 1 << 20];
 
 pub struct SessionConfig {
     pub address: SocketAddr,
     pub me: Identity,
-    /// Secret d'un appairage précédent avec ce serveur.
+    /// Secret of a previous pairing with this server.
     pub secret: Option<Key>,
     pub format: VideoFormat,
     pub parity_percent: u8,
@@ -92,7 +92,7 @@ pub enum SessionError {
 }
 
 impl SessionError {
-    /// Code stable pour l'interface, qui le traduit.
+    /// Stable code for the UI, which translates it.
     pub fn code(&self) -> String {
         match self {
             Self::Connect(_) => "unreachable".to_owned(),
@@ -119,7 +119,7 @@ impl fmt::Display for SessionError {
 
 impl std::error::Error for SessionError {}
 
-/// Ce que la connexion a établi ; `secret` est à garder s'il a changé (nouvel appairage).
+/// What the connection established; keep `secret` if it changed (new pairing).
 #[derive(Debug, Clone)]
 pub struct Connected {
     pub server: Identity,
@@ -138,7 +138,7 @@ struct Shared {
     writer: Writer,
     control: TcpStream,
     clock: Mutex<ClockSync>,
-    /// Dernier bilan de l'encodeur : QP moyen et maximal.
+    /// The encoder's last report: average and maximum QP.
     host_stats: Mutex<Option<HostStats>>,
     /// One host log read at a time: its reply comes through the control thread.
     log_query: Mutex<()>,
@@ -150,7 +150,7 @@ impl Shared {
         self.writer.lock().unwrap_or_else(|e| e.into_inner()).send(message)
     }
 
-    /// Arrête la session ; seul le premier appel est annoncé.
+    /// Stops the session; only the first call is announced.
     fn end(&self, reason: EndReason) {
         self.stop.store(true, Ordering::Relaxed);
         if !self.has_ended.swap(true, Ordering::AcqRel) {
@@ -173,7 +173,7 @@ pub struct Session {
 }
 
 impl Session {
-    /// Se connecte, s'authentifie (ou s'appaire : `ask_pin` est alors appelée), démarre le flux.
+    /// Connects, authenticates (or pairs: `ask_pin` is then called), starts the stream.
     pub fn connect(
         config: SessionConfig,
         platform: &dyn Platform,
@@ -364,7 +364,7 @@ struct MediaReceiver {
     shared: Arc<Shared>,
     socket: UdpSocket,
     cipher: PacketCipher,
-    /// Un réassembleur par type : la vidéo et le son ont chacun leur numérotation.
+    /// One reassembler per type: video and audio each have their own numbering.
     assembler: FrameAssembler,
     audio_assembler: FrameAssembler,
     video: Box<dyn VideoOutput>,
@@ -376,7 +376,7 @@ struct MediaReceiver {
     last_keyframe_request: Option<Instant>,
     frames_lost_seen: u64,
     last_publish: Instant,
-    /// Rien n'est décodable avant la première image clé.
+    /// Nothing is decodable before the first keyframe.
     is_waiting_keyframe: bool,
 }
 

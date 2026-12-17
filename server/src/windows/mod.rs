@@ -1,4 +1,4 @@
-//! Capture DXGI, encodage NVENC et son WASAPI, sous Windows.
+//! DXGI capture, NVENC encoding and WASAPI audio, on Windows.
 
 mod audio;
 mod capture;

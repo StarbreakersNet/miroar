@@ -2,15 +2,15 @@
 members = ["protocol", "logging", "update", "server", "client-core", "app/src-tauri"]
 resolver = "3"
 
-# Version commune aux crates : le serveur et le client d'une même version se
-# comprennent toujours (voir protocol::PROTOCOL_VERSION pour la compatibilité).
+# Version shared by the crates: a server and a client of the same version always
+# understand each other (see protocol::PROTOCOL_VERSION for compatibility).
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
 
-# Règles communes aux crates (docs/conventions/rust.md).
+# Rules shared by the crates (docs/conventions/rust.md).
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
 

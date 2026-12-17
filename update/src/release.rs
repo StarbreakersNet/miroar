@@ -1,4 +1,4 @@
-//! Lecture d'une Release GitHub : version, archive de ce programme, empreintes.
+//! Reading a GitHub release: version, this program's archive, checksums.
 
 use serde::Deserialize;
 
@@ -32,7 +32,7 @@ pub struct Release {
     pub sums: Option<GhAsset>,
 }
 
-/// La Release si elle est plus récente que `current`, avec l'archive nommée `asset`.
+/// The release if it is newer than `current`, with the archive named `asset`.
 pub fn parse(json: &str, current: &str, asset: Option<&str>) -> Result<Option<Release>, Error> {
     let release: GhRelease =
         serde_json::from_str(json).map_err(|error| Error::new(ErrorKind::InvalidResponse, error))?;
@@ -50,7 +50,7 @@ pub fn parse(json: &str, current: &str, asset: Option<&str>) -> Result<Option<Re
     }))
 }
 
-/// `0.7.1` → `[0, 7, 1]` ; un suffixe (`-beta`) est ignoré.
+/// `0.7.1` → `[0, 7, 1]`; a suffix (`-beta`) is ignored.
 fn version_numbers(version: &str) -> Option<Vec<u64>> {
     let version = version.split(['-', '+']).next()?;
     version.split('.').map(|n| n.parse().ok()).collect()
@@ -63,7 +63,7 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     }
 }
 
-/// Empreinte d'un fichier dans un `SHA256SUMS` (`<hex>  <nom>` ou `<hex> *<nom>`).
+/// Checksum of a file in a `SHA256SUMS` (`<hex>  <name>` or `<hex> *<name>`).
 pub fn checksum_for(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|line| {
         let (hash, file) = line.trim().split_once(char::is_whitespace)?;
@@ -101,7 +101,7 @@ mod tests {
         assert!(is_newer("1.0.0", "0.99.99"));
         assert!(!is_newer("0.6.0", "0.6.0"));
         assert!(!is_newer("0.5.9", "0.6.0"));
-        assert!(!is_newer("pas-une-version", "0.6.0"));
+        assert!(!is_newer("not-a-version", "0.6.0"));
         assert!(!is_newer("0.7.0-beta", "0.7.0"));
     }
 

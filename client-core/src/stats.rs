@@ -1,4 +1,4 @@
-//! Statistiques du flux, pour la fenêtre de l'app et la surcouche du flux.
+//! Stream statistics, for the app window and the stream overlay.
 
 use std::time::{Duration, Instant};
 
@@ -11,53 +11,53 @@ const WINDOW: Duration = Duration::from_secs(1);
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamStats {
-    /// Images reçues complètes (après FEC).
+    /// Complete frames received (after FEC).
     pub fps: f64,
-    /// Images sorties du décodeur, puis présentées à l'écran du client.
+    /// Frames out of the decoder, then presented on the client's display.
     pub decoded_fps: Option<f64>,
     pub presented_fps: Option<f64>,
-    /// Fréquence maximale de l'écran du client où s'ouvre le flux.
+    /// Maximum refresh rate of the client display where the stream opens.
     pub display_hz: Option<u32>,
     pub bitrate_mbps: f64,
-    /// Images perdues malgré la FEC, depuis le début du flux.
+    /// Frames lost despite FEC, since the stream started.
     pub frames_lost: u64,
-    /// Images réparées par la FEC, depuis le début du flux.
+    /// Frames repaired by FEC, since the stream started.
     pub frames_recovered: u64,
-    /// De la capture sur l'hôte à l'image prête à décoder sur le client (horloges recalées).
+    /// From capture on the host to a frame ready to decode on the client (synced clocks).
     pub network_latency_ms: Option<f64>,
     pub decode_ms: Option<f64>,
     pub rtt_ms: Option<f64>,
-    /// L'hôte sur la dernière seconde : cadence de l'écran, encodage, envoi.
+    /// The host over the last second: display rate, encoding, sending.
     pub host: Option<HostStats>,
     pub audio: Option<AudioStats>,
 }
 
-/// État du son côté client ; les compteurs courent depuis le début du flux.
+/// Audio state on the client; counters run since the stream started.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioStats {
-    /// Son en attente, lissé sur une seconde.
+    /// Audio waiting, smoothed over one second.
     pub buffer_ms: f64,
     pub target_ms: f64,
-    /// Écart de vitesse de lecture qui compense la dérive entre les horloges de l'hôte et du client.
+    /// Read speed offset that compensates the drift between the host and client clocks.
     pub drift_ppm: f64,
-    /// Tampon vide en pleine lecture : le son a manqué.
+    /// Buffer empty during playback: audio ran out.
     pub underruns: u64,
-    /// Tampon trop plein : le plus ancien a été jeté.
+    /// Buffer too full: the oldest was dropped.
     pub overflows: u64,
     pub packets_lost: u64,
-    /// Latence de la sortie du client après le tampon : bloc de rendu, pilote et marge de sécurité.
+    /// Client output latency after the buffer: render block, driver and safety margin.
     pub output_ms: Option<f64>,
 }
 
 impl AudioStats {
-    /// Coupures audibles possibles : manques, trop-pleins et paquets perdus.
+    /// Possibly audible glitches: underruns, overflows and lost packets.
     pub fn glitches(&self) -> u64 {
         self.underruns + self.overflows + self.packets_lost
     }
 }
 
-/// Images, octets et latences reçus sur une fenêtre d'une seconde.
+/// Frames, bytes and latencies received over a one-second window.
 pub struct StatsWindow {
     start: Instant,
     frames: u32,
@@ -80,7 +80,7 @@ impl StatsWindow {
         }
     }
 
-    /// Rend les statistiques de la fenêtre écoulée et repart à zéro ; `None` avant une seconde.
+    /// Returns the statistics of the elapsed window and starts over; `None` before one second.
     pub fn take(&mut self, now: Instant) -> Option<StreamStats> {
         let elapsed = now.duration_since(self.start);
         if elapsed < WINDOW {
@@ -104,7 +104,7 @@ fn milliseconds(us: u32) -> f64 {
     f64::from(us) / 1000.0
 }
 
-/// Lignes de la surcouche, de l'hôte au client : là où la cadence baisse d'une ligne à l'autre, l'étape coince.
+/// Overlay lines, from host to client: where the rate drops from one line to the next, that step is stuck.
 pub fn overlay_text(stats: &StreamStats) -> String {
     let mut lines = Vec::new();
     if let Some(host) = &stats.host {
@@ -156,7 +156,7 @@ fn audio_text(audio: &AudioStats) -> String {
     format!("son {:.0} ms{output} · coupures {}", audio.buffer_ms, audio.glitches())
 }
 
-/// Dernière ligne de la surcouche : ce qui est affiché, et l'état de l'écran de l'hôte.
+/// Last overlay line: what is shown, and the state of the host's display.
 pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>) -> String {
     let chroma = match format.chroma {
         ChromaSampling::Yuv444 => "4:4:4",

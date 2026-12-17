@@ -1,7 +1,7 @@
-//! Sortie vidéo macOS : décodeur VideoToolbox, thread de rendu Metal, fenêtre du flux.
+//! macOS video output: VideoToolbox decoder, Metal render thread, stream window.
 //!
-//! `submit` vient du thread de réception et rend la main dès que l'image est confiée au décodeur ; le
-//! rendu tourne sur son propre thread, la fenêtre sur le thread principal.
+//! `submit` comes from the receive thread and returns as soon as the frame is handed to the decoder; the
+//! renderer runs on its own thread, the window on the main thread.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -110,8 +110,8 @@ struct Opened {
     display_hz: Option<u32>,
 }
 
-// SAFETY: la fenêtre reste confinée au thread principal par `OnMain` ; le calque, configuré sur
-// le thread principal, ne sert ensuite qu'au thread de rendu (voir `Renderer`).
+// SAFETY: the window stays confined to the main thread by `OnMain`; the layer, configured on
+// the main thread, is then only used by the render thread (see `Renderer`).
 unsafe impl Send for Opened {}
 
 fn open_window(

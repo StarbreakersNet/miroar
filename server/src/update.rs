@@ -1,5 +1,5 @@
-//! Mises à jour du serveur : téléchargées en arrière-plan, installées quand aucun client ne
-//! regarde, puis le serveur se relance avec les mêmes arguments.
+//! Server updates: downloaded in the background, installed when no client is
+//! watching, then the server relaunches itself with the same arguments.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -35,7 +35,7 @@ fn install_and_relaunch(updater: &Updater, server: &Server) {
     }
 }
 
-/// Le nouveau serveur attend que l'ancien libère le port (voir `main.rs`).
+/// The new server waits for the old one to free the port (see `main.rs`).
 fn relaunch(exe: &Path) -> ! {
     log::info!("Update installed, restarting the host");
     let args: Vec<_> = std::env::args_os().skip(1).collect();

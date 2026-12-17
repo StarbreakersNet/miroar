@@ -1,4 +1,4 @@
-//! État couleur de l'écran capturé : HDR activé ou non dans Windows, et niveau du blanc SDR.
+//! Color state of the captured display: HDR on or off in Windows, and SDR white level.
 
 use std::mem;
 
@@ -14,17 +14,17 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE
 use windows::Win32::Graphics::Dxgi::{IDXGIOutput1, IDXGIOutput6};
 use windows::core::Interface;
 
-/// Blanc SDR par défaut de Windows en HDR, et blanc de référence de la recommandation BT.2408.
+/// Windows' default SDR white in HDR, and the reference white of the BT.2408 recommendation.
 pub const DEFAULT_SDR_WHITE_NITS: f32 = 203.0;
-/// scRGB : 1.0 vaut 80 nits.
+/// scRGB: 1.0 is 80 nits.
 pub const SCRGB_WHITE_NITS: f32 = 80.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DisplayColor {
     pub is_hdr: bool,
-    /// Luminance donnée au blanc des applications SDR (réglage "Luminosité du contenu SDR").
+    /// Luminance given to the white of SDR apps (Windows "SDR content brightness" setting).
     pub sdr_white_nits: f32,
-    /// Luminances annoncées par l'écran (ou par l'étalonnage HDR de Windows) ; 0 si inconnues.
+    /// Luminances reported by the display (or by Windows HDR calibration); 0 when unknown.
     pub max_luminance_nits: f32,
     pub max_full_frame_nits: f32,
     pub min_luminance_nits: f32,
@@ -56,7 +56,7 @@ pub fn query(output: &IDXGIOutput1) -> DisplayColor {
     let Ok(output) = output.cast::<IDXGIOutput6>() else {
         return DisplayColor::UNKNOWN;
     };
-    // SAFETY: sortie DXGI valide.
+    // SAFETY: valid DXGI output.
     let Ok(desc) = (unsafe { output.GetDesc1() }) else {
         return DisplayColor::UNKNOWN;
     };
@@ -76,17 +76,17 @@ pub fn query(output: &IDXGIOutput1) -> DisplayColor {
     }
 }
 
-/// Retrouve l'écran par son nom GDI (`\\.\DISPLAY1`) parmi les chemins actifs de Windows.
+/// Finds the display by its GDI name (`\\.\DISPLAY1`) among Windows' active paths.
 fn sdr_white_level(device_name: &[u16; 32]) -> Option<f32> {
     let (mut path_count, mut mode_count) = (0, 0);
-    // SAFETY: deux compteurs valides pendant l'appel.
+    // SAFETY: two counters valid during the call.
     if unsafe { GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count) } != ERROR_SUCCESS
     {
         return None;
     }
     let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
     let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
-    // SAFETY: les tableaux ont la taille annoncée par les compteurs, qui reçoivent le nombre réellement écrit.
+    // SAFETY: the arrays have the size announced by the counters, which receive the number actually written.
     let status = unsafe {
         QueryDisplayConfig(
             QDC_ONLY_ACTIVE_PATHS,
@@ -108,11 +108,11 @@ fn sdr_white_level(device_name: &[u16; 32]) -> Option<f32> {
     };
     white.header.adapterId = path.targetInfo.adapterId;
     white.header.id = path.targetInfo.id;
-    // SAFETY: l'en-tête annonce le type et la taille de la structure qui le contient.
+    // SAFETY: the header announces the type and size of the structure containing it.
     if unsafe { DisplayConfigGetDeviceInfo(&mut white.header) } != 0 || white.SDRWhiteLevel == 0 {
         return None;
     }
-    // Windows donne un multiple de 80 nits, multiplié par 1000.
+    // Windows gives a multiple of 80 nits, multiplied by 1000.
     Some(white.SDRWhiteLevel as f32 / 1000.0 * SCRGB_WHITE_NITS)
 }
 
@@ -123,7 +123,7 @@ fn source_name(path: &DISPLAYCONFIG_PATH_INFO) -> Option<[u16; 32]> {
     };
     source.header.adapterId = path.sourceInfo.adapterId;
     source.header.id = path.sourceInfo.id;
-    // SAFETY: l'en-tête annonce le type et la taille de la structure qui le contient.
+    // SAFETY: the header announces the type and size of the structure containing it.
     (unsafe { DisplayConfigGetDeviceInfo(&mut source.header) } == 0).then_some(source.viewGdiDeviceName)
 }
 

@@ -1,22 +1,22 @@
-//! Objets AppKit gardés hors du thread principal.
+//! AppKit objects kept off the main thread.
 //!
-//! Tauri fait tourner la boucle NSApplication sur le thread principal, et peut y arrêter une
-//! session en attendant la fin du thread de réception : libérer une fenêtre par un appel
-//! synchrone vers le thread principal (comme `MainThreadBound` de dispatch2) bloquerait les
-//! deux. Ici, la libération part de façon asynchrone.
+//! Tauri runs the NSApplication loop on the main thread, and may stop a
+//! session there while waiting for the receive thread to end: releasing a window through a
+//! synchronous call to the main thread (like dispatch2's `MainThreadBound`) would block
+//! both. Here, the release is sent asynchronously.
 
 use std::sync::Arc;
 
 use dispatch2::DispatchQueue;
 use objc2::MainThreadMarker;
 
-/// Valeur créée et utilisée sur le thread principal seulement, libérée là-bas.
+/// Value created and used on the main thread only, released there.
 pub struct OnMain<T: 'static>(Option<T>);
 
-// SAFETY: la valeur n'est lue qu'avec un `MainThreadMarker` et n'est libérée que sur le thread
-// principal (voir `Drop`) ; les autres threads ne font que transporter le conteneur.
+// SAFETY: the value is only read with a `MainThreadMarker` and only released on the main
+// thread (see `Drop`); other threads only carry the container.
 unsafe impl<T: 'static> Send for OnMain<T> {}
-// SAFETY: même raison, `get` exige d'être sur le thread principal.
+// SAFETY: same reason, `get` requires being on the main thread.
 unsafe impl<T: 'static> Sync for OnMain<T> {}
 
 impl<T: 'static> OnMain<T> {
@@ -28,11 +28,11 @@ impl<T: 'static> OnMain<T> {
         self.0.as_ref().expect("the value is only taken by Drop")
     }
 
-    /// Exécute `work` plus tard sur le thread principal, si la valeur vit encore.
+    /// Runs `work` later on the main thread, if the value is still alive.
     pub fn run_later(this: &Arc<Self>, work: impl FnOnce(&T) + Send + 'static) {
         let this = this.clone();
         DispatchQueue::main().exec_async(move || {
-            // SAFETY: la file principale de GCD s'exécute sur le thread principal.
+            // SAFETY: GCD's main queue runs on the main thread.
             let mtm = unsafe { MainThreadMarker::new_unchecked() };
             work(this.get(mtm));
         });

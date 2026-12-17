@@ -1,4 +1,4 @@
-//! Capacités du décodeur de cette machine, envoyées au serveur pour la négociation du format.
+//! Decoder capabilities of this machine, sent to the server for format negotiation.
 
 use miroar_protocol::capabilities::DecoderCapabilities;
 use miroar_protocol::video::{BitDepth, ChromaSampling, Resolution};
@@ -8,7 +8,7 @@ pub fn detect() -> DecoderCapabilities {
     crate::macos::decoder_capabilities()
 }
 
-/// Sans décodeur natif, la plateforme nulle accepte tout : utile aux tests de bout en bout.
+/// Without a native decoder, the null platform accepts everything: useful for end-to-end tests.
 #[cfg(not(target_os = "macos"))]
 pub fn detect() -> DecoderCapabilities {
     unlimited()

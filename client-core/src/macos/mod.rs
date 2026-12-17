@@ -1,4 +1,4 @@
-//! Plateforme macOS : décodage VideoToolbox, rendu Metal dans une fenêtre native, son CoreAudio.
+//! macOS platform: VideoToolbox decoding, Metal rendering in a native window, CoreAudio audio.
 
 pub mod audio;
 mod decoder;
@@ -21,7 +21,7 @@ pub struct MacPlatform {
 }
 
 impl MacPlatform {
-    /// Échoue sans GPU Metal : rien ne pourrait s'afficher.
+    /// Fails without a Metal GPU: nothing could be shown.
     pub fn new() -> Result<Self, OutputError> {
         render::default_device()?;
         Ok(Self { _private: () })
@@ -43,13 +43,13 @@ impl Platform for MacPlatform {
     }
 }
 
-/// Ce que le décodeur de ce Mac sait faire.
+/// What this Mac's decoder can do.
 ///
-/// Les puces Apple (M1 et suivantes) décodent en matériel le HEVC 4:4:4 10 bits (profil RExt) ;
-/// les Mac Intel s'arrêtent au 4:2:0 10 bits. Sans décodeur HEVC matériel, le décodage logiciel
-/// ne suit qu'un flux modeste.
+/// Apple chips (M1 and later) decode 10-bit HEVC 4:4:4 (RExt profile) in hardware;
+/// Intel Macs stop at 10-bit 4:2:0. Without a hardware HEVC decoder, software decoding
+/// only keeps up with a modest stream.
 pub fn decoder_capabilities() -> DecoderCapabilities {
-    // SAFETY: simple interrogation du système, sans effet de bord.
+    // SAFETY: a plain system query, without side effects.
     let is_hardware = unsafe { VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) };
     let capabilities = match (is_hardware, cfg!(target_arch = "aarch64")) {
         (true, true) => apple_silicon(),

@@ -1,9 +1,9 @@
-//! Poignée de main du canal de contrôle : version, appairage si besoin, authentification mutuelle, clés de session.
+//! Control channel handshake: version, pairing if needed, mutual authentication, session keys.
 //!
-//! 1. `Hello` des deux côtés ; le serveur dit s'il connaît déjà ce client.
-//! 2. Sinon, appairage : le serveur affiche un PIN, le client le demande à l'utilisateur, SPAKE2 (voir `pairing`).
-//! 3. Authentification : chacun prouve qu'il connaît le secret d'appairage, sur des nonces neufs.
-//! 4. Clés de session dérivées du secret et des nonces ; la suite du canal est chiffrée.
+//! 1. `Hello` on both sides; the server says whether it already knows this client.
+//! 2. Otherwise, pairing: the server shows a PIN, the client asks the user for it, SPAKE2 (see `pairing`).
+//! 3. Authentication: each side proves it knows the pairing secret, over fresh nonces.
+//! 4. Session keys derived from the secret and the nonces; the rest of the channel is encrypted.
 
 use std::fmt;
 use std::io::{self, Read, Write};
@@ -25,9 +25,9 @@ pub struct Identity {
 #[derive(Debug)]
 pub enum HandshakeError {
     Io(io::Error),
-    /// L'autre côté a annoncé une erreur, ou on la lui annonce.
+    /// The other side announced an error, or we announce it.
     Refused(ErrorKind),
-    /// L'utilisateur n'a pas donné de code.
+    /// The user gave no code.
     Cancelled,
     Unexpected,
 }
@@ -62,13 +62,13 @@ impl From<io::Error> for HandshakeError {
 
 pub struct ClientOutcome {
     pub server: Identity,
-    /// Le secret d'appairage, nouveau si l'appairage vient d'avoir lieu : à garder.
+    /// The pairing secret, new if pairing just happened: keep it.
     pub secret: Key,
     pub keys: SessionKeys,
 }
 
-/// Côté client. `secret` : celui d'un appairage précédent avec ce serveur, s'il y en a un.
-/// `ask_pin` est appelée si un appairage est nécessaire, quand le serveur affiche son code.
+/// Client side. `secret`: the one from a previous pairing with this server, if any.
+/// `ask_pin` is called when pairing is needed, once the server shows its code.
 pub fn client_handshake<S: Read + Write>(
     channel: &mut Channel<S>,
     me: &Identity,
@@ -151,7 +151,7 @@ fn refusal(message: ServerMessage) -> HandshakeError {
     }
 }
 
-/// Clients appairés, gardés par le serveur.
+/// Paired clients, kept by the server.
 pub trait PairingStore {
     fn secret(&self, client_id: &str) -> Option<Key>;
     fn save(&mut self, client: &Identity, secret: Key);
@@ -162,7 +162,7 @@ pub struct ServerOutcome {
     pub keys: SessionKeys,
 }
 
-/// Côté serveur. `show_pin` affiche le code d'appairage à l'utilisateur de l'hôte.
+/// Server side. `show_pin` shows the pairing code to the host's user.
 pub fn server_handshake<S: Read + Write>(
     channel: &mut Channel<S>,
     me: &Identity,
@@ -243,7 +243,7 @@ fn pair_server<S: Read + Write>(
     Ok(())
 }
 
-/// Annonce l'erreur au client (au mieux) et la rend.
+/// Announces the error to the client (best effort) and returns it.
 fn refuse<S: Read + Write>(channel: &mut Channel<S>, kind: ErrorKind) -> HandshakeError {
     let _ = channel.send(&ServerMessage::Error { kind });
     HandshakeError::Refused(kind)
@@ -275,7 +275,7 @@ mod tests {
         Identity { id: format!("{name}-id"), name: name.into() }
     }
 
-    /// Lance le serveur dans un thread ; le PIN qu'il affiche arrive au client par un canal.
+    /// Runs the server in a thread; the PIN it shows reaches the client through a channel.
     fn run(
         store: MemoryStore,
         secret: Option<Key>,

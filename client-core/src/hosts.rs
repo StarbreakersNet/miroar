@@ -1,4 +1,4 @@
-//! Adresses des serveurs.
+//! Server addresses.
 
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
@@ -16,7 +16,7 @@ impl fmt::Display for InvalidAddress {
 
 impl std::error::Error for InvalidAddress {}
 
-/// Lit `192.168.1.20`, `192.168.1.20:47300` ou `[fe80::1]:47300` ; sans port, celui par défaut.
+/// Reads `192.168.1.20`, `192.168.1.20:47300` or `[fe80::1]:47300`; without a port, the default one.
 pub fn parse_address(text: &str) -> Result<SocketAddr, InvalidAddress> {
     let text = text.trim();
     text.parse::<SocketAddr>()

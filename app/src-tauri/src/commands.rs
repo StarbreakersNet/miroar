@@ -1,4 +1,4 @@
-//! Commandes appelées par le front (app/src/utils/clientCore.ts). Elles relaient le cœur du client.
+//! Commands called by the front end (app/src/utils/clientCore.ts). They relay the client core.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -21,7 +21,7 @@ pub struct AppInfo {
     log_dir: Option<PathBuf>,
 }
 
-/// Erreur rendue au front, qui affiche le texte traduit de `kind`.
+/// Error returned to the front end, which shows the translated text of `kind`.
 #[derive(Serialize)]
 pub struct CommandError {
     kind: String,

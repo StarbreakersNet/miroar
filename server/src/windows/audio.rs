@@ -1,13 +1,13 @@
-//! Son du PC par WASAPI en boucle (loopback) : ce que joue la sortie par défaut, sans pilote virtuel.
+//! Host audio through WASAPI loopback: what the default output plays, without a virtual driver.
 //!
-//! Les objets COM restent sur un thread de capture dédié ; [`WasapiStream`] reçoit
-//! ses paquets par un canal, et lui rend les tampons vides pour qu'aucun paquet
-//! n'alloue. WASAPI convertit lui-même la fréquence et le nombre de voies
-//! (`AUTOCONVERTPCM`) vers du flottant 48 kHz stéréo. Une sortie silencieuse ne
-//! produit aucun paquet : un flux de silence joué sur la même sortie garde donc le
-//! moteur audio de Windows éveillé, et le son arrive sans trou ni redémarrage, que
-//! le client prendrait pour un retard. Quand la sortie par défaut change (casque
-//! branché…), le thread se rouvre sur la nouvelle.
+//! COM objects stay on a dedicated capture thread; [`WasapiStream`] receives
+//! its packets through a channel, and hands the empty buffers back so that no packet
+//! allocates. WASAPI converts the sample rate and channel count itself
+//! (`AUTOCONVERTPCM`) to 48 kHz stereo float. A silent output
+//! produces no packet: a silence stream played on the same output therefore keeps the
+//! Windows audio engine awake, and audio arrives without gaps or restarts, which
+//! the client would take for a delay. When the default output changes (headset
+//! plugged in…), the thread reopens on the new one.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,13 +36,13 @@ use crate::audio_packets::PacketSplitter;
 use crate::media::{AudioStream, MediaError};
 
 const FORMAT: AudioFormat = AudioFormat::STEREO_48K;
-/// Tampon partagé demandé à WASAPI, en unités de 100 ns : 20 ms.
+/// Shared buffer requested from WASAPI, in 100 ns units: 20 ms.
 const BUFFER_DURATION_HNS: i64 = 200_000;
-/// Silence d'avance du flux qui garde la sortie éveillée : 100 ms, rempli à chaque tour.
+/// Silence written ahead by the stream that keeps the output awake: 100 ms, refilled every round.
 const SILENCE_DURATION_HNS: i64 = 1_000_000;
-/// Si l'événement ne vient pas (pilote capricieux), on relit quand même le tampon.
+/// If the event does not come (quirky driver), the buffer is read anyway.
 const WAIT_MS: u32 = 10;
-/// Paquets en attente côté serveur (160 ms) : au-delà, les plus récents sont jetés.
+/// Packets waiting on the server (160 ms): beyond that, the newest are dropped.
 const QUEUE_PACKETS: usize = 32;
 const REOPEN_DELAY: Duration = Duration::from_millis(500);
 
@@ -58,7 +58,7 @@ pub struct WasapiStream {
     thread: Option<JoinHandle<()>>,
 }
 
-/// Ouvre la capture de la sortie par défaut ; échoue tout de suite si aucune n'est utilisable.
+/// Opens capture of the default output; fails right away if none is usable.
 pub fn open_loopback() -> Result<Box<dyn AudioStream>, MediaError> {
     let (packets_tx, packets) = mpsc::sync_channel(QUEUE_PACKETS);
     let (recycled, recycled_rx) = mpsc::sync_channel(QUEUE_PACKETS + 2);
@@ -108,7 +108,7 @@ impl Drop for WasapiStream {
     }
 }
 
-/// Côté thread de capture : envoie les paquets, réutilise les tampons rendus.
+/// Capture thread side: sends the packets, reuses the returned buffers.
 struct PacketQueue {
     packets: SyncSender<Message>,
     recycled: Receiver<Vec<i16>>,
@@ -133,7 +133,7 @@ impl PacketQueue {
 }
 
 fn run_capture_thread(stop: &AtomicBool, queue: &mut PacketQueue, ready: mpsc::Sender<Result<(), MediaError>>) {
-    // SAFETY: appelé une fois en tête d'un thread à nous, apparié au CoUninitialize de `ComGuard`.
+    // SAFETY: called once at the start of a thread of ours, paired with `ComGuard`'s CoUninitialize.
     let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     if let Err(error) = initialized.ok() {
         let _ = ready.send(Err(audio_error("COM", &error)));
@@ -161,7 +161,7 @@ fn run_capture_thread(stop: &AtomicBool, queue: &mut PacketQueue, ready: mpsc::S
     }
 }
 
-/// À l'ouverture, l'erreur va à `open` ; après une réouverture, elle arrête le flux.
+/// When opening, the error goes to `open`; after a reopen, it stops the stream.
 fn report_open_failure(
     error: windows::core::Error,
     ready: Option<mpsc::Sender<Result<(), MediaError>>>,
@@ -184,18 +184,18 @@ struct ComGuard;
 
 impl Drop for ComGuard {
     fn drop(&mut self) {
-        // SAFETY: apparié au CoInitializeEx réussi de ce thread ; les objets COM sont libérés avant.
+        // SAFETY: paired with this thread's successful CoInitializeEx; COM objects are released before.
         unsafe { CoUninitialize() };
     }
 }
 
-/// Priorité "Pro Audio" du planificateur multimédia (MMCSS) ; sans elle, la capture marche aussi.
+/// "Pro Audio" priority of the multimedia scheduler (MMCSS); capture also works without it.
 struct ProAudioPriority(Option<HANDLE>);
 
 impl ProAudioPriority {
     fn enter() -> Self {
         let mut task_index = 0u32;
-        // SAFETY: nom de tâche constant terminé par un zéro, `task_index` vit le temps de l'appel.
+        // SAFETY: constant, null-terminated task name; `task_index` lives for the call.
         let handle = unsafe { AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task_index) };
         if let Err(error) = &handle {
             log::debug!("Audio MMCSS priority refused: {error}");
@@ -207,7 +207,7 @@ impl ProAudioPriority {
 impl Drop for ProAudioPriority {
     fn drop(&mut self) {
         if let Some(handle) = self.0 {
-            // SAFETY: `handle` vient d'AvSetMmThreadCharacteristicsW sur ce même thread.
+            // SAFETY: `handle` comes from AvSetMmThreadCharacteristicsW on this same thread.
             let _ = unsafe { AvRevertMmThreadCharacteristics(handle) };
         }
     }
@@ -217,7 +217,7 @@ struct Event(HANDLE);
 
 impl Drop for Event {
     fn drop(&mut self) {
-        // SAFETY: `self.0` vient de CreateEventW et n'est fermé qu'ici.
+        // SAFETY: `self.0` comes from CreateEventW and is only closed here.
         let _ = unsafe { CloseHandle(self.0) };
     }
 }
@@ -232,8 +232,8 @@ struct Capture {
 
 impl Capture {
     fn open_default() -> windows::core::Result<Self> {
-        // SAFETY: COM est initialisé sur ce thread (MTA) ; chaque appel reçoit des arguments valides
-        // et les interfaces rendues sont comptées par `windows`.
+        // SAFETY: COM is initialized on this thread (MTA); every call gets valid arguments
+        // and the returned interfaces are reference-counted by `windows`.
         unsafe {
             let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole)?;
@@ -262,10 +262,10 @@ impl Capture {
 
     fn run(&self, stop: &AtomicBool, queue: &mut PacketQueue) -> windows::core::Result<()> {
         let mut splitter = PacketSplitter::new(FORMAT);
-        // SAFETY: client initialisé dans `open_default`.
+        // SAFETY: client initialized in `open_default`.
         unsafe { self.client.Start()? };
         let result = self.drain_until_stopped(stop, &mut splitter, queue);
-        // SAFETY: client démarré ci-dessus ; un échec à l'arrêt ne change rien à la suite.
+        // SAFETY: client started above; a failure to stop changes nothing afterwards.
         let _ = unsafe { self.client.Stop() };
         result
     }
@@ -277,7 +277,7 @@ impl Capture {
         queue: &mut PacketQueue,
     ) -> windows::core::Result<()> {
         while !stop.load(Ordering::Relaxed) {
-            // SAFETY: `self.event` reste ouvert tant que `self` vit.
+            // SAFETY: `self.event` stays open while `self` lives.
             if unsafe { WaitForSingleObject(self.event.0, WAIT_MS) } == WAIT_FAILED {
                 return Err(windows::core::Error::from_thread());
             }
@@ -290,7 +290,7 @@ impl Capture {
     }
 
     fn read_available(&self, splitter: &mut PacketSplitter, queue: &mut PacketQueue) -> windows::core::Result<()> {
-        // SAFETY: client de capture valide, démarré.
+        // SAFETY: valid capture client, started.
         while unsafe { self.capture.GetNextPacketSize()? } > 0 {
             self.read_packet(splitter, queue)?;
         }
@@ -300,8 +300,8 @@ impl Capture {
     fn read_packet(&self, splitter: &mut PacketSplitter, queue: &mut PacketQueue) -> windows::core::Result<()> {
         let mut data = std::ptr::null_mut();
         let (mut frames, mut flags, mut qpc_position) = (0u32, 0u32, 0u64);
-        // SAFETY: tous les pointeurs de sortie sont valides ; le tampon rendu reste lisible
-        // jusqu'à ReleaseBuffer, appelé avant de redemander un paquet.
+        // SAFETY: all output pointers are valid; the returned buffer stays readable
+        // until ReleaseBuffer, called before asking for another packet.
         unsafe { self.capture.GetBuffer(&mut data, &mut frames, &mut flags, None, Some(&mut qpc_position))? };
         let capture_time_us = self.clock.to_server_time(qpc_position);
         let sample_count = frames as usize * usize::from(FORMAT.channels);
@@ -309,17 +309,17 @@ impl Capture {
         if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || data.is_null() {
             splitter.push(std::iter::repeat_n(0, sample_count), capture_time_us, &mut emit);
         } else {
-            // SAFETY: format demandé = flottant 32 bits entrelacé ; WASAPI garantit `frames` trames
-            // alignées à cette adresse jusqu'à ReleaseBuffer.
+            // SAFETY: requested format = interleaved 32-bit float; WASAPI guarantees `frames` aligned
+            // frames at this address until ReleaseBuffer.
             let samples = unsafe { std::slice::from_raw_parts(data.cast::<f32>(), sample_count) };
             splitter.push(samples.iter().map(|&sample| f32_to_i16(sample)), capture_time_us, &mut emit);
         }
-        // SAFETY: rend exactement les trames obtenues par GetBuffer.
+        // SAFETY: releases exactly the frames obtained by GetBuffer.
         unsafe { self.capture.ReleaseBuffer(frames) }
     }
 }
 
-/// Joue du silence sur la sortie capturée tant qu'il existe.
+/// Plays silence on the captured output while it exists.
 struct SilencePlayer {
     client: IAudioClient,
     render: IAudioRenderClient,
@@ -328,7 +328,7 @@ struct SilencePlayer {
 
 impl SilencePlayer {
     fn start(device: &IMMDevice) -> windows::core::Result<Self> {
-        // SAFETY: COM est initialisé sur ce thread ; `format` vit le temps de l'appel.
+        // SAFETY: COM is initialized on this thread; `format` lives for the call.
         let player = unsafe {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             let format = wave_format();
@@ -345,15 +345,15 @@ impl SilencePlayer {
             Self { client, render, buffer_frames }
         };
         player.refill();
-        // SAFETY: client initialisé ci-dessus, son tampon déjà rempli.
+        // SAFETY: client initialized above, its buffer already filled.
         unsafe { player.client.Start()? };
         Ok(player)
     }
 
-    /// Complète le tampon avec du silence ; une erreur ici se retrouve aussi côté capture.
+    /// Tops the buffer up with silence; an error here also shows up on the capture side.
     fn refill(&self) {
-        // SAFETY: client initialisé ; GetBuffer et ReleaseBuffer portent sur le même nombre de
-        // trames, et le drapeau SILENT dispense d'écrire dans le tampon rendu.
+        // SAFETY: client initialized; GetBuffer and ReleaseBuffer cover the same number of
+        // frames, and the SILENT flag means nothing has to be written to the returned buffer.
         let _ = unsafe {
             self.client.GetCurrentPadding().and_then(|padding| {
                 let free = self.buffer_frames.saturating_sub(padding);
@@ -369,7 +369,7 @@ impl SilencePlayer {
 
 impl Drop for SilencePlayer {
     fn drop(&mut self) {
-        // SAFETY: client démarré dans `start` ; un échec à l'arrêt ne change rien à la suite.
+        // SAFETY: client started in `start`; a failure to stop changes nothing afterwards.
         let _ = unsafe { self.client.Stop() };
     }
 }
@@ -388,7 +388,7 @@ fn wave_format() -> WAVEFORMATEX {
     }
 }
 
-/// Convertit la date QPC d'un paquet WASAPI (unités de 100 ns) en horloge du serveur (`now_us`).
+/// Converts a WASAPI packet's QPC timestamp (100 ns units) to the server clock (`now_us`).
 struct QpcClock {
     ticks_per_second: i64,
 }
@@ -396,14 +396,14 @@ struct QpcClock {
 impl QpcClock {
     fn new() -> windows::core::Result<Self> {
         let mut ticks_per_second = 0;
-        // SAFETY: pointeur de sortie valide.
+        // SAFETY: valid output pointer.
         unsafe { QueryPerformanceFrequency(&mut ticks_per_second)? };
         Ok(Self { ticks_per_second })
     }
 
     fn to_server_time(&self, qpc_position_hns: u64) -> u64 {
         let mut ticks = 0;
-        // SAFETY: pointeur de sortie valide.
+        // SAFETY: valid output pointer.
         if unsafe { QueryPerformanceCounter(&mut ticks) }.is_err() || self.ticks_per_second <= 0 {
             return now_us();
         }

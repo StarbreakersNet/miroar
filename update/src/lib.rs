@@ -1,9 +1,9 @@
-//! Mises à jour du serveur et du client, comme baskul : la dernière Release GitHub du dépôt
-//! est comparée à la version en cours, son archive est téléchargée en arrière-plan et
-//! vérifiée (taille, puis empreinte SHA-256 de `SHA256SUMS`). Elle s'installe ensuite quand
-//! le programme le décide : bouton du client, fermeture du client, hôte sans session.
+//! Server and client updates, like baskul: the repository's latest GitHub release
+//! is compared with the running version, its archive is downloaded in the background and
+//! verified (size, then SHA-256 checksum from `SHA256SUMS`). It is then installed when
+//! the program decides: client button, client closing, host without a session.
 //!
-//! L'API GitHub est appelée sans compte : le dépôt doit être public.
+//! The GitHub API is called without an account: the repository must be public.
 
 mod fetch;
 mod install;
@@ -35,7 +35,7 @@ pub enum ErrorKind {
     NothingToInstall,
 }
 
-/// `kind` est traduit par l'interface ; `message` est le détail technique.
+/// `kind` is translated by the UI; `message` is the technical detail.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Error {
     pub kind: ErrorKind,
@@ -60,7 +60,7 @@ pub enum State {
     Idle,
     Checking,
     UpToDate,
-    /// À installer à la main : pas d'archive pour ce système, ou téléchargement en échec.
+    /// To install by hand: no archive for this system, or download failed.
     Available {
         version: String,
         notes: String,
@@ -71,7 +71,7 @@ pub enum State {
         done: u64,
         total: u64,
     },
-    /// Téléchargée et vérifiée : il ne reste qu'à l'installer.
+    /// Downloaded and verified: it only needs installing.
     Ready {
         version: String,
         notes: String,
@@ -91,7 +91,7 @@ pub struct Info {
     #[serde(flatten)]
     pub state: State,
     pub current: &'static str,
-    /// Dernière vérification, en millisecondes depuis 1970.
+    /// Last check, in milliseconds since 1970.
     pub checked_at: Option<u64>,
     pub can_install: bool,
     pub releases_url: String,
@@ -114,7 +114,7 @@ pub struct Updater {
 }
 
 impl Updater {
-    /// `current` : la version en cours (`env!("CARGO_PKG_VERSION")`).
+    /// `current`: the running version (`env!("CARGO_PKG_VERSION")`).
     pub fn new(program: Program, current: &'static str) -> Arc<Self> {
         Arc::new(Self {
             program,
@@ -124,7 +124,7 @@ impl Updater {
         })
     }
 
-    /// Appelé à chaque changement d'état, depuis le thread de la mise à jour.
+    /// Called on every state change, from the update thread.
     pub fn set_listener(&self, listener: Listener) {
         *self.listener.lock().unwrap_or_else(|e| e.into_inner()) = Some(listener);
     }
@@ -144,7 +144,7 @@ impl Updater {
         self.shared().state.clone()
     }
 
-    /// Peu après le démarrage, puis toutes les six heures.
+    /// Shortly after startup, then every six hours.
     pub fn start_auto_check(self: &Arc<Self>) {
         let updater = self.clone();
         let _ = std::thread::Builder::new().name("miroar-update".into()).spawn(move || {
@@ -161,8 +161,8 @@ impl Updater {
         let _ = std::thread::Builder::new().name("miroar-update-check".into()).spawn(move || updater.check());
     }
 
-    /// Installe la version prête ; rend le chemin à relancer (exécutable ou paquet `.app`).
-    /// Le programme doit ensuite se relancer, ou simplement quitter.
+    /// Installs the ready version; returns the path to relaunch (executable or `.app` bundle).
+    /// The program must then relaunch itself, or simply quit.
     pub fn install(&self) -> Result<PathBuf, Error> {
         let (archive, version) = self.take_ready()?;
         log::info!("Installing version {version:?}");
@@ -175,7 +175,7 @@ impl Updater {
         })
     }
 
-    /// Au démarrage : restes d'une installation précédente.
+    /// At startup: leftovers of a previous installation.
     pub fn cleanup(&self) {
         if let (Program::Executable { .. }, Some(exe)) = (self.program, self.program.target()) {
             let _ = std::fs::remove_file(install::old_path(&exe));
@@ -217,7 +217,7 @@ impl Updater {
         }
     }
 
-    /// Déjà en cours, ou déjà prête : rien à refaire.
+    /// Already running, or already ready: nothing to redo.
     fn begin_check(&self) -> bool {
         let mut shared = self.shared();
         if shared.is_busy || matches!(shared.state, State::Ready { .. } | State::Installing { .. }) {

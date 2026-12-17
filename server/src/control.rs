@@ -1,4 +1,4 @@
-//! Canal de contrôle : un client à la fois. Poignée de main, puis démarrage et arrêt du flux.
+//! Control channel: one client at a time. Handshake, then stream start and stop.
 
 use std::io;
 use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
@@ -23,7 +23,7 @@ const BUSY_GRACE: Duration = Duration::from_secs(2);
 const LOG_PAGE_BYTES: usize = 24 * 1024;
 const BUSY_POLL: Duration = Duration::from_millis(20);
 
-/// Affiche le code d'appairage à l'utilisateur de l'hôte.
+/// Shows the pairing code to the host's user.
 pub type PinDisplay = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct Server {
@@ -47,7 +47,7 @@ impl Server {
         }
     }
 
-    /// Accepte les clients jusqu'à l'erreur du socket d'écoute.
+    /// Accepts clients until the listening socket fails.
     pub fn serve(self: Arc<Self>, listener: TcpListener) -> io::Result<()> {
         for stream in listener.incoming() {
             let stream = stream?;
@@ -74,8 +74,8 @@ impl Server {
         self.is_busy.store(false, Ordering::Release);
     }
 
-    /// Réserve l'hôte pour installer une mise à jour : aucun client ne regarde, et un client qui
-    /// arrive pendant l'installation est refusé comme si l'hôte était occupé.
+    /// Reserves the host to install an update: no client is watching, and a client
+    /// arriving during the installation is refused as if the host were busy.
     pub fn reserve_for_update(&self) -> bool {
         self.is_busy.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok()
     }
@@ -84,8 +84,8 @@ impl Server {
         self.is_busy.store(false, Ordering::Release);
     }
 
-    /// Le client précédent peut être en train de partir (reconnexion juste après un arrêt) :
-    /// sa place se libère quand ses threads de capture ont fini, on lui laisse ce délai.
+    /// The previous client may still be leaving (reconnection right after a stop):
+    /// its slot frees up once its capture threads have finished, so it gets this delay.
     fn take_slot(&self) -> bool {
         let deadline = Instant::now() + BUSY_GRACE;
         loop {

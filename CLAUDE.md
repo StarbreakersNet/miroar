@@ -1,3 +1,3 @@
-Les consignes du projet sont dans `AGENTS.md`, commun à tous les agents de code :
+The project instructions are in `AGENTS.md`, shared by every coding agent:
 
 @AGENTS.md

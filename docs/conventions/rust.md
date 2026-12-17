@@ -1,47 +1,47 @@
 # Rust
 
-Les règles marquées **`lint`** sont vérifiées par `cargo clippy` ou `cargo fmt`. Les règles communes (nommage, langue, commentaires) sont dans [`AGENTS.md`](../../AGENTS.md).
+Rules marked **`lint`** are checked by `cargo clippy` or `cargo fmt`. The shared rules (naming, language, comments) are in [`AGENTS.md`](../../AGENTS.md).
 
-## Les crates
+## The crates
 
-| Crate | Dossier | Contenu | Dépend de |
+| Crate | Folder | Contents | Depends on |
 |---|---|---|---|
-| `miroar-protocol` | `protocol/` | Format vidéo et négociation, en-tête des paquets, découpage et FEC, chiffrement, messages de contrôle, appairage | Aucun système, aucune interface |
-| `miroar-logging` | `logging/` | Journaux de l'hôte et du client : format des lignes, fichiers par jour et par taille, effacement des plus anciens, relecture de l'historique par pages | `miroar-protocol` |
-| `miroar-update` | `update/` | Mises à jour du serveur et du client : dernière Release GitHub, téléchargement par `curl`, empreinte SHA-256, remplacement de l'exécutable (Windows) ou de l'app (macOS), relance | Aucune autre crate de Miroar, ni Tauri |
-| `miroar-server` | `server/` | Serveur Windows : capture (DXGI), encodage (NVENC), audio (WASAPI), envoi UDP, canal de contrôle. Le code Windows est dans `server/src/windows/` | `miroar-protocol`, `miroar-logging`, `miroar-update` |
-| `miroar-client-core` | `client-core/` | Cœur du client : connexion, réception, réassemblage, décodage (VideoToolbox), rendu (Metal), fenêtre du flux, audio, statistiques. Le code macOS est dans `client-core/src/macos/` | `miroar-protocol` |
-| `miroar` | `app/src-tauri/` | L'exécutable Tauri : relaie le cœur du client vers la fenêtre Vue | `miroar-client-core`, `miroar-logging`, `miroar-update`, Tauri |
+| `miroar-protocol` | `protocol/` | Video format and negotiation, packet header, splitting and FEC, encryption, control messages, pairing | No system, no UI |
+| `miroar-logging` | `logging/` | Host and client logs: line format, files per day and per size, pruning of the oldest, history read back by pages | `miroar-protocol` |
+| `miroar-update` | `update/` | Server and client updates: latest GitHub Release, download with `curl`, SHA-256 checksum, replacement of the executable (Windows) or the app (macOS), restart | No other Miroar crate, no Tauri |
+| `miroar-server` | `server/` | Windows server: capture (DXGI), encoding (NVENC), audio (WASAPI), UDP send, control channel. The Windows code is in `server/src/windows/` | `miroar-protocol`, `miroar-logging`, `miroar-update` |
+| `miroar-client-core` | `client-core/` | Client core: connection, receive, reassembly, decode (VideoToolbox), render (Metal), stream window, audio, statistics. The macOS code is in `client-core/src/macos/` | `miroar-protocol` |
+| `miroar` | `app/src-tauri/` | The Tauri executable: relays the client core to the Vue window | `miroar-client-core`, `miroar-logging`, `miroar-update`, Tauri |
 
-- **Le protocole ne dépend de rien d'autre** : ni d'un système, ni de Tauri. Le serveur et le client appliquent les mêmes règles (négociation, découpage, FEC, chiffrement) parce qu'elles sont écrites une seule fois.
-- **Le cœur du client ne connaît pas Tauri.** Une interface native (SwiftUI) doit pouvoir le reprendre tel quel. Il signale ce qui change par des fonctions de rappel, et l'app les relaie en événements Tauri.
-- **La vidéo ne passe jamais par la WebView** : du socket UDP à l'écran, tout reste en Rust natif, sans copie vers la mémoire centrale quand le système le permet.
-- **L'app reste mince** : elle relaie, elle ne décide pas.
-- **Le code propre à un système** est dans `server/src/windows/` ou `client-core/src/macos/`, et nulle part ailleurs, sauf l'installation des mises à jour (`update/src/install.rs`), qui ne fait qu'appeler les outils du système (`tar`, `ditto`). Ailleurs, une implémentation de repli (mire de test, faux décodeur) permet de compiler et de tester sous Linux. `./scripts/xcheck.sh` vérifie le code Windows et macOS depuis Linux.
+- **The protocol depends on nothing else**: no system, no Tauri. The server and the client apply the same rules (negotiation, splitting, FEC, encryption) because they are written once.
+- **The client core does not know Tauri.** A native UI (SwiftUI) must be able to reuse it as is. It reports changes through callbacks, and the app relays them as Tauri events.
+- **Video never goes through the WebView**: from the UDP socket to the screen, everything stays in native Rust, with no copy to main memory when the system allows it.
+- **The app stays thin**: it relays, it does not decide.
+- **Code specific to a system** is in `server/src/windows/` or `client-core/src/macos/`, and nowhere else, except the update install (`update/src/install.rs`), which only calls the system's tools (`tar`, `ditto`). Elsewhere, a fallback implementation (test pattern, fake decoder) allows building and testing on Linux. `./scripts/xcheck.sh` checks the Windows and macOS code from Linux.
 
 ## Code
 
-- `cargo fmt` décide de la mise en forme. **`lint`**
-- `cargo clippy -- -D warnings` sans avertissement ; un `#[allow(…)]` dit pourquoi en une ligne. **`lint`**
-- **Fonctions courtes et unitaires** : une fonction fait une seule chose, et son nom dit laquelle. Un bloc qu'on voudrait précéder d'un commentaire pour dire ce qu'il fait devient une fonction, et le commentaire son nom.
-- **Imbrication** : au-delà de trois niveaux de blocs, on extrait une fonction. `let … else`, `?` et le retour anticipé restent idiomatiques en Rust, contrairement au front.
-- **Erreurs** : `Result` et `?` ; `unwrap()` et `expect()` seulement quand l'échec est impossible, avec la raison dans `expect`. Un verrou empoisonné se récupère (`unwrap_or_else(|e| e.into_inner())`).
-- **`unsafe`** : le bloc le plus petit possible, précédé de `// SAFETY:` qui dit pourquoi l'appel est sûr. **`lint`**
-- **Chemin critique** (capture, encodage, envoi, réception, décodage, rendu) : pas d'allocation par paquet ni de verrou partagé avec l'interface ; les tampons se réutilisent.
-- **Tests** : la logique (protocole, réassemblage, FEC, chiffrement, gigue audio) est testée sans système ni matériel. Le test de bout en bout fait passer un flux de mire par de vrais sockets en boucle locale.
+- `cargo fmt` decides the formatting. **`lint`**
+- `cargo clippy -- -D warnings` with no warning; an `#[allow(…)]` says why in one line. **`lint`**
+- **Short, single-purpose functions**: a function does one thing, and its name says which. A block you would want to precede with a comment saying what it does becomes a function, and the comment becomes its name.
+- **Nesting**: beyond three levels of blocks, extract a function. `let … else`, `?` and early returns stay idiomatic in Rust, unlike in the front end.
+- **Errors**: `Result` and `?`; `unwrap()` and `expect()` only when failure is impossible, with the reason in `expect`. A poisoned lock is recovered (`unwrap_or_else(|e| e.into_inner())`).
+- **`unsafe`**: the smallest possible block, preceded by `// SAFETY:` saying why the call is sound. **`lint`**
+- **Hot path** (capture, encoding, send, receive, decode, render): no allocation per packet and no lock shared with the UI; buffers are reused.
+- **Tests**: the logic (protocol, reassembly, FEC, encryption, audio jitter) is tested with no system or hardware. The end-to-end test sends a test-pattern stream through real loopback sockets.
 
-## Textes et journaux
+## Text and logs
 
-- **Textes affichés** : le Rust n'en affiche pas ; il rend des codes d'erreur (`kind`) que le front traduit.
-- **Journaux** : `log::error!`, `warn!`, `info!`, `debug!`, **en anglais**, une phrase qui commence par une majuscule, sans point final : `log::info!("Connecting to {name:?}")`. Une valeur citée l'est avec `{:?}`, qui l'écrit entre guillemets droits. On dit `host` et `client`, jamais `PC`, `Mac` ni `server` dans un message.
-- **Niveaux** : `error` quand une fonction attendue échoue (flux interrompu, fichier non enregistré), `warn` pour un repli ou une dégradation (son coupé, réglage refusé), `info` pour les étapes d'une session (connexion, format négocié, fin), `debug` pour le détail utile au diagnostic. Rien par image ni par paquet au-dessus de `debug`.
-- **Format** : `miroar-logging` écrit `2026-12-17 10:45:47.123 INFO  capture    Capturing display 0` (heure locale, niveau et module alignés) dans `host-AAAA-MM-JJ.log` ou `client-AAAA-MM-JJ.log` : `%LOCALAPPDATA%\Miroar\logs` sous Windows, `~/Library/Logs/Miroar` sous macOS. `MIROAR_LOG=debug` montre le détail.
+- **Displayed text**: the Rust shows none; it returns error codes (`kind`) that the front end translates.
+- **Logs**: `log::error!`, `warn!`, `info!`, `debug!`, **in English**, a sentence that starts with a capital letter, with no final period: `log::info!("Connecting to {name:?}")`. A quoted value uses `{:?}`, which writes it between straight quotes. Say `host` and `client`, never `PC`, `Mac` or `server` in a message.
+- **Levels**: `error` when an expected function fails (stream interrupted, file not saved), `warn` for a fallback or a degradation (sound cut, setting refused), `info` for the steps of a session (connection, negotiated format, end), `debug` for detail useful to a diagnosis. Nothing per frame or per packet above `debug`.
+- **Format**: `miroar-logging` writes `2026-12-17 10:45:47.123 INFO  capture    Capturing display 0` (local time, level and module aligned) to `host-YYYY-MM-DD.log` or `client-YYYY-MM-DD.log`: `%LOCALAPPDATA%\Miroar\logs` on Windows, `~/Library/Logs/Miroar` on macOS. `MIROAR_LOG=debug` shows the detail.
 
-## Commentaires
+## Comments
 
-Les règles d'[`AGENTS.md`](../../AGENTS.md) s'appliquent : par défaut, pas de commentaire. En Rust en particulier :
+The rules of [`AGENTS.md`](../../AGENTS.md) apply: no comment by default, and in English. In Rust in particular:
 
-- `//!` en tête d'un module : son rôle et ce qui ne se voit pas dans le code (contrainte d'un système, choix d'architecture), en quelques lignes.
-- `///` sur un élément public seulement quand son nom ne suffit pas : unité, cas limite, contrainte d'appel.
-- `// SAFETY:` devant chaque `unsafe`, toujours.
-- Pas de commentaire qui paraphrase le code, nomme un champ déjà clair ou raconte l'historique.
+- `//!` at the top of a module: its role and what the code does not show (a system constraint, an architecture choice), in a few lines.
+- `///` on a public item only when its name is not enough: unit, edge case, calling constraint.
+- `// SAFETY:` before every `unsafe`, always.
+- No comment that paraphrases the code, names a field that is already clear, or tells the history.

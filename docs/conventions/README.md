@@ -1,38 +1,38 @@
-# Conventions de code de Miroar
+# Miroar code conventions
 
-Comment on écrit Miroar : le Rust (protocole, serveur, cœur du client, app Tauri) et le front Vue de la fenêtre principale. Ces conventions s'appliquent à tout code écrit ou modifié, par un humain comme par un agent de code (Claude, Codex, Copilot, Gemini…). Les agents y arrivent par [`AGENTS.md`](../../AGENTS.md), à la racine du dépôt, qui contient les règles communes et dit quel fichier lire selon ce qu'on modifie.
+How Miroar is written: the Rust (protocol, logs, updates, server, client core, Tauri app) and the Vue front end of the main window. These conventions apply to any code written or changed, by a human or by a coding agent (Claude, Codex, Copilot, Gemini…). Agents get here through [`AGENTS.md`](../../AGENTS.md), at the repository root, which holds the shared rules and says which file to read depending on what is changed.
 
-Ces conventions sont celles de Baskul (`StarbreakersNet/baskul`), elles-mêmes reprises du site des Starbreakers : les exemples de code de [`composants.md`](composants.md) et [`wrappers.md`](wrappers.md) viennent de Baskul.
+These conventions are Baskul's (`StarbreakersNet/baskul`), themselves taken from the Starbreakers website: the code examples in [`components.md`](components.md) and [`wrappers.md`](wrappers.md) come from Baskul.
 
-Les règles marquées **`lint`** sont vérifiées automatiquement : par `yarn lint` pour le front (config dans `app/eslint.config.ts`, et `app/scripts/check-names.mjs` pour les noms de fichiers), par `cargo clippy` pour le Rust. Inutile de les surveiller en relecture. Les autres relèvent de la relecture. Pour faire évoluer une règle : une PR qui modifie ces fichiers (et le lint si besoin), comme pour le reste du code.
+Rules marked **`lint`** are checked automatically: by `yarn lint` for the front end (config in `app/eslint.config.ts`, and `app/scripts/check-names.mjs` for file names), by `cargo clippy` for the Rust. No need to watch them in review. The others are for review. To change a rule: a PR that changes these files (and the lint if needed), like for the rest of the code.
 
-## Sommaire
+## Contents
 
-- [Règles communes](../../AGENTS.md) : nommage, langue et commentaires, tableau "À éviter"
-- [Rust](rust.md) : protocole, serveur, cœur du client, app Tauri
-- [Écrire un composant](composants.md) : anatomie, script, chargements, template
-- [Wrappers `components/c/`](wrappers.md)
+- [Shared rules](../../AGENTS.md): naming, language and comments, the "Avoid" table
+- [Rust](rust.md): protocol, logs, updates, server, client core, Tauri app
+- [Writing a component](components.md): anatomy, script, loaders, template
+- [`components/c/` wrappers](wrappers.md)
 - [Styles](styles.md)
-- [Organisation du front](organisation.md) : dossiers de `app/src/`, stores, composables et `utils/`
-- [Commits et PR](commits.md) : Conventional Commits
+- [Front-end organization](organization.md): `app/src/` folders, stores, composables and `utils/`
+- [Commits and PRs](commits.md): Conventional Commits
 
-## Outils
+## Tools
 
-| Commande | Rôle |
+| Command | Role |
 |---|---|
-| `yarn format` (dans `app/`) | Prettier sur `src/` : indentation, guillemets, retours à la ligne |
-| `yarn lint` (dans `app/`) | oxlint et ESLint, avec correction automatique de ce qui peut l'être, puis les noms de fichiers |
-| `yarn type-check` (dans `app/`) | `vue-tsc` sur tout le front |
-| `yarn test` (dans `app/`) | Tests du front (`app/tests/`) : `utils/`, cohérence des traductions |
-| `cargo fmt --all` | Mise en forme du Rust (`rustfmt.toml`) |
-| `cargo clippy --workspace --all-targets -- -D warnings` | Lint du Rust (l'app Tauri demande WebKitGTK sous Linux) |
-| `cargo test --workspace` | Tests, dont un test de bout en bout du flux en boucle locale |
-| `./scripts/xcheck.sh` | Vérification du code Windows et macOS depuis Linux |
-| `node scripts/check-commits.mjs origin/main HEAD` | Messages des commits de la branche (Conventional Commits) |
+| `yarn format` (in `app/`) | Prettier on `src/`: indentation, quotes, line breaks |
+| `yarn lint` (in `app/`) | oxlint and ESLint, with automatic fixes where possible, then file names |
+| `yarn type-check` (in `app/`) | `vue-tsc` on the whole front end |
+| `yarn test` (in `app/`) | Front-end tests (`app/tests/`): `utils/`, translation consistency |
+| `cargo fmt --all` | Rust formatting (`rustfmt.toml`) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Rust lint (the Tauri app needs WebKitGTK on Linux) |
+| `cargo test --workspace` | Tests, including an end-to-end stream test over loopback |
+| `./scripts/xcheck.sh` | Windows and macOS code checked from Linux |
+| `node scripts/check-commits.mjs origin/main HEAD` | Commit messages of the branch (Conventional Commits) |
 
-**Avant d'ouvrir une PR** : ces commandes, sans nouvelle erreur ni nouvel avertissement dans les fichiers touchés. La CI (workflow `checks`) refait ces vérifications quand une PR est prête à relire (pas en brouillon, pour ménager le quota d'Actions), et toute erreur la fait échouer.
+**Before opening a PR**: these commands, with no new error or warning in the files touched. CI (the `checks` workflow) runs them again when a PR is ready for review (not as a draft, to spare the Actions quota), and any error fails it.
 
-La mise en forme ne se discute pas en relecture : Prettier (`app/.prettierrc.yaml` : 2 espaces, guillemets doubles, points-virgules, 100 colonnes) et `rustfmt` décident. Dans l'IDE :
+Formatting is not discussed in review: Prettier (`app/.prettierrc.yaml`: 2 spaces, double quotes, semicolons, 100 columns) and `rustfmt` decide. In the IDE:
 
-- **WebStorm / IntelliJ / RustRover** : *Settings › Languages & Frameworks › JavaScript › Prettier* : "Automatic configuration" et "Run on save" ; *› Code Quality Tools › ESLint* : "Automatic configuration" et "Run eslint --fix on save" ; *Rust › Rustfmt* : "Run rustfmt on save".
-- **VS Code** : extensions *Vue - Official*, *ESLint*, *Prettier* et *rust-analyzer*, avec "Format on save".
+- **WebStorm / IntelliJ / RustRover**: *Settings › Languages & Frameworks › JavaScript › Prettier*: "Automatic configuration" and "Run on save"; *› Code Quality Tools › ESLint*: "Automatic configuration" and "Run eslint --fix on save"; *Rust › Rustfmt*: "Run rustfmt on save".
+- **VS Code**: the *Vue - Official*, *ESLint*, *Prettier* and *rust-analyzer* extensions, with "Format on save".

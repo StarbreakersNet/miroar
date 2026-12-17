@@ -474,8 +474,14 @@ fn finish(
     let device = &target.gpu.device;
     let layout = target.layout(sampling)?;
     let surface_format = VideoSurface::of(sampling.0, sampling.1);
-    let converter =
-        Converter::for_video(device, &target.gpu.context, layout, surface_format, target.color_path(sampling.1))?;
+    let converter = Converter::for_video(
+        device,
+        &target.gpu.context,
+        target.source,
+        layout,
+        surface_format,
+        target.color_path(sampling.1),
+    )?;
     let (width, height) = (u32::from(align(target.width)), u32::from(align(target.height)));
     let input = convert::encoder_texture(device, width, height, surface_format)?;
     let is_render_target = surface_format != VideoSurface::Y410;

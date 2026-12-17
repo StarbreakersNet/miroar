@@ -9,7 +9,9 @@ mod cuda;
 mod cursor;
 mod d3d;
 mod display;
+mod displays;
 mod dll;
+pub mod dpapi;
 mod nvenc;
 #[allow(
     clippy::all,
@@ -36,23 +38,28 @@ mod video;
 #[allow(clippy::undocumented_unsafe_blocks, reason = "bindgen output")]
 mod vpl_sys;
 
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{HostDisplay, VideoFormat};
 
 use crate::media::{AudioStream, MediaBackend, MediaError, VideoStream};
 
 pub struct WindowsBackend {
-    display: u32,
+    /// Index of the default display, in DXGI order.
+    default_display: u32,
 }
 
 impl WindowsBackend {
-    pub fn new(display: u32) -> Self {
-        Self { display }
+    pub fn new(default_display: u32) -> Self {
+        Self { default_display }
     }
 }
 
 impl MediaBackend for WindowsBackend {
-    fn open_video(&self, requested: &VideoFormat) -> Result<Box<dyn VideoStream>, MediaError> {
-        Ok(Box::new(video::WindowsVideo::open(self.display, requested)?))
+    fn displays(&self) -> Vec<HostDisplay> {
+        displays::list()
+    }
+
+    fn open_video(&self, requested: &VideoFormat, display: Option<&str>) -> Result<Box<dyn VideoStream>, MediaError> {
+        Ok(Box::new(video::WindowsVideo::open(display, self.default_display, requested)?))
     }
 
     fn open_audio(&self) -> Result<Box<dyn AudioStream>, MediaError> {

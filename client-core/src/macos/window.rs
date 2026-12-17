@@ -13,16 +13,17 @@ use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSEvent, NSResponder, NSScreen, NSView, NSWindow, NSWindowCollectionBehavior,
-    NSWindowStyleMask, NSWindowWillCloseNotification,
+    NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResizeNotification, NSWindowStyleMask,
+    NSWindowWillCloseNotification,
 };
 use objc2_core_foundation::{CFString, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGColor;
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject, NSRect, NSString};
-use objc2_quartz_core::{CAAutoresizingMask, CALayer, CAMetalLayer, CATextLayer, CATransaction};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSRect, NSString};
+use objc2_quartz_core::{CAAutoresizingMask, CALayer, CAMetalLayer, CATextLayer, CATransaction, kCAFilterNearest};
 
 use super::render::{Device, Output, configure_layer};
 use crate::placement::{self, Rect, Screen};
-use crate::platform::{OutputError, WindowMode, WindowOptions, WindowPlacement};
+use crate::platform::{OutputError, Scaling, WindowMode, WindowOptions, WindowPlacement};
 
 /// The stream has no translatable title: it is the app's name.
 const TITLE: &str = "Miroar";
@@ -68,10 +69,12 @@ define_class!(
     }
 );
 
+type Observer = Retained<ProtocolObject<dyn NSObjectProtocol>>;
+
 pub struct StreamWindow {
     window: Retained<NativeWindow>,
     stats: Retained<CATextLayer>,
-    observer: Retained<ProtocolObject<dyn NSObjectProtocol>>,
+    observers: Vec<Observer>,
     /// Maximum refresh rate of the display at opening.
     pub display_hz: Option<u32>,
 }
@@ -90,28 +93,37 @@ impl StreamWindow {
         let style = style_mask(options.mode);
         let content = content_rect(mtm, &screen, options, output, style);
         let window = new_window(mtm, content, style);
-        configure_window(&window, options.mode, output);
+        configure_window(&window, options, output);
 
+        let container = CALayer::new();
+        container.setFrame(CGRect::new(CGPoint::ZERO, content.size));
+        container.setBackgroundColor(Some(&CGColor::new_srgb(0.0, 0.0, 0.0, 1.0)));
+        container.setMasksToBounds(true);
         let layer = CAMetalLayer::new();
         configure_layer(&layer, device, output);
-        layer.setFrame(CGRect::new(CGPoint::ZERO, content.size));
-        layer.setAutoresizingMask(CAAutoresizingMask::LayerWidthSizable | CAAutoresizingMask::LayerHeightSizable);
+        set_filter(&layer, options.scaling);
+        container.addSublayer(&layer);
         let stats = stats_layer(window.backingScaleFactor(), content.size.height);
         stats.setHidden(!options.show_stats);
-        layer.addSublayer(&stats);
+        container.addSublayer(&stats);
 
         let view = NSView::initWithFrame(mtm.alloc(), NSRect::new(CGPoint::ZERO, content.size));
-        view.setLayer(Some(&layer));
+        view.setLayer(Some(&container));
         view.setWantsLayer(true);
         window.setContentView(Some(&view));
 
         remember_frame(&window, options, output);
-        let observer = observe_close(&window, is_closed);
+        let picture = Picture { layer: layer.clone(), output, scaling: options.scaling };
+        picture.place(&window);
+        // SAFETY: AppKit constants, valid for the whole run.
+        let resized = unsafe { [NSWindowDidResizeNotification, NSWindowDidChangeBackingPropertiesNotification] };
+        let mut observers = vec![observe_close(&window, is_closed)];
+        observers.extend(resized.into_iter().map(|name| observe_resize(&window, picture.clone(), name)));
         window.makeKeyAndOrderFront(None);
         if options.mode == WindowMode::Fullscreen {
             window.toggleFullScreen(None);
         }
-        Ok((Self { window, stats, observer, display_hz }, layer))
+        Ok((Self { window, stats, observers, display_hz }, layer))
     }
 
     pub fn show_stats(&self, text: &str) {
@@ -137,8 +149,10 @@ impl StreamWindow {
 impl Drop for StreamWindow {
     fn drop(&mut self) {
         let center = NSNotificationCenter::defaultCenter();
-        // SAFETY: `observer` was returned by `addObserverForName:…` of this same center.
-        unsafe { center.removeObserver(self.observer.as_ref()) };
+        for observer in &self.observers {
+            // SAFETY: `observer` was returned by `addObserverForName:…` of this same center.
+            unsafe { center.removeObserver(observer.as_ref()) };
+        }
         self.window.close();
     }
 }
@@ -169,8 +183,15 @@ fn content_rect(
         visible: rect(screen.visibleFrame()),
         scale: screen.backingScaleFactor(),
     };
-    let content =
-        placement::content_rect(&screen, output.width, output.height, options.mode, options.placement, title_bar);
+    let content = placement::content_rect(
+        &screen,
+        output.width,
+        output.height,
+        options.mode,
+        options.placement,
+        options.scaling,
+        title_bar,
+    );
     NSRect::new(CGPoint::new(content.x, content.y), CGSize::new(content.width, content.height))
 }
 
@@ -183,7 +204,10 @@ fn remember_frame(window: &NSWindow, options: &WindowOptions, output: Output) {
         WindowMode::Borderless => FRAME_NAME_BORDERLESS,
     };
     let name = NSString::from_str(name);
-    if options.placement == WindowPlacement::Remembered && window.setFrameUsingName(&name) {
+    if options.placement == WindowPlacement::Remembered
+        && window.setFrameUsingName(&name)
+        && options.scaling == Scaling::Fit
+    {
         keep_aspect(window, output);
     }
     window.setFrameAutosaveName(&name);
@@ -218,14 +242,17 @@ fn new_window(mtm: MainThreadMarker, content: NSRect, style: NSWindowStyleMask) 
     }
 }
 
-fn configure_window(window: &NSWindow, mode: WindowMode, output: Output) {
+/// Fit keeps the window to the stream's proportions; the other modes let it take any shape.
+fn configure_window(window: &NSWindow, options: &WindowOptions, output: Output) {
     // SAFETY: the window is kept by `StreamWindow`; AppKit must not release it on close.
     unsafe { window.setReleasedWhenClosed(false) };
     window.setTitle(&NSString::from_str(TITLE));
     window.setBackgroundColor(Some(&NSColor::blackColor()));
-    window.setContentAspectRatio(CGSize::new(f64::from(output.width), f64::from(output.height)));
-    window.setMovableByWindowBackground(mode == WindowMode::Borderless);
-    window.setHasShadow(mode != WindowMode::Borderless);
+    if options.scaling == Scaling::Fit {
+        window.setContentAspectRatio(CGSize::new(f64::from(output.width), f64::from(output.height)));
+    }
+    window.setMovableByWindowBackground(options.mode == WindowMode::Borderless);
+    window.setHasShadow(options.mode != WindowMode::Borderless);
     window.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenPrimary);
 }
 
@@ -249,8 +276,69 @@ fn stats_layer(scale: CGFloat, height: CGFloat) -> Retained<CATextLayer> {
     layer
 }
 
+/// Sharp pixels when they are shown whole.
+fn set_filter(layer: &CAMetalLayer, scaling: Scaling) {
+    if matches!(scaling, Scaling::Integer | Scaling::Native) {
+        // SAFETY: Core Animation constant, valid for the whole run.
+        let nearest = unsafe { kCAFilterNearest };
+        layer.setMagnificationFilter(nearest);
+        layer.setMinificationFilter(nearest);
+    }
+}
+
+/// The Metal layer inside the window's content, placed according to the scaling mode.
+#[derive(Clone)]
+struct Picture {
+    layer: Retained<CAMetalLayer>,
+    output: Output,
+    scaling: Scaling,
+}
+
+impl Picture {
+    fn place(&self, window: &NSWindow) {
+        let content = window.contentRectForFrameRect(window.frame()).size;
+        let scale = window.backingScaleFactor();
+        let rect = placement::image_rect(
+            content.width,
+            content.height,
+            scale,
+            self.output.width,
+            self.output.height,
+            self.scaling,
+        );
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        self.layer.setFrame(CGRect::new(CGPoint::new(rect.x, rect.y), CGSize::new(rect.width, rect.height)));
+        // The drawable keeps the stream's pixels, whatever the layer's size.
+        self.layer.setDrawableSize(CGSize::new(f64::from(self.output.width), f64::from(self.output.height)));
+        CATransaction::commit();
+    }
+}
+
+/// The picture follows the window's size (resize, fullscreen) and its display's pixel density.
+fn observe_resize(window: &NativeWindow, picture: Picture, name: &NSNotificationName) -> Observer {
+    let block = RcBlock::new(move |notification: std::ptr::NonNull<NSNotification>| {
+        // SAFETY: AppKit hands a valid notification for the duration of the call.
+        let notification = unsafe { notification.as_ref() };
+        if let Some(window) = notification.object().and_then(|object| object.downcast::<NSWindow>().ok()) {
+            picture.place(&window);
+        }
+    });
+    let object: &AnyObject = window;
+    // SAFETY: the block only moves layers, on the main queue where AppKit posts window notifications;
+    // it is removed in `StreamWindow::drop`.
+    unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(name),
+            Some(object),
+            None,
+            &block,
+        )
+    }
+}
+
 /// `is_closed` turns true when the window closes, by the user or by the app.
-fn observe_close(window: &NativeWindow, is_closed: Arc<AtomicBool>) -> Retained<ProtocolObject<dyn NSObjectProtocol>> {
+fn observe_close(window: &NativeWindow, is_closed: Arc<AtomicBool>) -> Observer {
     let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
         is_closed.store(true, Ordering::Release);
     });

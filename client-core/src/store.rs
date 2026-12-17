@@ -1,19 +1,19 @@
 //! Known hosts, pairings and identity of this client, in the app's data folder.
 //!
-//! The pairing secret is stored in plain text there, readable by the client's user
-//! only: the Keychain would be safer, it is a planned
-//! improvement.
+//! The pairing secret is stored in plain text there, in a file readable by its owner
+//! only: the Keychain would be safer, it is a planned improvement.
 
 use std::fs;
+use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use miroar_protocol::crypto::{self, Key};
 use miroar_protocol::handshake::Identity;
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{HostDisplay, VideoFormat};
 use serde::{Deserialize, Serialize};
 
-use crate::platform::{DEFAULT_HDR_PEAK_NITS, WindowMode, WindowOptions, WindowPlacement};
+use crate::platform::{DEFAULT_HDR_PEAK_NITS, Scaling, WindowMode, WindowOptions, WindowPlacement};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +24,15 @@ struct StoredHost {
     server_id: Option<String>,
     #[serde(default)]
     secret: Option<String>,
+    /// The host's displays at the last connection.
+    #[serde(default)]
+    displays: Vec<HostDisplay>,
+    /// Display chosen by the user.
+    #[serde(default)]
+    display: Option<String>,
+    /// Display watched at the last connection.
+    #[serde(default)]
+    last_display: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -55,6 +64,7 @@ impl Default for StreamSettings {
                 placement: WindowPlacement::Remembered,
                 show_stats: true,
                 hdr_peak_nits: DEFAULT_HDR_PEAK_NITS,
+                scaling: Scaling::default(),
             },
             audio: true,
             parity_percent: 10,
@@ -68,7 +78,13 @@ impl Default for StreamSettings {
 pub struct HostEntry {
     pub name: String,
     pub address: SocketAddr,
+    /// Known once paired, or when added from the local network.
+    pub server_id: Option<String>,
     pub is_paired: bool,
+    /// Known after a first connection.
+    pub displays: Vec<HostDisplay>,
+    /// The chosen display, otherwise the last one watched.
+    pub display: Option<String>,
 }
 
 pub struct ClientStore {
@@ -101,17 +117,53 @@ impl ClientStore {
         self.state
             .hosts
             .iter()
-            .map(|host| HostEntry { name: host.name.clone(), address: host.address, is_paired: host.secret.is_some() })
+            .map(|host| HostEntry {
+                name: host.name.clone(),
+                address: host.address,
+                server_id: host.server_id.clone(),
+                is_paired: host.secret.is_some(),
+                displays: host.displays.clone(),
+                display: host.display.clone().or_else(|| host.last_display.clone()),
+            })
             .collect()
     }
 
     /// Adds a host, or renames it if already known at this address (its pairing is kept).
-    pub fn add_host(&mut self, name: &str, address: SocketAddr) {
+    /// `server_id`: announced on the local network, it recognizes the host there.
+    pub fn add_host(&mut self, name: &str, address: SocketAddr, server_id: Option<&str>) {
         match self.state.hosts.iter_mut().find(|host| host.address == address) {
-            Some(host) => host.name = name.to_owned(),
-            None => self.state.hosts.push(StoredHost { name: name.to_owned(), address, server_id: None, secret: None }),
+            Some(host) => {
+                host.name = name.to_owned();
+                if host.secret.is_none() {
+                    host.server_id = server_id.map(str::to_owned).or(host.server_id.take());
+                }
+            }
+            None => self.state.hosts.push(StoredHost {
+                name: name.to_owned(),
+                address,
+                server_id: server_id.map(str::to_owned),
+                secret: None,
+                displays: Vec::new(),
+                display: None,
+                last_display: None,
+            }),
         }
         self.persist();
+    }
+
+    /// The host answered at a new address (new DHCP lease, other network card): its entry, pairing
+    /// included, moves there. Refused if another entry already has that address.
+    pub fn move_host(&mut self, from: SocketAddr, to: SocketAddr) -> bool {
+        if self.find(to).is_some() {
+            return false;
+        }
+        let Some(host) = self.state.hosts.iter_mut().find(|host| host.address == from) else {
+            return false;
+        };
+        log::info!("Host {:?} moved from {from} to {to}", host.name);
+        host.address = to;
+        self.persist();
+        true
     }
 
     pub fn remove_host(&mut self, address: SocketAddr) {
@@ -123,6 +175,10 @@ impl ClientStore {
         self.find(address).map(|host| host.name.clone())
     }
 
+    pub fn server_id(&self, address: SocketAddr) -> Option<String> {
+        self.find(address)?.server_id.clone()
+    }
+
     pub fn secret(&self, address: SocketAddr) -> Option<Key> {
         self.find(address)?.secret.as_deref().and_then(parse_hex)
     }
@@ -131,6 +187,26 @@ impl ClientStore {
         if let Some(host) = self.state.hosts.iter_mut().find(|host| host.address == address) {
             host.server_id = Some(server_id.to_owned());
             host.secret = Some(hex(secret));
+            self.persist();
+        }
+    }
+
+    /// Display to watch on this host; `None`: the host's default one.
+    pub fn chosen_display(&self, address: SocketAddr) -> Option<String> {
+        self.find(address)?.display.clone()
+    }
+
+    pub fn choose_display(&mut self, address: SocketAddr, display: Option<String>) {
+        if let Some(host) = self.find_mut(address) {
+            host.display = display;
+            self.persist();
+        }
+    }
+
+    pub fn save_displays(&mut self, address: SocketAddr, displays: Vec<HostDisplay>, watched: Option<String>) {
+        if let Some(host) = self.find_mut(address) {
+            host.displays = displays;
+            host.last_display = watched;
             self.persist();
         }
     }
@@ -155,18 +231,36 @@ impl ClientStore {
         self.state.hosts.iter().find(|host| host.address == address)
     }
 
+    fn find_mut(&mut self, address: SocketAddr) -> Option<&mut StoredHost> {
+        self.state.hosts.iter_mut().find(|host| host.address == address)
+    }
+
     fn persist(&self) {
         let Some(path) = &self.path else {
             return;
         };
-        let written = path
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(path, serde_json::to_vec_pretty(&self.state).unwrap_or_default()));
-        if let Err(error) = written {
+        if let Err(error) = write_private(path, &serde_json::to_vec_pretty(&self.state).unwrap_or_default()) {
             log::error!("Cannot save {path:?}: {error}");
         }
     }
+}
+
+/// Written aside then renamed, so a crash never leaves half a file; readable by this user only.
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let temp = path.with_extension("json.tmp");
+    let mut file = fs::File::create(&temp)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&temp, path)
 }
 
 fn read_state(path: &Path) -> Option<StoredState> {
@@ -200,20 +294,64 @@ mod tests {
     #[test]
     fn renaming_keeps_the_pairing() {
         let mut store = ClientStore::open(None);
-        store.add_host("PC", address());
+        store.add_host("PC", address(), None);
         store.save_pairing(address(), "server", &[3; 32]);
-        store.add_host("Gaming host", address());
-        assert_eq!(store.hosts(), [HostEntry { name: "Gaming host".into(), address: address(), is_paired: true }]);
+        store.add_host("Gaming host", address(), Some("other"));
+        assert_eq!(
+            store.hosts(),
+            [HostEntry {
+                name: "Gaming host".into(),
+                address: address(),
+                server_id: Some("server".into()),
+                is_paired: true,
+                displays: Vec::new(),
+                display: None,
+            }]
+        );
         assert_eq!(store.secret(address()), Some([3; 32]));
         store.forget_pairing(address());
         assert_eq!(store.secret(address()), None);
     }
 
     #[test]
+    fn a_moved_host_keeps_its_pairing() {
+        let mut store = ClientStore::open(None);
+        let moved: SocketAddr = "192.168.1.42:47300".parse().unwrap();
+        store.add_host("Gaming host", address(), Some("server"));
+        store.save_pairing(address(), "server", &[3; 32]);
+        assert!(store.move_host(address(), moved));
+        assert_eq!(store.secret(moved), Some([3; 32]));
+        assert_eq!(store.server_id(moved).as_deref(), Some("server"));
+        store.add_host("Other", address(), None);
+        assert!(!store.move_host(moved, address()));
+    }
+
+    #[test]
+    fn the_chosen_display_wins_over_the_last_one_watched() {
+        let mut store = ClientStore::open(None);
+        store.add_host("Gaming host", address(), None);
+        let display = |id: &str| HostDisplay {
+            id: id.into(),
+            name: String::new(),
+            resolution: VideoFormat::default().resolution,
+            refresh_hz: Some(165),
+            is_primary: id == "main",
+            is_hdr: false,
+            can_stream: true,
+        };
+        store.save_displays(address(), vec![display("main"), display("side")], Some("main".into()));
+        assert_eq!(store.hosts()[0].display.as_deref(), Some("main"));
+        assert_eq!(store.chosen_display(address()), None);
+        store.choose_display(address(), Some("side".into()));
+        assert_eq!(store.hosts()[0].display.as_deref(), Some("side"));
+        assert_eq!(store.hosts()[0].displays.len(), 2);
+    }
+
+    #[test]
     fn persists_identity_and_hosts() {
         let path = std::env::temp_dir().join(format!("miroar-client-{}.json", hex(&crypto::random_bytes::<4>())));
         let mut store = ClientStore::open(Some(path.clone()));
-        store.add_host("PC", address());
+        store.add_host("PC", address(), None);
         let mut settings = StreamSettings::default();
         settings.window.mode = WindowMode::Fullscreen;
         settings.format.fps = 120;
@@ -223,6 +361,11 @@ mod tests {
         assert_eq!(reopened.hosts().len(), 1);
         assert_eq!(reopened.settings().window.mode, WindowMode::Fullscreen);
         assert_eq!(reopened.settings().format.fps, 120);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         fs::remove_file(path).unwrap();
     }
 
@@ -236,6 +379,7 @@ mod tests {
         let older: StreamSettings =
             serde_json::from_str(r#"{"window":{"mode":"windowed","placement":"center","showStats":false}}"#).unwrap();
         assert_eq!(older.window.hdr_peak_nits, DEFAULT_HDR_PEAK_NITS);
+        assert_eq!(older.window.scaling, Scaling::Fit);
         let out_of_range = WindowOptions { hdr_peak_nits: 20, ..WindowOptions::default() };
         assert_eq!(out_of_range.hdr_peak_nits(), 100);
     }

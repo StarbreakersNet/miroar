@@ -8,6 +8,7 @@ use miroar_protocol::video::VideoFormat;
 use miroar_server::check;
 use miroar_server::config::ServerConfig;
 use miroar_server::control::Server;
+use miroar_server::discovery;
 use miroar_server::media::MediaBackend;
 use miroar_server::store::ServerStore;
 use miroar_server::test_pattern::TestPatternBackend;
@@ -64,6 +65,8 @@ fn run() -> Result<(), String> {
     let show_pin = Arc::new(|pin: &str| {
         log::warn!("Pairing code to enter on the client: {pin}");
     });
+    let _announcement =
+        config.announce.then(|| discovery::announce(&config.display_name(), store.server_id(), config.port)).flatten();
     let server = Arc::new(Server::new(config, backend, store, show_pin));
     if auto_update {
         update::start(server.clone());
@@ -86,6 +89,9 @@ fn bind(port: u16) -> Result<TcpListener, String> {
 
 /// Without a client: capture, encoding and audio for a few seconds, then a report.
 fn run_check(backend: &dyn MediaBackend) -> Result<(), String> {
+    for display in backend.displays() {
+        log::info!("Display {:?}: {display:?}", display.name);
+    }
     // HDR requested: the server only keeps it if Windows shows this display in HDR.
     let requested = VideoFormat { hdr: true, ..VideoFormat::default() };
     log::info!("Checking video, requested format: {requested:?}");

@@ -6,7 +6,11 @@
       "logs": "Logs"
     },
     "hosts": {
-      "addTitle": "Add a host",
+      "discoveredTitle": "On the local network",
+      "searching": "Looking for Miroar hosts on the local network… Hosts already added do not show here.",
+      "incompatible": "Version {version} is not compatible: update the host or the client",
+      "addTitle": "Add a host by its address",
+      "addHelp": "For a host that does not show on the local network: remotely through a VPN, or on another subnet.",
       "name": "Name",
       "namePlaceholder": "Gaming PC",
       "address": "IP address",
@@ -14,14 +18,21 @@
       "add": "Add",
       "remove": "Remove",
       "watch": "Watch",
-      "empty": "No host yet: add the computer running the Miroar server.",
+      "empty": "No host yet: add the computer running the Miroar server below.",
       "watching": "Watching",
       "paired": "Paired",
-      "notPaired": "Not paired yet"
+      "notPaired": "Not paired yet",
+      "onLocalNetwork": "On the local network",
+      "display": "Display",
+      "displayUnnamed": "Unnamed display",
+      "displayPrimary": "primary",
+      "displayUnsupported": "graphics card not supported"
     },
     "settings": {
       "formatTitle": "Video stream",
-      "resolution": "Resolution",
+      "resolution": "Maximum resolution",
+      "resolutionNative": "Native (the host display's)",
+      "resolutionHelp": "A larger host display is reduced by the host before sending, keeping its proportions: less bitrate, softer picture. Never enlarged.",
       "fps": "Frames per second",
       "chroma": "Color",
       "chroma444": "4:4:4 (sharp text)",
@@ -56,13 +67,29 @@
       "fpsValue": "{fps} fps",
       "interfaceTitle": "Interface",
       "language": "Language",
-      "systemLanguage": "System language"
+      "systemLanguage": "System language",
+      "scalingLabel": "Picture scaling",
+      "scaling": {
+        "fit": "Fit",
+        "fill": "Fill",
+        "stretch": "Stretch",
+        "integer": "Integer",
+        "native": "1:1"
+      },
+      "scalingHelp": {
+        "fit": "The whole picture, as large as possible, with black bars if the proportions differ. The window keeps the stream's proportions.",
+        "fill": "The picture covers the whole window, the edges that overflow are cut off. On half of the screen, the window takes the whole half.",
+        "stretch": "The picture covers the whole window, deformed. On half of the screen, the window takes the whole half.",
+        "integer": "Each host pixel becomes 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2). Black bars around.",
+        "native": "One host pixel per screen pixel, no scaling. The edges are cut off if the picture is larger than the window."
+      }
     },
     "errors": {
       "invalidAddress": "Invalid address: \"{address}\"",
       "unknown": "Unexpected error with \"{address}\"",
       "unreachable": "Can't reach \"{address}\": is the Miroar server running?",
       "wrongPin": "Wrong code",
+      "pairingLocked": "\"{address}\" is not accepting pairing right now (too many wrong codes, or another pairing in progress): try again in a few minutes",
       "notPaired": "This client is no longer paired with \"{address}\": try again to pair it",
       "busy": "\"{address}\" is already streaming to another client",
       "authFailed": "Authentication with \"{address}\" failed: try again to pair it",

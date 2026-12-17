@@ -34,6 +34,23 @@ pub enum WindowPlacement {
     Remembered,
 }
 
+/// How the picture fills the window when their sizes differ (the window never deforms it unless asked).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scaling {
+    /// As large as possible, whole, with black bars.
+    #[default]
+    Fit,
+    /// Covers the window, edges cut off.
+    Fill,
+    /// Covers the window, deformed.
+    Stretch,
+    /// The largest whole multiple of the stream's pixels that fits: sharp pixels.
+    Integer,
+    /// One stream pixel per screen pixel, edges cut off if it does not fit.
+    Native,
+}
+
 /// Peak announced to the client system for an HDR stream: the HDR10 default.
 pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
 pub const HDR_PEAK_RANGE_NITS: (u16, u16) = (100, 10000);
@@ -49,6 +66,8 @@ pub struct WindowOptions {
     /// display's own peak; above it, it compresses highlights to fit them.
     #[serde(default = "default_hdr_peak_nits")]
     pub hdr_peak_nits: u16,
+    #[serde(default)]
+    pub scaling: Scaling,
 }
 
 impl WindowOptions {
@@ -64,6 +83,7 @@ impl Default for WindowOptions {
             placement: WindowPlacement::default(),
             show_stats: false,
             hdr_peak_nits: DEFAULT_HDR_PEAK_NITS,
+            scaling: Scaling::default(),
         }
     }
 }

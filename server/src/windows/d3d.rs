@@ -7,11 +7,12 @@ use windows::Win32::Graphics::Direct3D11::{
     ID3D11Multithread,
 };
 use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, DXGI_ADAPTER_DESC1, IDXGIAdapter, IDXGIAdapter1, IDXGIDevice, IDXGIFactory1, IDXGIOutput1,
+    CreateDXGIFactory1, DXGI_ADAPTER_DESC1, IDXGIAdapter, IDXGIDevice, IDXGIFactory1, IDXGIOutput1,
 };
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::core::Interface;
 
+use super::displays;
 use super::dll::Library;
 
 use crate::media::MediaError;
@@ -61,62 +62,79 @@ pub struct Gpu {
     pub context: ID3D11DeviceContext,
     /// Miroar's work goes ahead of other programs' on the GPU.
     pub has_priority: bool,
+    /// [`miroar_protocol::video::HostDisplay::id`] of the captured display.
+    pub display_id: String,
 }
 
 pub fn capture_error(call: &'static str) -> impl Fn(windows::core::Error) -> MediaError {
     move |error| MediaError::Capture(format!("{call}: {error}"))
 }
 
-/// `display`: index of the display, across all GPUs, in DXGI order.
-pub fn open(display: u32) -> Result<Gpu, MediaError> {
-    // SAFETY: no precondition.
-    let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.map_err(capture_error("CreateDXGIFactory1"))?;
-    let found = find_output(&factory, display)?;
-    let desc = found.desc;
+/// The GPU vendor's encoder is supported (AMD and Intel: experimentally).
+pub fn can_stream(vendor_id: u32) -> bool {
+    !matches!(Vendor::of(vendor_id), Vendor::Other(_))
+}
+
+/// `wanted`: the id of the display chosen by the client; otherwise `fallback`, its index across all
+/// GPUs in DXGI order.
+pub fn open(wanted: Option<&str>, fallback: u32) -> Result<Gpu, MediaError> {
+    let found = displays::find(wanted, fallback)?;
+    let display = found.display;
+    // SAFETY: `adapter` is valid.
+    let desc = unsafe { found.adapter.GetDesc1() }.map_err(capture_error("GetDesc1"))?;
     let name = String::from_utf16_lossy(&desc.Description).trim_end_matches('\0').to_owned();
+    if !can_stream(desc.VendorId) {
+        return Err(MediaError::Encoder(format!(
+            "display {:?} is connected to {name:?}, which has no supported hardware encoder (NVIDIA, AMD or Intel)",
+            display.name
+        )));
+    }
     let adapter: IDXGIAdapter = found.adapter.cast().map_err(capture_error("IDXGIAdapter"))?;
     let (device, context) = create_device(&adapter)?;
     let has_priority = raise_priority(&device);
-    log::info!("Capturing display {display} on {name:?}");
+    log::info!(
+        "Capturing display {:?} ({}x{}) on {name:?}",
+        display.name,
+        display.resolution.width,
+        display.resolution.height
+    );
     Ok(Gpu {
         adapter,
         vendor: Vendor::of(desc.VendorId),
         name,
         device_id: desc.DeviceId,
-        vendor_index: found.vendor_index,
+        vendor_index: vendor_index(&desc)?,
         output: found.output,
         device,
         context,
         has_priority,
+        display_id: display.id,
     })
 }
 
-struct FoundOutput {
-    adapter: IDXGIAdapter1,
-    desc: DXGI_ADAPTER_DESC1,
-    vendor_index: u32,
-    output: IDXGIOutput1,
+fn vendor_index(adapter: &DXGI_ADAPTER_DESC1) -> Result<u32, MediaError> {
+    // SAFETY: no precondition.
+    let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.map_err(capture_error("CreateDXGIFactory1"))?;
+    let mut index = 0;
+    // SAFETY: the enumeration stops at the first error (DXGI_ERROR_NOT_FOUND at the end of the list).
+    for other in (0..).map_while(|index| unsafe { factory.EnumAdapters1(index) }.ok()) {
+        // SAFETY: `other` is valid.
+        let desc = unsafe { other.GetDesc1() }.map_err(capture_error("GetDesc1"))?;
+        if desc.AdapterLuid == adapter.AdapterLuid {
+            return Ok(index);
+        }
+        index += u32::from(desc.VendorId == adapter.VendorId);
+    }
+    Ok(index)
 }
 
-fn find_output(factory: &IDXGIFactory1, display: u32) -> Result<FoundOutput, MediaError> {
-    let mut count = 0;
-    let mut vendors = Vec::new();
-    // SAFETY: enumerations stop at the first error (DXGI_ERROR_NOT_FOUND at the end of the list).
-    for adapter in (0..).map_while(|index| unsafe { factory.EnumAdapters1(index) }.ok()) {
-        // SAFETY: `adapter` is valid.
-        let desc = unsafe { adapter.GetDesc1() }.map_err(capture_error("GetDesc1"))?;
-        let vendor_index = vendors.iter().filter(|&&vendor| vendor == desc.VendorId).count() as u32;
-        vendors.push(desc.VendorId);
-        // SAFETY: same, over the GPU's outputs.
-        for output in (0..).map_while(|index| unsafe { adapter.EnumOutputs(index) }.ok()) {
-            if count == display {
-                let output = output.cast().map_err(capture_error("IDXGIOutput1"))?;
-                return Ok(FoundOutput { adapter, desc, vendor_index, output });
-            }
-            count += 1;
-        }
-    }
-    Err(MediaError::Capture(format!("display {display} not found: {count} display(s) connected")))
+/// AMF and Quick Sync use the device from their own threads too: D3D11 then serializes the calls.
+pub fn protect_multithread(device: &ID3D11Device) -> Result<(), MediaError> {
+    let multithread: ID3D11Multithread = device.cast().map_err(capture_error("ID3D11Multithread"))?;
+    // SAFETY: valid interface of the device; protection only adds a lock around each call. The
+    // result is the previous state.
+    let _ = unsafe { multithread.SetMultithreadProtected(true) };
+    Ok(())
 }
 
 fn create_device(adapter: &IDXGIAdapter) -> Result<(ID3D11Device, ID3D11DeviceContext), MediaError> {
@@ -140,15 +158,6 @@ fn create_device(adapter: &IDXGIAdapter) -> Result<(ID3D11Device, ID3D11DeviceCo
         (Some(device), Some(context)) => Ok((device, context)),
         _ => Err(MediaError::Capture("D3D11CreateDevice: no device returned".to_owned())),
     }
-}
-
-/// AMF and Quick Sync use the device from their own threads too: D3D11 then serializes the calls.
-pub fn protect_multithread(device: &ID3D11Device) -> Result<(), MediaError> {
-    let multithread: ID3D11Multithread = device.cast().map_err(capture_error("ID3D11Multithread"))?;
-    // SAFETY: valid interface of the device; protection only adds a lock around each call. The
-    // result is the previous state.
-    let _ = unsafe { multithread.SetMultithreadProtected(true) };
-    Ok(())
 }
 
 /// Without priority, a game that takes the whole GPU makes each frame's conversion and copy

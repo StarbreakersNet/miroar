@@ -347,8 +347,14 @@ pub fn open(target: &EncodeTarget) -> Result<OpenedEncoder, MediaError> {
             Ok(()) => {
                 let layout = target.layout(sampling)?;
                 let surface = VideoSurface::of(sampling.0, sampling.1);
-                let converter =
-                    Converter::for_video(device, &target.gpu.context, layout, surface, target.color_path(sampling.1))?;
+                let converter = Converter::for_video(
+                    device,
+                    &target.gpu.context,
+                    target.source,
+                    layout,
+                    surface,
+                    target.color_path(sampling.1),
+                )?;
                 let input = convert::encoder_texture(device, layout.width, layout.height, surface)?;
                 let encoder = AmfEncoder { component, context, input, converter, last_qp: None, _runtime: runtime };
                 return Ok(OpenedEncoder { encoder: Box::new(encoder), sampling });

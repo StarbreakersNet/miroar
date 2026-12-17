@@ -43,6 +43,8 @@ pub struct OpenedEncoder {
 /// What every encoder needs to open, whatever the GPU.
 pub struct EncodeTarget<'a> {
     pub gpu: &'a Gpu,
+    /// The desktop's size; `width` and `height` are the stream's, at most as large.
+    pub source: (u32, u32),
     pub width: u32,
     pub height: u32,
     pub requested: &'a VideoFormat,
@@ -93,11 +95,12 @@ pub struct WindowsVideo {
     has_gpu_priority: bool,
     encoder_info: EncoderInfo,
     limits: Vec<FormatLimit>,
+    display_id: String,
 }
 
 impl WindowsVideo {
-    pub fn open(display: u32, requested: &VideoFormat) -> Result<Self, MediaError> {
-        let gpu = d3d::open(display)?;
+    pub fn open(display: Option<&str>, fallback: u32, requested: &VideoFormat) -> Result<Self, MediaError> {
+        let gpu = d3d::open(display, fallback)?;
         let kind = encoder_kind(&gpu)?;
         let display_color = display::query(&gpu.output);
         log::info!(
@@ -106,9 +109,15 @@ impl WindowsVideo {
             display_color.sdr_white_nits
         );
         let capture = DesktopCapture::new(&gpu, display_color.is_hdr)?;
-        let (width, height) = capture.size();
+        let source = capture.size();
+        let Resolution { width, height } =
+            Resolution { width: source.0, height: source.1 }.fit_within(requested.resolution);
+        if (width, height) != source {
+            log::info!("Reducing the display's {}x{} to {width}x{height}", source.0, source.1);
+        }
         let target = EncodeTarget {
             gpu: &gpu,
+            source,
             width,
             height,
             requested,
@@ -150,6 +159,7 @@ impl WindowsVideo {
             has_gpu_priority: gpu.has_priority,
             encoder_info: EncoderInfo { kind, gpu: gpu.name.clone() },
             limits,
+            display_id: gpu.display_id,
         })
     }
 
@@ -210,7 +220,7 @@ fn open_nvenc(target: &EncodeTarget) -> Result<OpenedEncoder, MediaError> {
     let (chroma, bit_depth) = capabilities.clamp(target.requested.chroma, target.requested.bit_depth);
     let layout = target.layout((chroma, bit_depth))?;
     let color = target.color_path(bit_depth);
-    let converter = Converter::new(&target.gpu.device, &target.gpu.context, layout, color)?;
+    let converter = Converter::new(&target.gpu.device, &target.gpu.context, target.source, layout, color)?;
     cuda.register(converter.texture(), layout)?;
     let settings = Settings {
         layout,
@@ -250,6 +260,10 @@ impl VideoStream for WindowsVideo {
 
     fn source_color(&self) -> Option<SourceColor> {
         Some(self.source_color)
+    }
+
+    fn display_id(&self) -> Option<String> {
+        Some(self.display_id.clone())
     }
 
     fn take_screen_frames(&mut self) -> Option<u32> {
@@ -310,7 +324,7 @@ mod tests {
     #[ignore = "needs a display and an NVIDIA GPU"]
     fn encodes_the_desktop_in_hevc_444_ten_bits() {
         let requested = VideoFormat::default();
-        let mut video = WindowsVideo::open(0, &requested).expect("open");
+        let mut video = WindowsVideo::open(None, 0, &requested).expect("open");
         let format = video.format();
         assert_eq!((format.chroma, format.bit_depth), (ChromaSampling::Yuv444, BitDepth::Ten));
         assert!(video.limits().is_empty());

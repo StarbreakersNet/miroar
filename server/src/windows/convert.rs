@@ -1,5 +1,6 @@
-//! Converts the desktop image to YUV on the GPU (D3D11 compute shader), pointer included: into
-//! NVENC's planes texture, or into a texture of a video format for the other encoders.
+//! Converts the desktop image to YUV on the GPU (D3D11 compute shader), pointer included,
+//! reduced to the stream's resolution when it is smaller than the desktop's: into NVENC's planes
+//! texture, or into a texture of a video format for the other encoders.
 
 use std::mem;
 
@@ -60,6 +61,9 @@ struct Constants {
     y: [f32; 4],
     u: [f32; 4],
     v: [f32; 4],
+    output_size: [u32; 2],
+    /// Desktop pixels per stream pixel, horizontally and vertically (1 when not reduced).
+    source_scale: [f32; 2],
 }
 
 const _: () = assert!(mem::size_of::<Constants>().is_multiple_of(16));
@@ -107,9 +111,11 @@ pub struct Converter {
 
 impl Converter {
     /// For NVENC: every plane in one R8 or R16_UINT texture (see [`PlaneLayout`]).
+    /// `source`: the desktop's size; `layout`: the stream's, at most as large.
     pub fn new(
         device: &ID3D11Device,
         context: &ID3D11DeviceContext,
+        source: (u32, u32),
         layout: PlaneLayout,
         color: ColorPath,
     ) -> Result<Self, MediaError> {
@@ -120,7 +126,7 @@ impl Converter {
             .map_err(capture_error("CreateUnorderedAccessView"))?;
         let planes_view = planes_view.ok_or_else(|| empty("CreateUnorderedAccessView"))?;
         let output = Output::new(planes, PLANES_SLOT, vec![planes_view]);
-        let values = constants(layout, layout.coefficients(color.output), color);
+        let values = constants(source, layout, layout.coefficients(color.output), color);
         Self::with_output(device, context, s!("main"), output, layout, values)
     }
 
@@ -128,6 +134,7 @@ impl Converter {
     pub fn for_video(
         device: &ID3D11Device,
         context: &ID3D11DeviceContext,
+        source: (u32, u32),
         layout: PlaneLayout,
         surface: VideoSurface,
         color: ColorPath,
@@ -142,7 +149,7 @@ impl Converter {
             let views = vec![plane_view(device, &texture, surface, 0)?, plane_view(device, &texture, surface, 1)?];
             (s!("video_420"), Output::new(texture, LUMA_SLOT, views))
         };
-        let mut values = constants(layout, layout.video_coefficients(color.output, surface), color);
+        let mut values = constants(source, layout, layout.video_coefficients(color.output, surface), color);
         values.packing = match surface {
             VideoSurface::Ayuv => PACKING_AYUV,
             VideoSurface::Y410 => PACKING_Y410,
@@ -254,7 +261,7 @@ impl Converter {
     }
 }
 
-fn constants(layout: PlaneLayout, coefficients: Coefficients, color: ColorPath) -> Constants {
+fn constants(source: (u32, u32), layout: PlaneLayout, coefficients: Coefficients, color: ColorPath) -> Constants {
     Constants {
         is_444: u32::from(layout.texture_height() == layout.height * 3),
         max_value: coefficients.max_value,
@@ -265,6 +272,8 @@ fn constants(layout: PlaneLayout, coefficients: Coefficients, color: ColorPath) 
         y: coefficients.y,
         u: coefficients.u,
         v: coefficients.v,
+        output_size: [layout.width, layout.height],
+        source_scale: [source.0 as f32 / layout.width as f32, source.1 as f32 / layout.height as f32],
         ..Default::default()
     }
 }

@@ -4,7 +4,7 @@ use std::fmt;
 use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
-use miroar_protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
+use miroar_protocol::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaError {
@@ -38,10 +38,15 @@ pub struct EncodedFrame<'a> {
 
 /// Capture and encoding of a display, together: on Windows, the captured texture goes to NVENC as is.
 pub trait VideoStream: Send {
-    /// The format actually produced: the resolution is the captured display's.
+    /// The format actually produced: the captured display's resolution, reduced if requested.
     fn format(&self) -> VideoFormat;
 
     fn source_color(&self) -> Option<SourceColor> {
+        None
+    }
+
+    /// [`HostDisplay::id`] of the captured display.
+    fn display_id(&self) -> Option<String> {
         None
     }
 
@@ -77,9 +82,14 @@ pub trait AudioStream: Send {
 }
 
 pub trait MediaBackend: Send + Sync {
-    /// `requested`: what the client asks for, already brought within its capabilities; the actual
-    /// resolution stays the display's.
-    fn open_video(&self, requested: &VideoFormat) -> Result<Box<dyn VideoStream>, MediaError>;
+    /// The displays that could be captured, in the system's order.
+    fn displays(&self) -> Vec<HostDisplay> {
+        Vec::new()
+    }
+
+    /// `requested`: what the client asks for, already brought within its capabilities; its
+    /// resolution is a limit: the display's is reduced to fit in it, never enlarged. `display`: a [`HostDisplay::id`], the default display otherwise.
+    fn open_video(&self, requested: &VideoFormat, display: Option<&str>) -> Result<Box<dyn VideoStream>, MediaError>;
 
     fn open_audio(&self) -> Result<Box<dyn AudioStream>, MediaError>;
 }

@@ -6,7 +6,11 @@
       "logs": "Journaux"
     },
     "hosts": {
-      "addTitle": "Ajouter un hôte",
+      "discoveredTitle": "Sur le réseau local",
+      "searching": "Recherche des hôtes Miroar sur le réseau local… Les hôtes déjà ajoutés n'apparaissent pas ici.",
+      "incompatible": "Version {version} incompatible : mettez à jour l'hôte ou le client",
+      "addTitle": "Ajouter un hôte par son adresse",
+      "addHelp": "Pour un hôte qui n'apparaît pas sur le réseau local : à distance par un VPN, ou sur un autre sous-réseau.",
       "name": "Nom",
       "namePlaceholder": "PC de jeu",
       "address": "Adresse IP",
@@ -14,14 +18,21 @@
       "add": "Ajouter",
       "remove": "Retirer",
       "watch": "Regarder",
-      "empty": "Aucun hôte pour l'instant : ajoutez l'ordinateur qui fait tourner le serveur Miroar.",
+      "empty": "Aucun hôte pour l'instant : ajoutez ci-dessous l'ordinateur qui fait tourner le serveur Miroar.",
       "watching": "En cours",
       "paired": "Appairé",
-      "notPaired": "Pas encore appairé"
+      "notPaired": "Pas encore appairé",
+      "onLocalNetwork": "Sur le réseau local",
+      "display": "Écran",
+      "displayUnnamed": "Écran sans nom",
+      "displayPrimary": "principal",
+      "displayUnsupported": "carte graphique non prise en charge"
     },
     "settings": {
       "formatTitle": "Flux vidéo",
-      "resolution": "Définition",
+      "resolution": "Définition maximale",
+      "resolutionNative": "Native (celle de l'écran de l'hôte)",
+      "resolutionHelp": "Un écran de l'hôte plus grand est réduit par l'hôte avant l'envoi, en gardant ses proportions : moins de débit, image plus douce. Jamais agrandi.",
       "fps": "Images par seconde",
       "chroma": "Couleur",
       "chroma444": "4:4:4 (texte net)",
@@ -56,13 +67,29 @@
       "fpsValue": "{fps} i/s",
       "interfaceTitle": "Interface",
       "language": "Langue",
-      "systemLanguage": "Celle du système"
+      "systemLanguage": "Celle du système",
+      "scalingLabel": "Adaptation de l'image",
+      "scaling": {
+        "fit": "Ajuster",
+        "fill": "Remplir",
+        "stretch": "Étirer",
+        "integer": "Échelle entière",
+        "native": "1:1"
+      },
+      "scalingHelp": {
+        "fit": "L'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent. La fenêtre garde les proportions du flux.",
+        "fill": "L'image couvre toute la fenêtre, les bords qui dépassent sont coupés. Sur une moitié d'écran, la fenêtre prend toute la moitié.",
+        "stretch": "L'image couvre toute la fenêtre en se déformant. Sur une moitié d'écran, la fenêtre prend toute la moitié.",
+        "integer": "Chaque pixel de l'hôte devient 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2). Bandes noires autour.",
+        "native": "Un pixel de l'hôte pour un pixel de l'écran, sans mise à l'échelle. Les bords sont coupés si l'image est plus grande que la fenêtre."
+      }
     },
     "errors": {
       "invalidAddress": "Adresse invalide : \"{address}\"",
       "unknown": "Erreur inattendue avec \"{address}\"",
       "unreachable": "Impossible de joindre \"{address}\" : le serveur Miroar tourne-t-il ?",
       "wrongPin": "Code incorrect",
+      "pairingLocked": "\"{address}\" refuse l'appairage pour l'instant (trop de codes incorrects, ou un autre appairage en cours) : réessayez dans quelques minutes",
       "notPaired": "Ce client n'est plus appairé avec \"{address}\" : relancez pour l'appairer à nouveau",
       "busy": "\"{address}\" diffuse déjà vers un autre client",
       "authFailed": "Échec de l'authentification avec \"{address}\" : relancez pour l'appairer à nouveau",

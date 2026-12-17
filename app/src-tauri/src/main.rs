@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod discovery;
 mod logs;
 mod session;
 mod update;
@@ -14,6 +15,7 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
             app.manage(update::ClientUpdater::start(app.handle()));
+            app.manage(discovery::LocalNetwork::start(app.handle()));
             Ok(())
         })
         .manage(commands::Store::open())
@@ -23,6 +25,8 @@ fn main() {
             commands::list_hosts,
             commands::add_host,
             commands::remove_host,
+            commands::choose_host_display,
+            discovery::discovered_hosts,
             commands::stream_settings,
             commands::save_stream_settings,
             session::connect,

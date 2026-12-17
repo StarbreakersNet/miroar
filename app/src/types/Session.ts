@@ -71,7 +71,7 @@ export interface ConnectedInfo {
   serverName: string;
   format: VideoFormat;
   hasAudio: boolean;
-  /** Missing with an older host. */
+  display: string | null;
   encoder: EncoderInfo | null;
   limits: FormatLimit[];
 }

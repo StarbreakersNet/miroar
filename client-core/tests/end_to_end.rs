@@ -47,6 +47,7 @@ fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
         parity_percent: 10,
         audio: true,
         window: WindowOptions::default(),
+        display: store.chosen_display(address),
     }
 }
 
@@ -62,7 +63,7 @@ fn wait_for(what: &str, condition: impl Fn() -> bool) {
 fn pairs_streams_and_reconnects() {
     let server = start_server();
     let mut store = ClientStore::open(None);
-    store.add_host("PC", server.address);
+    store.add_host("PC", server.address, None);
 
     let platform = NullPlatform::default();
     let events = Arc::new(Mutex::new(Vec::new()));
@@ -77,6 +78,8 @@ fn pairs_streams_and_reconnects() {
     .expect("appairage et connexion");
     store.save_pairing(server.address, &connected.server.id, &connected.secret);
     assert!(connected.audio.is_some());
+    assert_eq!(connected.displays.len(), 1);
+    assert_eq!(connected.display.as_deref(), Some(connected.displays[0].id.as_str()));
 
     wait_for("frames and audio", || {
         platform.frames.load(Ordering::Relaxed) >= 30 && platform.audio_samples.load(Ordering::Relaxed) > 4800
@@ -125,6 +128,12 @@ fn wrong_pin_is_refused_and_a_second_viewer_is_busy() {
         on_event.clone(),
     )
     .expect("premier client");
-    let busy = Session::connect(config(&store, server.address), &platform, &mut || None, on_event);
-    assert!(matches!(busy, Err(SessionError::Handshake(error)) if error.kind() == Some(ErrorKind::Busy)));
+    // Only an authenticated client learns that the host is busy.
+    let busy = Session::connect(
+        config(&store, server.address),
+        &platform,
+        &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
+        on_event,
+    );
+    assert!(matches!(busy, Err(SessionError::Refused(ErrorKind::Busy))));
 }

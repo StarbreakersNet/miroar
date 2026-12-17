@@ -8,6 +8,9 @@ const TARGET_WIDTH: usize = 10;
 pub const MAX_MESSAGE_BYTES: usize = 2000;
 /// A multi-line message is written on one line: history is read line by line.
 const NEWLINE_MARK: &str = " ⏎ ";
+const DIM: &str = "\x1b[2m";
+const RESET: &str = "\x1b[0m";
+const CYAN: &str = "\x1b[36m";
 
 pub fn level_of(level: log::Level) -> LogLevel {
     match level {
@@ -37,6 +40,30 @@ pub fn short_target(target: &str) -> &str {
 }
 
 pub fn format(time: &str, level: LogLevel, target: &str, message: &str) -> String {
+    format!("{time} {:<5} {target:<TARGET_WIDTH$} {}\n", level.label(), one_line(message))
+}
+
+/// The same line with ANSI colors, for a terminal: dimmed time, colored level, cyan module.
+pub fn format_colored(time: &str, level: LogLevel, target: &str, message: &str) -> String {
+    format!(
+        "{DIM}{time}{RESET} {}{:<5}{RESET} {CYAN}{target:<TARGET_WIDTH$}{RESET} {}\n",
+        level_color(level),
+        level.label(),
+        one_line(message)
+    )
+}
+
+fn level_color(level: LogLevel) -> &'static str {
+    match level {
+        LogLevel::Error => "\x1b[1;31m",
+        LogLevel::Warn => "\x1b[1;33m",
+        LogLevel::Info => "\x1b[32m",
+        LogLevel::Debug => "\x1b[34m",
+        LogLevel::Trace => DIM,
+    }
+}
+
+fn one_line(message: &str) -> String {
     let mut message = message.replace("\r\n", NEWLINE_MARK).replace(['\n', '\r'], NEWLINE_MARK);
     if message.len() > MAX_MESSAGE_BYTES {
         let mut end = MAX_MESSAGE_BYTES;
@@ -46,7 +73,7 @@ pub fn format(time: &str, level: LogLevel, target: &str, message: &str) -> Strin
         message.truncate(end);
         message.push('…');
     }
-    format!("{time} {:<5} {target:<TARGET_WIDTH$} {message}\n", level.label())
+    message
 }
 
 /// A line without this format (hand-written, truncated) is kept whole as the message.
@@ -79,6 +106,20 @@ fn parse_fields(line: &str) -> Option<LogEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colors_only_wrap_the_fields() {
+        let colored = format_colored("2026-12-17 10:45:47.123", LogLevel::Warn, "capture", "Display lost");
+        let mut plain = String::new();
+        let mut rest = colored.as_str();
+        while let Some(start) = rest.find('\x1b') {
+            plain.push_str(&rest[..start]);
+            rest = &rest[start + rest[start..].find('m').expect("escape ends with m") + 1..];
+        }
+        plain.push_str(rest);
+        assert_eq!(plain, format("2026-12-17 10:45:47.123", LogLevel::Warn, "capture", "Display lost"));
+        assert!(colored.contains("\x1b[1;33mWARN \x1b[0m"));
+    }
 
     #[test]
     fn lines_are_aligned_and_read_back() {

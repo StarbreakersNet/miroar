@@ -18,3 +18,6 @@ chrono = { version = "0.4.42", default-features = false, features = ["clock"] }
 dirs = "7.0.0"
 log.workspace = true
 miroar-protocol.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }

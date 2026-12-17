@@ -29,7 +29,7 @@ pub fn encode_pcm(samples: &[i16], out: &mut Vec<u8>) {
 }
 
 pub fn decode_pcm(bytes: &[u8]) -> impl Iterator<Item = i16> + '_ {
-    bytes.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+    bytes.as_chunks::<2>().0.iter().map(|pair| i16::from_le_bytes(*pair))
 }
 
 /// Échantillon flottant (-1 à 1) vers `i16`, saturé.

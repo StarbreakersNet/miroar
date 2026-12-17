@@ -30,6 +30,8 @@ pub enum WindowPlacement {
     Center,
     TopHalf,
     BottomHalf,
+    /// Where the user last left the window; centered the first time.
+    Remembered,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

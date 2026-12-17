@@ -52,7 +52,7 @@ impl Default for StreamSettings {
             format: VideoFormat::default(),
             window: WindowOptions {
                 mode: WindowMode::Borderless,
-                placement: WindowPlacement::BottomHalf,
+                placement: WindowPlacement::Remembered,
                 show_stats: true,
             },
             audio: true,

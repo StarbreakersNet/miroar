@@ -64,7 +64,7 @@ pub fn content_rect(
     let available = Rect { height: (region.height - chrome).max(1.0), ..region };
     let aspect = f64::from(video_width.max(1)) / f64::from(video_height.max(1));
     let (width, height) = match placement {
-        WindowPlacement::Center => {
+        WindowPlacement::Center | WindowPlacement::Remembered => {
             let natural = (f64::from(video_width) / screen.scale, f64::from(video_height) / screen.scale);
             let limit = (available.width * CENTERED_SHARE, available.height * CENTERED_SHARE);
             fit(aspect, natural.0.min(limit.0), natural.1.min(limit.1))
@@ -73,7 +73,7 @@ pub fn content_rect(
     };
     let x = available.x + (available.width - width) / 2.0;
     let y = match placement {
-        WindowPlacement::Center => available.y + (available.height - height) / 2.0,
+        WindowPlacement::Center | WindowPlacement::Remembered => available.y + (available.height - height) / 2.0,
         WindowPlacement::TopHalf => available.top() - height,
         WindowPlacement::BottomHalf => available.y,
     };
@@ -88,7 +88,7 @@ fn region(screen: &Screen, mode: WindowMode, placement: WindowPlacement) -> Rect
         WindowMode::Windowed | WindowMode::Fullscreen => screen.visible,
     };
     let region = match placement {
-        WindowPlacement::Center => base,
+        WindowPlacement::Center | WindowPlacement::Remembered => base,
         WindowPlacement::TopHalf => base.upper_half(),
         WindowPlacement::BottomHalf => base.lower_half(),
     };

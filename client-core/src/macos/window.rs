@@ -22,11 +22,13 @@ use objc2_quartz_core::{CAAutoresizingMask, CALayer, CAMetalLayer, CATextLayer, 
 
 use super::render::{Device, Output, configure_layer};
 use crate::placement::{self, Rect, Screen};
-use crate::platform::{OutputError, WindowMode, WindowOptions};
+use crate::platform::{OutputError, WindowMode, WindowOptions, WindowPlacement};
 
 /// Le flux n'a pas de titre traduisible : c'est le nom de l'app.
 const TITLE: &str = "Miroar";
 const ESCAPE_KEY: u16 = 53;
+const FRAME_NAME_WINDOWED: &str = "MiroarStream.windowed";
+const FRAME_NAME_BORDERLESS: &str = "MiroarStream.borderless";
 const STATS_MARGIN: CGFloat = 8.0;
 const STATS_HEIGHT: CGFloat = 66.0;
 const STATS_WIDTH: CGFloat = 840.0;
@@ -103,6 +105,7 @@ impl StreamWindow {
         view.setWantsLayer(true);
         window.setContentView(Some(&view));
 
+        remember_frame(&window, options, output);
         let observer = observe_close(&window, is_closed);
         window.makeKeyAndOrderFront(None);
         if options.mode == WindowMode::Fullscreen {
@@ -169,6 +172,33 @@ fn content_rect(
     let content =
         placement::content_rect(&screen, output.width, output.height, options.mode, options.placement, title_bar);
     NSRect::new(CGPoint::new(content.x, content.y), CGSize::new(content.width, content.height))
+}
+
+/// AppKit saves the frame (position, size, screen) in the user defaults on every move or resize.
+/// One name per style: the same content does not have the same frame with and without a title bar.
+fn remember_frame(window: &NSWindow, options: &WindowOptions, output: Output) {
+    let name = match options.mode {
+        WindowMode::Fullscreen => return,
+        WindowMode::Windowed => FRAME_NAME_WINDOWED,
+        WindowMode::Borderless => FRAME_NAME_BORDERLESS,
+    };
+    let name = NSString::from_str(name);
+    if options.placement == WindowPlacement::Remembered && window.setFrameUsingName(&name) {
+        keep_aspect(window, output);
+    }
+    window.setFrameAutosaveName(&name);
+}
+
+/// The saved frame may come from a stream with other proportions: keep its width and top edge.
+fn keep_aspect(window: &NSWindow, output: Output) {
+    let content = window.contentRectForFrameRect(window.frame());
+    let height = (content.size.width * f64::from(output.height) / f64::from(output.width.max(1))).round();
+    if (height - content.size.height).abs() >= 1.0 {
+        let top = content.origin.y + content.size.height;
+        let content =
+            NSRect::new(CGPoint::new(content.origin.x, top - height), CGSize::new(content.size.width, height));
+        window.setFrame_display(window.frameRectForContentRect(content), true);
+    }
 }
 
 fn rect(frame: NSRect) -> Rect {

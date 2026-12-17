@@ -46,7 +46,8 @@
       "placement": {
         "center": "Centre",
         "topHalf": "Moitié haute",
-        "bottomHalf": "Moitié basse"
+        "bottomHalf": "Moitié basse",
+        "remembered": "Dernière position"
       },
       "showStats": "Statistiques sur le flux",
       "audio": "Son de l'hôte",

@@ -31,7 +31,7 @@ const preferencesStore = usePreferencesStore();
 const { t } = useI18n();
 
 const WINDOW_MODES: WindowMode[] = ["windowed", "borderless", "fullscreen"];
-const WINDOW_PLACEMENTS: WindowPlacement[] = ["center", "topHalf", "bottomHalf"];
+const WINDOW_PLACEMENTS: WindowPlacement[] = ["remembered", "center", "topHalf", "bottomHalf"];
 // Each language is written in itself, whatever the current language
 const LANGUAGE_NAMES: Record<Exclude<LanguagePreference, "system">, string> = {
   fr: "Français",

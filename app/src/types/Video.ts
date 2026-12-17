@@ -28,7 +28,7 @@ export interface DecoderCapabilities {
 
 export type WindowMode = "windowed" | "borderless" | "fullscreen";
 
-export type WindowPlacement = "center" | "topHalf" | "bottomHalf";
+export type WindowPlacement = "center" | "topHalf" | "bottomHalf" | "remembered";
 
 export interface WindowOptions {
   mode: WindowMode;

@@ -46,7 +46,8 @@
       "placement": {
         "center": "Center",
         "topHalf": "Top half",
-        "bottomHalf": "Bottom half"
+        "bottomHalf": "Bottom half",
+        "remembered": "Last position"
       },
       "showStats": "Stats over the stream",
       "audio": "Host sound",

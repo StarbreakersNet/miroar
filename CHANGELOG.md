@@ -18,4 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Logs of the client and of the host on the Logs page, one file per day
 - Automatic updates of the client and of the server, with the release notes in the settings
 - French and English interface, language chosen in the settings
+- AMD (AMF) and Intel (Quick Sync) graphics cards on the host, experimental: HEVC 4:2:0 on AMD, HEVC 4:4:4 on Intel Arc
+- Automatic fallback when the host's GPU or the client's decoder cannot do the requested format (4:4:4 to 4:2:0, 10-bit to 8-bit, HDR to SDR), explained in the logs, in `--check` and in the app
 - Server: settings in `miroar-server.toml`, `--check` to test the capture, NVENC and the sound without a client, `--test-pattern` to try without an NVIDIA card

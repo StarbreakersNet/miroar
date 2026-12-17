@@ -2,7 +2,7 @@
 
 Watch the screen of a **host** from a **client**, on the local network, with low latency and high fidelity: sharp text (HEVC 4:4:4), 10 bits, up to 4K at 165 frames per second.
 
-The host is a Windows computer with an NVIDIA card today (other systems will be looked at later). The client will be multi-platform: macOS for the MVP, then Windows and Linux, maybe iOS and Android.
+The host is a Windows computer with an NVIDIA card today; AMD and Intel cards are supported experimentally (other systems will be looked at later). The client will be multi-platform: macOS for the MVP, then Windows and Linux, maybe iOS and Android.
 
 Miroar is for **watching**, not for controlling: no keyboard, mouse or gamepad input goes from the client to the host. The original use case: a gaming host that streams a 3840 × 1080 ultrawide desktop, shown on the bottom half of a Samsung Odyssey Ark 2 (4K, 165 Hz) plugged into a Mac mini M4 (the client).
 
@@ -38,7 +38,7 @@ One repository, one Cargo workspace:
 | `protocol/` | `miroar-protocol` | What the server and the client share: video format and negotiation, packet header, frame splitting, FEC, encryption, control messages. No dependency on a system. |
 | `logging/` | `miroar-logging` | The logs, shared by the server and the client: readable lines (local time, level, module), one file per day, history read back for the Logs page. |
 | `update/` | `miroar-update` | The updates, shared by the server and the client: GitHub Releases, SHA-256 checksums, program replacement. |
-| `server/` | `miroar-server` | The server, on the Windows host: screen capture, NVENC encoding, audio, UDP send, control channel. |
+| `server/` | `miroar-server` | The server, on the Windows host: screen capture, NVENC encoding (AMF and Quick Sync: experimental), audio, UDP send, control channel. |
 | `client-core/` | `miroar-client-core` | The client core: connection, receive, VideoToolbox decode, Metal render in a native window, audio, statistics. It does not know Tauri: a native UI (SwiftUI) could reuse it. |
 | `app/` | `miroar` (in `app/src-tauri/`) | The client app: Tauri 2, Vue 3, TypeScript, Naive UI. Host list and pairing, stream settings, statistics, client and host logs, updates and release notes, French or English. |
 | `locales/` | | UI text, in French and English. |
@@ -109,7 +109,7 @@ Ideas noted for later:
 - [Rust](https://rustup.rs) stable (2024 edition).
 - [Node.js](https://nodejs.org) LTS (26) and Corepack, which provides the Yarn version pinned in `app/package.json`: `npm install --global corepack` then `corepack enable` (Node 25 and later no longer ship it).
 - **macOS client**: Xcode Command Line Tools.
-- **Windows host** (server): an NVIDIA card with NVENC and a recent driver.
+- **Windows host** (server): an NVIDIA card with NVENC and a recent driver. Experimental: an AMD card (AMF, HEVC 4:2:0) or an Intel Iris Xe or Arc GPU (Quick Sync; HEVC 4:4:4 on Arc). When the card or the client cannot do the requested format, the stream falls back to 4:2:0, 8-bit or SDR and says why.
 - **Linux** (development only): WebKitGTK to build the Tauri app (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev`).
 
 ### Client (macOS)
@@ -130,7 +130,7 @@ cargo run --release -p miroar-server
 
 The published archive holds `miroar-server.exe` and `miroar-server.toml`, its settings (port, name shown to the client, captured display, bitrate cap, sound, automatic updates), read next to the program. Options:
 
-- `--check`: captures, encodes and records the sound for a few seconds without a client, then reports what works (capture, NVENC encoding, HDR, sound).
+- `--check`: captures, encodes and records the sound for a few seconds without a client, then reports what works (capture, encoder and GPU, format fallbacks, HDR, sound).
 - `--test-pattern`: a test pattern instead of the display and NVENC, to try the network, pairing and sound without an NVIDIA card (the client window stays black, the statistics move).
 - `--config <file.toml>`: another settings file.
 

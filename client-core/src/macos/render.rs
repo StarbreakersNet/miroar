@@ -3,9 +3,9 @@
 //!
 //! The layer keeps the stream's resolution (`drawableSize`); Core Animation scales it to
 //! the window keeping the aspect ratio. In SDR, the image is the Windows desktop, in sRGB.
-//! In HDR, the PQ signal is handed to macOS untouched and without EDR metadata: macOS then clips
-//! at the client display's peak like a direct output, whereas a mastering peak makes it compress
-//! the highlights below that peak.
+//! In HDR, the PQ signal is handed to macOS untouched, with HDR10 metadata: without it, macOS
+//! reads PQ relative to SDR white (100 nits = EDR 1.0), so the image gets brighter with the
+//! client's brightness and clips early. With it, each level keeps its nits, as in a native player.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -32,7 +32,7 @@ use objc2_metal::{
     MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
     MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStoreAction,
 };
-use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer, kCAGravityResizeAspect};
+use objc2_quartz_core::{CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResizeAspect};
 
 use super::frame::{DecodedFrame, FrameSlot};
 use crate::platform::OutputError;
@@ -47,6 +47,13 @@ pub type Device = Retained<ProtocolObject<dyn MTLDevice>>;
 pub fn default_device() -> Result<Device, OutputError> {
     MTLCreateSystemDefaultDevice().ok_or_else(|| OutputError::Failed("no Metal GPU".to_owned()))
 }
+
+/// The HDR10 default, at or below the peak of the client's HDR displays: macOS then clips at
+/// the display's own peak, whereas a higher value (the host display's) makes it compress highlights.
+const MASTERING_PEAK_NITS: f32 = 1000.0;
+const MASTERING_BLACK_NITS: f32 = 0.005;
+/// Apple's rule for a normalized PQ signal: 1.0 stands for 10,000 nits.
+const PQ_PEAK_NITS: f32 = 10000.0;
 
 /// What the layer shows: 10 bits without HDR to avoid banding in gradients, PQ in HDR.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,6 +98,14 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     let space_name = unsafe { if output.is_hdr { kCGColorSpaceITUR_2100_PQ } else { kCGColorSpaceSRGB } };
     layer.setColorspace(CGColorSpace::with_name(Some(space_name)).as_deref());
     layer.setWantsExtendedDynamicRangeContent(output.is_hdr);
+    if output.is_hdr && CAEDRMetadata::isAvailable() {
+        let metadata = CAEDRMetadata::HDR10MetadataWithMinLuminance_maxLuminance_opticalOutputScale(
+            MASTERING_BLACK_NITS,
+            MASTERING_PEAK_NITS,
+            PQ_PEAK_NITS,
+        );
+        layer.setEDRMetadata(Some(&metadata));
+    }
 }
 
 pub struct Renderer {

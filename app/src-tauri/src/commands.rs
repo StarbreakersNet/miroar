@@ -88,6 +88,19 @@ pub fn remove_host(address: String, store: State<'_, Store>) -> Vec<HostEntry> {
     store.hosts()
 }
 
+/// `display`: a host display id; `None` goes back to the host's default display.
+#[tauri::command]
+pub fn choose_host_display(
+    address: String,
+    display: Option<String>,
+    store: State<'_, Store>,
+) -> Result<Vec<HostEntry>, CommandError> {
+    let address = hosts::parse_address(&address).map_err(|error| CommandError::new("invalidAddress", error))?;
+    let mut store = store.lock();
+    store.choose_display(address, display);
+    Ok(store.hosts())
+}
+
 #[tauri::command]
 pub fn stream_settings(store: State<'_, Store>) -> StreamSettings {
     store.lock().settings()

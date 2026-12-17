@@ -4,7 +4,7 @@ use std::fmt;
 use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
-use miroar_protocol::video::{SourceColor, VideoFormat};
+use miroar_protocol::video::{HostDisplay, SourceColor, VideoFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaError {
@@ -45,6 +45,11 @@ pub trait VideoStream: Send {
         None
     }
 
+    /// [`HostDisplay::id`] of the captured display.
+    fn display_id(&self) -> Option<String> {
+        None
+    }
+
     /// The next frame, or `None` if the display did not change during `timeout`.
     fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError>;
 
@@ -68,9 +73,14 @@ pub trait AudioStream: Send {
 }
 
 pub trait MediaBackend: Send + Sync {
+    /// The displays that could be captured, in the system's order.
+    fn displays(&self) -> Vec<HostDisplay> {
+        Vec::new()
+    }
+
     /// `requested`: what the client asks for, already brought within its capabilities; the actual
-    /// resolution stays the display's.
-    fn open_video(&self, requested: &VideoFormat) -> Result<Box<dyn VideoStream>, MediaError>;
+    /// resolution stays the display's. `display`: a [`HostDisplay::id`], the default display otherwise.
+    fn open_video(&self, requested: &VideoFormat, display: Option<&str>) -> Result<Box<dyn VideoStream>, MediaError>;
 
     fn open_audio(&self) -> Result<Box<dyn AudioStream>, MediaError>;
 }

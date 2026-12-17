@@ -38,6 +38,7 @@ pub struct ConnectedInfo {
     server_name: String,
     format: VideoFormat,
     has_audio: bool,
+    display: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -114,10 +115,11 @@ fn announced_elsewhere(app: &AppHandle, saved: SocketAddr) -> Option<SocketAddr>
 fn connect_to(saved: SocketAddr, target: SocketAddr, app: &AppHandle) -> Result<ConnectedInfo, CommandError> {
     let can_pair = saved == target;
     let store = app.state::<Store>();
-    let (host_name, me, secret, settings) = {
+    let (host_name, me, secret, settings, display) = {
         let store = store.lock();
         let host_name = store.host_name(saved).unwrap_or_else(|| saved.to_string());
-        (host_name, store.identity(&client_name()), store.secret(saved), store.settings())
+        let display = store.chosen_display(saved);
+        (host_name, store.identity(&client_name()), store.secret(saved), store.settings(), display)
     };
     let config = SessionConfig {
         address: target,
@@ -127,6 +129,7 @@ fn connect_to(saved: SocketAddr, target: SocketAddr, app: &AppHandle) -> Result<
         parity_percent: settings.parity_percent,
         audio: settings.audio,
         window: settings.window,
+        display,
     };
 
     let active = app.state::<ActiveSession>();
@@ -169,6 +172,7 @@ fn connect_to(saved: SocketAddr, target: SocketAddr, app: &AppHandle) -> Result<
         if secret != Some(connected.secret) {
             store.save_pairing(target, &connected.server.id, &connected.secret);
         }
+        store.save_displays(target, connected.displays, connected.display.clone());
     }
     *active.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(session));
     Ok(ConnectedInfo {
@@ -176,6 +180,7 @@ fn connect_to(saved: SocketAddr, target: SocketAddr, app: &AppHandle) -> Result<
         server_name: connected.server.name,
         format: connected.format,
         has_audio: connected.audio.is_some(),
+        display: connected.display,
     })
 }
 

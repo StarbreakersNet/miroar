@@ -32,7 +32,7 @@ pub struct AudioReport {
 }
 
 pub fn check_video(backend: &dyn MediaBackend, requested: &VideoFormat) -> Result<VideoReport, MediaError> {
-    let mut video = backend.open_video(requested)?;
+    let mut video = backend.open_video(requested, None)?;
     let format = video.format();
     let started = Instant::now();
     let (mut frames, mut keyframes, mut total_bytes, mut is_annex_b) = (0, 0, 0, true);

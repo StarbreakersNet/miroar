@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::now_us;
-use miroar_protocol::video::VideoFormat;
+use miroar_protocol::video::{HostDisplay, VideoFormat};
 
 use crate::media::{AudioStream, EncodedFrame, MediaBackend, MediaError, VideoStream};
 
@@ -27,8 +27,22 @@ impl Default for TestPatternBackend {
     }
 }
 
+const DISPLAY_ID: &str = "test-pattern";
+
 impl MediaBackend for TestPatternBackend {
-    fn open_video(&self, requested: &VideoFormat) -> Result<Box<dyn VideoStream>, MediaError> {
+    fn displays(&self) -> Vec<HostDisplay> {
+        vec![HostDisplay {
+            id: DISPLAY_ID.to_owned(),
+            name: String::new(),
+            resolution: VideoFormat::default().resolution,
+            refresh_hz: None,
+            is_primary: true,
+            is_hdr: false,
+            can_stream: true,
+        }]
+    }
+
+    fn open_video(&self, requested: &VideoFormat, _display: Option<&str>) -> Result<Box<dyn VideoStream>, MediaError> {
         Ok(Box::new(TestPatternVideo {
             format: *requested,
             frame_len: self.frame_len,
@@ -68,6 +82,10 @@ impl TestPatternVideo {
 impl VideoStream for TestPatternVideo {
     fn format(&self) -> VideoFormat {
         self.format
+    }
+
+    fn display_id(&self) -> Option<String> {
+        Some(DISPLAY_ID.to_owned())
     }
 
     fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError> {
@@ -123,7 +141,7 @@ mod tests {
     fn frames_carry_their_index_and_keyframes_are_bigger() {
         let backend = TestPatternBackend { frame_len: 100 };
         let format = VideoFormat { fps: 1000, ..VideoFormat::default() };
-        let mut video = backend.open_video(&format).unwrap();
+        let mut video = backend.open_video(&format, None).unwrap();
         let first = video.next_frame(Duration::from_millis(50), false).unwrap().unwrap();
         assert!(first.is_keyframe);
         assert_eq!(first.data.len(), 400);

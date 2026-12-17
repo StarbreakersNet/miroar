@@ -25,11 +25,12 @@ pub struct WindowsVideo {
     has_image: bool,
     source_color: SourceColor,
     has_gpu_priority: bool,
+    display_id: String,
 }
 
 impl WindowsVideo {
-    pub fn open(display: u32, requested: &VideoFormat) -> Result<Self, MediaError> {
-        let gpu = d3d::open(display)?;
+    pub fn open(display: Option<&str>, fallback: u32, requested: &VideoFormat) -> Result<Self, MediaError> {
+        let gpu = d3d::open(display, fallback)?;
         let display_color = display::query(&gpu.output);
         log::info!(
             "Display is {} in Windows, SDR white at {:.0} nits",
@@ -80,6 +81,7 @@ impl WindowsVideo {
             has_image: false,
             source_color,
             has_gpu_priority: gpu.has_priority,
+            display_id: gpu.display_id,
         })
     }
 
@@ -119,6 +121,10 @@ impl VideoStream for WindowsVideo {
 
     fn source_color(&self) -> Option<SourceColor> {
         Some(self.source_color)
+    }
+
+    fn display_id(&self) -> Option<String> {
+        Some(self.display_id.clone())
     }
 
     fn take_screen_frames(&mut self) -> Option<u32> {
@@ -168,7 +174,7 @@ mod tests {
     #[ignore = "needs a display and an NVIDIA GPU"]
     fn encodes_the_desktop_in_hevc_444_ten_bits() {
         let requested = VideoFormat::default();
-        let mut video = WindowsVideo::open(0, &requested).expect("open");
+        let mut video = WindowsVideo::open(None, 0, &requested).expect("open");
         let format = video.format();
         assert_eq!((format.chroma, format.bit_depth), (ChromaSampling::Yuv444, BitDepth::Ten));
         let mut keyframes = 0;

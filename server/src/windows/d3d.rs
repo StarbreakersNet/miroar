@@ -5,12 +5,11 @@ use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LE
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
 };
-use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, IDXGIAdapter, IDXGIAdapter1, IDXGIDevice, IDXGIFactory1, IDXGIOutput1,
-};
+use windows::Win32::Graphics::Dxgi::{IDXGIAdapter, IDXGIDevice, IDXGIOutput1};
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::core::Interface;
 
+use super::displays;
 use super::dll::Library;
 
 use crate::media::MediaError;
@@ -31,44 +30,43 @@ pub struct Gpu {
     pub context: ID3D11DeviceContext,
     /// Miroar's work goes ahead of other programs' on the GPU.
     pub has_priority: bool,
+    /// [`miroar_protocol::video::HostDisplay::id`] of the captured display.
+    pub display_id: String,
 }
 
 pub fn capture_error(call: &'static str) -> impl Fn(windows::core::Error) -> MediaError {
     move |error| MediaError::Capture(format!("{call}: {error}"))
 }
 
-/// `display`: index of the display, across all GPUs, in DXGI order.
-pub fn open(display: u32) -> Result<Gpu, MediaError> {
-    // SAFETY: no precondition.
-    let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.map_err(capture_error("CreateDXGIFactory1"))?;
-    let (adapter, output) = find_output(&factory, display)?;
-    // SAFETY: `adapter` is valid.
-    let desc = unsafe { adapter.GetDesc1() }.map_err(capture_error("GetDesc1"))?;
-    let name = String::from_utf16_lossy(&desc.Description).trim_end_matches('\0').to_owned();
-    if desc.VendorId != NVIDIA_VENDOR_ID {
-        return Err(MediaError::Encoder(format!("display {display} is connected to {name:?}, not to an NVIDIA GPU")));
-    }
-    let adapter: IDXGIAdapter = adapter.cast().map_err(capture_error("IDXGIAdapter"))?;
-    let (device, context) = create_device(&adapter)?;
-    let has_priority = raise_priority(&device);
-    log::info!("Capturing display {display} on {name:?}");
-    Ok(Gpu { adapter, output, device, context, has_priority })
+/// The GPU vendor's encoder is supported.
+pub fn can_stream(vendor_id: u32) -> bool {
+    vendor_id == NVIDIA_VENDOR_ID
 }
 
-fn find_output(factory: &IDXGIFactory1, display: u32) -> Result<(IDXGIAdapter1, IDXGIOutput1), MediaError> {
-    let mut count = 0;
-    // SAFETY: enumerations stop at the first error (DXGI_ERROR_NOT_FOUND at the end of the list).
-    for adapter in (0..).map_while(|index| unsafe { factory.EnumAdapters1(index) }.ok()) {
-        // SAFETY: same, over the GPU's outputs.
-        for output in (0..).map_while(|index| unsafe { adapter.EnumOutputs(index) }.ok()) {
-            if count == display {
-                let output = output.cast().map_err(capture_error("IDXGIOutput1"))?;
-                return Ok((adapter, output));
-            }
-            count += 1;
-        }
+/// `wanted`: the id of the display chosen by the client; otherwise `fallback`, its index across all
+/// GPUs in DXGI order.
+pub fn open(wanted: Option<&str>, fallback: u32) -> Result<Gpu, MediaError> {
+    let found = displays::find(wanted, fallback)?;
+    let display = found.display;
+    // SAFETY: `adapter` is valid.
+    let desc = unsafe { found.adapter.GetDesc1() }.map_err(capture_error("GetDesc1"))?;
+    let name = String::from_utf16_lossy(&desc.Description).trim_end_matches('\0').to_owned();
+    if !can_stream(desc.VendorId) {
+        return Err(MediaError::Encoder(format!(
+            "display {:?} is connected to {name:?}, not to an NVIDIA GPU",
+            display.name
+        )));
     }
-    Err(MediaError::Capture(format!("display {display} not found: {count} display(s) connected")))
+    let adapter: IDXGIAdapter = found.adapter.cast().map_err(capture_error("IDXGIAdapter"))?;
+    let (device, context) = create_device(&adapter)?;
+    let has_priority = raise_priority(&device);
+    log::info!(
+        "Capturing display {:?} ({}x{}) on {name:?}",
+        display.name,
+        display.resolution.width,
+        display.resolution.height
+    );
+    Ok(Gpu { adapter, output: found.output, device, context, has_priority, display_id: display.id })
 }
 
 fn create_device(adapter: &IDXGIAdapter) -> Result<(ID3D11Device, ID3D11DeviceContext), MediaError> {

@@ -157,9 +157,10 @@ impl Server {
     ) -> Result<(ServerMessage, Vec<Worker>), MediaError> {
         let mut wanted = negotiate(&request.format, &request.capabilities);
         wanted.bitrate_kbps = wanted.bitrate_kbps.min(self.config.max_bitrate_kbps);
-        let video = self.backend.open_video(&wanted)?;
+        let video = self.backend.open_video(&wanted, request.display.as_deref())?;
         let format = negotiate(&video.format(), &request.capabilities);
         let color = video.source_color();
+        let display = video.display_id();
         log::info!("Streaming to {udp_peer}: {format:?}, display {color:?}");
         let on_error = error_handler(writer.clone());
         let socket = || UdpSocket::bind(("0.0.0.0", 0)).map_err(|error| MediaError::Capture(error.to_string()));
@@ -188,7 +189,14 @@ impl Server {
         } else {
             None
         };
-        let reply = ServerMessage::StreamStarted { format, parity_percent: request.parity_percent, audio, color };
+        let reply = ServerMessage::StreamStarted {
+            format,
+            parity_percent: request.parity_percent,
+            audio,
+            color,
+            displays: self.backend.displays(),
+            display,
+        };
         Ok((reply, workers))
     }
 }

@@ -47,6 +47,7 @@ fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
         parity_percent: 10,
         audio: true,
         window: WindowOptions::default(),
+        display: store.chosen_display(address),
     }
 }
 
@@ -77,6 +78,8 @@ fn pairs_streams_and_reconnects() {
     .expect("appairage et connexion");
     store.save_pairing(server.address, &connected.server.id, &connected.secret);
     assert!(connected.audio.is_some());
+    assert_eq!(connected.displays.len(), 1);
+    assert_eq!(connected.display.as_deref(), Some(connected.displays[0].id.as_str()));
 
     wait_for("frames and audio", || {
         platform.frames.load(Ordering::Relaxed) >= 30 && platform.audio_samples.load(Ordering::Relaxed) > 4800

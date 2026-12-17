@@ -168,8 +168,16 @@ impl ActiveSession {
     fn decode(&self, sample: &CMSampleBuffer) -> i32 {
         let mut info = VTDecodeInfoFlags(0);
         let submitted = now_us() as usize as *mut c_void;
-        // SAFETY: `sample` est un tampon prêt ; sans décompression asynchrone, l'image sort avant le retour.
-        unsafe { self.session.decode_frame(sample, VTDecodeFrameFlags(0), submitted, &mut info) }
+        // SAFETY: `sample` est un tampon prêt, retenu par VideoToolbox jusqu'à la sortie de l'image ;
+        // le décodage asynchrone rend la main aussitôt, sans retenir la réception des paquets.
+        unsafe {
+            self.session.decode_frame(
+                sample,
+                VTDecodeFrameFlags::Frame_EnableAsynchronousDecompression,
+                submitted,
+                &mut info,
+            )
+        }
     }
 }
 

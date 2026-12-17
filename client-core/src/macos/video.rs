@@ -1,6 +1,6 @@
 //! Sortie vidéo macOS : décodeur VideoToolbox, thread de rendu Metal, fenêtre du flux.
 //!
-//! `submit` vient du thread de réception et rend la main dès que l'image est décodée ; le
+//! `submit` vient du thread de réception et rend la main dès que l'image est confiée au décodeur ; le
 //! rendu tourne sur son propre thread, la fenêtre sur le thread principal.
 
 use std::sync::Arc;

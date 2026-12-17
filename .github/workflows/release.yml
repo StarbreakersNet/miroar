@@ -22,7 +22,7 @@ jobs:
     with:
       platforms: all
       release_profile: true
-    # Signing certificates
+    # Signing certificate
     secrets: inherit
 
   release:

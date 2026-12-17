@@ -56,18 +56,19 @@ jobs:
           shared-key: build-windows-${{ inputs.release_profile }}
       - run: cargo test -p miroar-protocol -p miroar-server
       - run: cargo build --release -p miroar-server
-      # Signed with Miroar's self-signed certificate (secrets WINDOWS_CERTIFICATE
-      # and WINDOWS_CERTIFICATE_PASSWORD, see README > Signing certificates): the
-      # same publisher on every version. SmartScreen still warns, it only trusts
-      # certificates from a recognized authority. Without these secrets: unsigned.
+      # Signed with Miroar's self-signed certificate, the same as the macOS client
+      # (secrets CODE_SIGNING_CERTIFICATE and CODE_SIGNING_PASSWORD, see README >
+      # Signing certificate): the same publisher on every version. SmartScreen
+      # still warns, it only trusts certificates from a recognized authority.
+      # Without these secrets: unsigned.
       - name: Signature
         shell: pwsh
         env:
-          CERT_PFX: ${{ secrets.WINDOWS_CERTIFICATE }}
-          CERT_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          CERT_PFX: ${{ secrets.CODE_SIGNING_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.CODE_SIGNING_PASSWORD }}
         run: |
           if (-not $env:CERT_PFX) {
-            Write-Output "::warning::WINDOWS_CERTIFICATE secret missing: the server is not signed"
+            Write-Output "::warning::CODE_SIGNING_CERTIFICATE secret missing: the server is not signed"
             exit 0
           }
           $pfx = Join-Path $env:RUNNER_TEMP miroar.pfx
@@ -110,19 +111,19 @@ jobs:
       - run: cargo test -p miroar-protocol -p miroar-client-core
       - run: yarn install --immutable
         working-directory: app
-      # Signed with Miroar's certificate (secrets MACOS_CERTIFICATE and
-      # MACOS_CERTIFICATE_PASSWORD, see README > Signing certificates): the
+      # Signed with Miroar's certificate (secrets CODE_SIGNING_CERTIFICATE and
+      # CODE_SIGNING_PASSWORD, see README > Signing certificate): the
       # app keeps the same identity from one version to the next, so macOS keeps
       # its permissions (local network, incoming connections, keychain) after an
       # update. Without these secrets (fork…), ad hoc signature: they are asked
       # again after every update.
       - name: Signing certificate
         env:
-          CERT_P12: ${{ secrets.MACOS_CERTIFICATE }}
-          CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          CERT_P12: ${{ secrets.CODE_SIGNING_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.CODE_SIGNING_PASSWORD }}
         run: |
           if [ -z "$CERT_P12" ]; then
-            echo "::warning::MACOS_CERTIFICATE secret missing: ad hoc signature, macOS will ask for its permissions again after the update"
+            echo "::warning::CODE_SIGNING_CERTIFICATE secret missing: ad hoc signature, macOS will ask for its permissions again after the update"
             exit 0
           fi
           keychain="$RUNNER_TEMP/miroar.keychain-db"
@@ -138,7 +139,7 @@ jobs:
           # Self-signed, so not trusted on the runner: picked by its SHA-1 fingerprint, its name is not enough
           identity=$(security find-identity -p codesigning "$keychain" | awk '/[0-9]+\)/ { print $2; exit }')
           if [ -z "$identity" ]; then
-            echo "::error::no signing identity in MACOS_CERTIFICATE"
+            echo "::error::no signing identity in CODE_SIGNING_CERTIFICATE"
             exit 1
           fi
           echo "CODESIGN_IDENTITY=$identity" >> "$GITHUB_ENV"

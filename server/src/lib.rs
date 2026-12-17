@@ -7,6 +7,7 @@
 //! et le son (WASAPI) sont dans [`windows`] ; [`test_pattern`] fournit une mire
 //! partout, pour les tests et pour essayer la chaîne sans carte NVIDIA.
 
+pub mod audio_packets;
 pub mod config;
 pub mod control;
 pub mod media;

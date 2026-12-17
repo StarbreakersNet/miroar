@@ -1,5 +1,7 @@
 //! Capture DXGI, encodage NVENC et son WASAPI, sous Windows.
 
+pub mod audio;
+
 use miroar_protocol::video::VideoFormat;
 
 use crate::media::{AudioStream, MediaBackend, MediaError, VideoStream};

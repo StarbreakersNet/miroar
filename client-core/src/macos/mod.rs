@@ -1,5 +1,7 @@
 //! Plateforme macOS : décodage VideoToolbox, rendu Metal dans une fenêtre native, son CoreAudio.
 
+pub mod audio;
+
 use miroar_protocol::capabilities::DecoderCapabilities;
 use miroar_protocol::video::{BitDepth, ChromaSampling, Resolution};
 

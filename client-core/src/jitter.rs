@@ -29,6 +29,19 @@ impl JitterBuffer {
         self.queue.is_empty()
     }
 
+    pub fn target(&self) -> usize {
+        self.target
+    }
+
+    /// Relève la cible (et le plafond d'autant) si elle est sous `target` : une sortie qui
+    /// tire de gros blocs tomberait à court à chaque lecture avec une cible plus petite.
+    pub fn raise_target(&mut self, target: usize) {
+        if target > self.target {
+            self.max += target - self.target;
+            self.target = target;
+        }
+    }
+
     pub fn push(&mut self, samples: &[i16]) {
         self.queue.extend(samples);
         if self.queue.len() > self.max {
@@ -85,6 +98,18 @@ mod tests {
         let mut one = [9; 1];
         buffer.pull(&mut one);
         assert_eq!(one, [0]);
+    }
+
+    #[test]
+    fn raised_target_keeps_the_same_headroom() {
+        let mut buffer = JitterBuffer::new(4, 8);
+        buffer.raise_target(10);
+        buffer.raise_target(6);
+        assert_eq!(buffer.target(), 10);
+        buffer.push(&[1; 14]);
+        assert_eq!(buffer.len(), 14);
+        buffer.push(&[2]);
+        assert_eq!(buffer.len(), 10);
     }
 
     #[test]

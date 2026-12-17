@@ -29,7 +29,9 @@ const APP_INFO: AppInfo = {
   },
 };
 
-let hosts: HostEntry[] = [{ name: "PC de jeu", address: `192.168.1.20:${DEFAULT_PORT}` }];
+let hosts: HostEntry[] = [
+  { name: "PC de jeu", address: `192.168.1.20:${DEFAULT_PORT}`, isPaired: true },
+];
 
 function withPort(address: string) {
   return address.includes(":") ? address : `${address}:${DEFAULT_PORT}`;
@@ -40,7 +42,7 @@ function addHost({ name, address }: { name: string; address: string }) {
     const error: CommandError = { kind: "invalidAddress", message: address };
     throw error;
   }
-  const entry = { name, address: withPort(address.trim()) };
+  const entry = { name, address: withPort(address.trim()), isPaired: false };
   hosts = [...hosts.filter(host => host.address !== entry.address), entry];
   return hosts;
 }

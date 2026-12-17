@@ -5,7 +5,7 @@ mod commands;
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     tauri::Builder::default()
-        .manage(commands::Hosts::default())
+        .manage(commands::Store::open())
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::list_hosts,

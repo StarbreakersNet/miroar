@@ -3,9 +3,10 @@
 use std::sync::Mutex;
 
 use miroar_client_core::capabilities;
-use miroar_client_core::hosts::{self, HostEntry};
+use miroar_client_core::hosts;
 use miroar_client_core::protocol::capabilities::DecoderCapabilities;
 use miroar_client_core::protocol::video::VideoFormat;
+use miroar_client_core::store::{ClientStore, HostEntry};
 use serde::Serialize;
 use tauri::State;
 
@@ -21,15 +22,18 @@ pub struct AppInfo {
 /// Erreur rendue au front, qui affiche le texte traduit de `kind`.
 #[derive(Serialize)]
 pub struct CommandError {
-    kind: &'static str,
+    kind: String,
     message: String,
 }
 
-#[derive(Default)]
-pub struct Hosts(Mutex<Vec<HostEntry>>);
+pub struct Store(Mutex<ClientStore>);
 
-impl Hosts {
-    fn list(&self) -> std::sync::MutexGuard<'_, Vec<HostEntry>> {
+impl Store {
+    pub fn open() -> Self {
+        Self(Mutex::new(ClientStore::open(ClientStore::default_path())))
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, ClientStore> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -45,23 +49,24 @@ pub fn app_info() -> AppInfo {
 }
 
 #[tauri::command]
-pub fn list_hosts(hosts: State<'_, Hosts>) -> Vec<HostEntry> {
-    hosts.list().clone()
+pub fn list_hosts(store: State<'_, Store>) -> Vec<HostEntry> {
+    store.lock().hosts()
 }
 
 #[tauri::command]
-pub fn add_host(name: String, address: String, hosts: State<'_, Hosts>) -> Result<Vec<HostEntry>, CommandError> {
+pub fn add_host(name: String, address: String, store: State<'_, Store>) -> Result<Vec<HostEntry>, CommandError> {
     let address = hosts::parse_address(&address)
-        .map_err(|error| CommandError { kind: "invalidAddress", message: error.to_string() })?;
-    let mut list = hosts.list();
-    list.retain(|host| host.address != address);
-    list.push(HostEntry { name: name.trim().to_owned(), address });
-    Ok(list.clone())
+        .map_err(|error| CommandError { kind: "invalidAddress".to_owned(), message: error.to_string() })?;
+    let mut store = store.lock();
+    store.add_host(name.trim(), address);
+    Ok(store.hosts())
 }
 
 #[tauri::command]
-pub fn remove_host(address: String, hosts: State<'_, Hosts>) -> Vec<HostEntry> {
-    let mut list = hosts.list();
-    list.retain(|host| host.address.to_string() != address);
-    list.clone()
+pub fn remove_host(address: String, store: State<'_, Store>) -> Vec<HostEntry> {
+    let mut store = store.lock();
+    if let Ok(address) = hosts::parse_address(&address) {
+        store.remove_host(address);
+    }
+    store.hosts()
 }

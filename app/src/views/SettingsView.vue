@@ -25,7 +25,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore, type LanguagePreference } from "@/stores/preferences";
 import { useStreamStore } from "@/stores/stream";
 import { resolutionLabel } from "@/utils/videoFormat";
-import type { WindowMode, WindowPlacement } from "@/types/Video";
+import type { Scaling, WindowMode, WindowPlacement } from "@/types/Video";
 
 const appStore = useAppStore();
 const streamStore = useStreamStore();
@@ -34,6 +34,7 @@ const { t } = useI18n();
 
 const WINDOW_MODES: WindowMode[] = ["windowed", "borderless", "fullscreen"];
 const WINDOW_PLACEMENTS: WindowPlacement[] = ["remembered", "center", "topHalf", "bottomHalf"];
+const SCALINGS: Scaling[] = ["fit", "fill", "stretch", "integer", "native"];
 // Each language is written in itself, whatever the current language
 const LANGUAGE_NAMES: Record<Exclude<LanguagePreference, "system">, string> = {
   fr: "Français",
@@ -185,6 +186,18 @@ const decoderSummary = computed(() => {
               {{ t(`settings.placement.${placement}`) }}
             </h-radio-button>
           </h-radio-group>
+        </h-form-item>
+        <h-form-item :label="t('settings.scalingLabel')">
+          <h-flex vertical :size="4">
+            <h-radio-group v-model:value="streamStore.settings.window.scaling">
+              <h-radio-button v-for="scaling in SCALINGS" :key="scaling" :value="scaling">
+                {{ t(`settings.scaling.${scaling}`) }}
+              </h-radio-button>
+            </h-radio-group>
+            <h-text depth="3">
+              {{ t(`settings.scalingHelp.${streamStore.settings.window.scaling}`) }}
+            </h-text>
+          </h-flex>
         </h-form-item>
         <h-form-item :label="t('settings.showStats')">
           <h-switch v-model:value="streamStore.settings.window.showStats" />

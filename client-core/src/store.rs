@@ -13,7 +13,7 @@ use miroar_protocol::handshake::Identity;
 use miroar_protocol::video::{HostDisplay, VideoFormat};
 use serde::{Deserialize, Serialize};
 
-use crate::platform::{DEFAULT_HDR_PEAK_NITS, WindowMode, WindowOptions, WindowPlacement};
+use crate::platform::{DEFAULT_HDR_PEAK_NITS, Scaling, WindowMode, WindowOptions, WindowPlacement};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,6 +64,7 @@ impl Default for StreamSettings {
                 placement: WindowPlacement::Remembered,
                 show_stats: true,
                 hdr_peak_nits: DEFAULT_HDR_PEAK_NITS,
+                scaling: Scaling::default(),
             },
             audio: true,
             parity_percent: 10,
@@ -359,6 +360,7 @@ mod tests {
         let older: StreamSettings =
             serde_json::from_str(r#"{"window":{"mode":"windowed","placement":"center","showStats":false}}"#).unwrap();
         assert_eq!(older.window.hdr_peak_nits, DEFAULT_HDR_PEAK_NITS);
+        assert_eq!(older.window.scaling, Scaling::Fit);
         let out_of_range = WindowOptions { hdr_peak_nits: 20, ..WindowOptions::default() };
         assert_eq!(out_of_range.hdr_peak_nits(), 100);
     }

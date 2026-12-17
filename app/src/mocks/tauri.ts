@@ -101,7 +101,13 @@ const DISCOVERED: DiscoveredHost[] = [
 
 let settings: StreamSettings = {
   format: structuredClone(APP_INFO.defaultFormat),
-  window: { mode: "borderless", placement: "remembered", showStats: true, hdrPeakNits: 1000 },
+  window: {
+    mode: "borderless",
+    placement: "remembered",
+    showStats: true,
+    hdrPeakNits: 1000,
+    scaling: "fit",
+  },
   audio: true,
   parityPercent: 10,
 };

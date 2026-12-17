@@ -65,7 +65,22 @@
       "fpsValue": "{fps} i/s",
       "interfaceTitle": "Interface",
       "language": "Langue",
-      "systemLanguage": "Celle du système"
+      "systemLanguage": "Celle du système",
+      "scalingLabel": "Adaptation de l'image",
+      "scaling": {
+        "fit": "Ajuster",
+        "fill": "Remplir",
+        "stretch": "Étirer",
+        "integer": "Échelle entière",
+        "native": "1:1"
+      },
+      "scalingHelp": {
+        "fit": "L'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent. La fenêtre garde les proportions du flux.",
+        "fill": "L'image couvre toute la fenêtre, les bords qui dépassent sont coupés. Sur une moitié d'écran, la fenêtre prend toute la moitié.",
+        "stretch": "L'image couvre toute la fenêtre en se déformant. Sur une moitié d'écran, la fenêtre prend toute la moitié.",
+        "integer": "Chaque pixel de l'hôte devient 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2). Bandes noires autour.",
+        "native": "Un pixel de l'hôte pour un pixel de l'écran, sans mise à l'échelle. Les bords sont coupés si l'image est plus grande que la fenêtre."
+      }
     },
     "errors": {
       "invalidAddress": "Adresse invalide : \"{address}\"",

@@ -1,8 +1,8 @@
 //! Metal rendering: the Y and CbCr planes of the decoded frame, read without a copy (CVMetalTextureCache),
 //! converted to RGB by a shader and presented in the stream window's CAMetalLayer.
 //!
-//! The layer keeps the stream's resolution (`drawableSize`); Core Animation scales it to
-//! the window keeping the aspect ratio. In SDR, the image is the Windows desktop, in sRGB.
+//! The layer keeps the stream's resolution (`drawableSize`); Core Animation scales it to the
+//! layer's frame, which the window places according to the scaling mode. In SDR, the image is the Windows desktop, in sRGB.
 //! In HDR, the PQ signal is handed to macOS untouched, with HDR10 metadata: without it, macOS
 //! reads PQ relative to SDR white (100 nits = EDR 1.0), so the image gets brighter with the
 //! client's brightness and clips early. With it, each level keeps its nits, as in a native player,
@@ -33,7 +33,7 @@ use objc2_metal::{
     MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
     MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStoreAction,
 };
-use objc2_quartz_core::{CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResizeAspect};
+use objc2_quartz_core::{CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResize};
 
 use super::frame::{DecodedFrame, FrameSlot};
 use crate::platform::OutputError;
@@ -93,7 +93,7 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     layer.setDisplaySyncEnabled(true);
     layer.setAllowsNextDrawableTimeout(true);
     // SAFETY: Core Animation constant, valid for the whole run.
-    layer.setContentsGravity(unsafe { kCAGravityResizeAspect });
+    layer.setContentsGravity(unsafe { kCAGravityResize });
     // SAFETY: Core Graphics constants, valid for the whole run.
     let space_name = unsafe { if output.is_hdr { kCGColorSpaceITUR_2100_PQ } else { kCGColorSpaceSRGB } };
     layer.setColorspace(CGColorSpace::with_name(Some(space_name)).as_deref());

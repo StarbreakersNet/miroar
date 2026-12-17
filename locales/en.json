@@ -65,7 +65,22 @@
       "fpsValue": "{fps} fps",
       "interfaceTitle": "Interface",
       "language": "Language",
-      "systemLanguage": "System language"
+      "systemLanguage": "System language",
+      "scalingLabel": "Picture scaling",
+      "scaling": {
+        "fit": "Fit",
+        "fill": "Fill",
+        "stretch": "Stretch",
+        "integer": "Integer",
+        "native": "1:1"
+      },
+      "scalingHelp": {
+        "fit": "The whole picture, as large as possible, with black bars if the proportions differ. The window keeps the stream's proportions.",
+        "fill": "The picture covers the whole window, the edges that overflow are cut off. On half of the screen, the window takes the whole half.",
+        "stretch": "The picture covers the whole window, deformed. On half of the screen, the window takes the whole half.",
+        "integer": "Each host pixel becomes 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2). Black bars around.",
+        "native": "One host pixel per screen pixel, no scaling. The edges are cut off if the picture is larger than the window."
+      }
     },
     "errors": {
       "invalidAddress": "Invalid address: \"{address}\"",

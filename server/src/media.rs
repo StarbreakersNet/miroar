@@ -3,8 +3,13 @@
 use std::fmt;
 use std::time::Duration;
 
+use std::sync::Arc;
+
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
+
+use crate::config::ServerConfig;
+use crate::test_pattern::TestPatternBackend;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaError {
@@ -92,4 +97,23 @@ pub trait MediaBackend: Send + Sync {
     fn open_video(&self, requested: &VideoFormat, display: Option<&str>) -> Result<Box<dyn VideoStream>, MediaError>;
 
     fn open_audio(&self) -> Result<Box<dyn AudioStream>, MediaError>;
+}
+
+/// The capture of the display chosen in the settings, or the test pattern.
+pub fn backend_for(config: &ServerConfig) -> Result<Arc<dyn MediaBackend>, String> {
+    if config.test_pattern {
+        log::warn!("Test pattern mode: no display capture, no NVENC");
+        return Ok(Arc::new(TestPatternBackend::default()));
+    }
+    platform_backend(config)
+}
+
+#[cfg(windows)]
+fn platform_backend(config: &ServerConfig) -> Result<Arc<dyn MediaBackend>, String> {
+    Ok(Arc::new(crate::windows::WindowsBackend::new(config.display)))
+}
+
+#[cfg(not(windows))]
+fn platform_backend(_config: &ServerConfig) -> Result<Arc<dyn MediaBackend>, String> {
+    Err("display capture is only available on Windows: use the test pattern".to_owned())
 }

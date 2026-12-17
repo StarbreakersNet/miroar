@@ -11,8 +11,7 @@ use crate::fetch;
 /// What the release archive contains for this program, on this system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Program {
-    /// A single executable (the Windows server): the files next to it, including its
-    /// settings, are never touched.
+    /// A single executable (the Windows app): the files next to it are never touched.
     Executable { asset: &'static str, name: &'static str },
     /// A macOS app (`bundle`: `Miroar.app`).
     MacApp { asset: &'static str, bundle: &'static str },
@@ -21,17 +20,11 @@ pub enum Program {
 }
 
 impl Program {
-    /// Archive names are those of `.github/workflows/build.yml`.
-    pub fn server() -> Self {
+    /// The Miroar app of this system. Archive names are those of `.github/workflows/build.yml`.
+    pub fn app() -> Self {
         if cfg!(windows) {
-            Self::Executable { asset: "Miroar-Server-Windows.zip", name: "miroar-server" }
-        } else {
-            Self::Manual
-        }
-    }
-
-    pub fn client() -> Self {
-        if cfg!(target_os = "macos") {
+            Self::Executable { asset: "Miroar-Windows.zip", name: "miroar" }
+        } else if cfg!(target_os = "macos") {
             Self::MacApp { asset: "Miroar-macOS.zip", bundle: "Miroar.app" }
         } else {
             Self::Manual
@@ -173,11 +166,8 @@ mod tests {
 
     #[test]
     fn old_files_keep_their_name() {
-        assert_eq!(old_path(Path::new("/opt/miroar/miroar-server")), PathBuf::from("/opt/miroar/miroar-server.old"));
-        assert_eq!(
-            old_path(Path::new("C:/Miroar/miroar-server.exe")),
-            PathBuf::from("C:/Miroar/miroar-server.exe.old")
-        );
+        assert_eq!(old_path(Path::new("/opt/miroar/miroar")), PathBuf::from("/opt/miroar/miroar.old"));
+        assert_eq!(old_path(Path::new("C:/Miroar/miroar.exe")), PathBuf::from("C:/Miroar/miroar.exe.old"));
     }
 
     #[test]
@@ -191,10 +181,10 @@ mod tests {
     fn executable_is_found_at_root_or_in_a_folder() {
         let dir = temp_dir("find");
         std::fs::create_dir_all(dir.join("Miroar")).unwrap();
-        std::fs::write(dir.join("Miroar").join("miroar-server.exe"), "2").unwrap();
-        assert_eq!(find_file(&dir, "miroar-server.exe"), Some(dir.join("Miroar").join("miroar-server.exe")));
-        std::fs::write(dir.join("miroar-server.exe"), "2").unwrap();
-        assert_eq!(find_file(&dir, "miroar-server.exe"), Some(dir.join("miroar-server.exe")));
+        std::fs::write(dir.join("Miroar").join("miroar.exe"), "2").unwrap();
+        assert_eq!(find_file(&dir, "miroar.exe"), Some(dir.join("Miroar").join("miroar.exe")));
+        std::fs::write(dir.join("miroar.exe"), "2").unwrap();
+        assert_eq!(find_file(&dir, "miroar.exe"), Some(dir.join("miroar.exe")));
         assert_eq!(find_file(&dir, "absent.exe"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -202,7 +192,7 @@ mod tests {
     #[test]
     fn file_is_replaced_with_a_way_back() {
         let dir = temp_dir("replace");
-        let (new, target) = (dir.join("new"), dir.join("miroar-server.exe"));
+        let (new, target) = (dir.join("new"), dir.join("miroar.exe"));
         std::fs::write(&target, "1").unwrap();
         // Failure (new file missing): the old one comes back.
         assert!(replace_file(&new, &target).is_err());

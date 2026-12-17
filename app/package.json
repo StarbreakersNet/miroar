@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
+    "dev:mock-host": "vite --mode mock-host",
     "build": "vue-tsc --noEmit && vite build",
     "type-check": "vue-tsc --noEmit",
     "lint:oxlint": "oxlint src --fix -D correctness --import-plugin -D import/first",

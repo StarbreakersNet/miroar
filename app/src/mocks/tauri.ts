@@ -1,11 +1,14 @@
-// Fake Rust core for `yarn dev:mock`: the front end runs alone in a browser, without Tauri.
-// Pairing code of hosts not paired yet: 123456.
+// Fake Rust core for `yarn dev:mock` (client mode) and `yarn dev:mock-host` (host mode): the
+// front end runs alone in a browser, without Tauri.
+// Client mode: pairing code of hosts not paired yet: 123456.
+// Host mode: a client pairs 3 s after "Check", then watches until "Forget".
 // Loaded by main.ts in this mode only, never in the build.
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import type { AppInfo, CommandError } from "@/types/App";
+import type { AppInfo, AppMode, CommandError } from "@/types/App";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
+import type { CheckReport, HostSettings, HostStatus } from "@/types/Hosting";
 import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
 import type { UpdateInfo, UpdateState } from "@/types/Update";
@@ -15,6 +18,7 @@ const DEFAULT_PORT = 47300;
 
 const APP_INFO: AppInfo = {
   version: "0.1.0",
+  mode: "client",
   os: "macos",
   capabilities: {
     maxResolution: { width: 8192, height: 4320 },
@@ -259,7 +263,7 @@ const MOCK_LOG_LINES = 1200;
 const MOCK_LOG_PAGE = 300;
 
 function readLogs({ side, query }: { side: LogSide; query: LogQuery }): LogPage {
-  if (side === "host" && !statsTimer) {
+  if (side === "host" && APP_INFO.mode === "client" && !statsTimer) {
     const error: CommandError = { kind: "notConnected", message: "" };
     throw error;
   }
@@ -309,6 +313,114 @@ function checkUpdate() {
   return update;
 }
 
+// Host mode
+let hostSettings: HostSettings = {
+  name: "",
+  port: DEFAULT_PORT,
+  maxBitrateKbps: 1000000,
+  audio: true,
+  announce: true,
+  autoUpdate: true,
+  testPattern: false,
+  startAtLogin: true,
+  computerName: "LIVING-ROOM",
+};
+
+let hostStatus: HostStatus = {
+  name: "LIVING-ROOM",
+  port: DEFAULT_PORT,
+  localAddress: "192.168.1.20",
+  isListening: true,
+  listenError: null,
+  session: null,
+  pairedClients: [{ id: "a1", name: "Mac mini" }],
+  isTestPattern: false,
+};
+
+let hostStatsTimer: ReturnType<typeof setInterval> | undefined;
+
+function setHostStatus(next: Partial<HostStatus>) {
+  hostStatus = { ...hostStatus, ...next };
+  void emit("host-status-changed");
+}
+
+function startHostSession() {
+  setHostStatus({
+    session: {
+      clientName: "Mac mini",
+      address: "192.168.1.30:51234",
+      format: APP_INFO.defaultFormat,
+      hasAudio: true,
+    },
+  });
+  hostStatsTimer = setInterval(() => {
+    void emit("host-stats", {
+      screenFps: 165,
+      encodedFps: 164,
+      encodeUs: 3100 + Math.random() * 400,
+      encodeUsMax: 4200,
+      sendUs: 900 + Math.random() * 200,
+      qpAverage: 14,
+      qpMax: 20,
+      hasGpuPriority: true,
+    });
+  }, 1000);
+}
+
+function forgetClient(id: string) {
+  clearInterval(hostStatsTimer);
+  setHostStatus({
+    session: null,
+    pairedClients: hostStatus.pairedClients.filter(client => client.id !== id),
+  });
+}
+
+// Simulated pairing of a new client after a check, to see the code dialog
+function checkHost(): CheckReport {
+  setTimeout(() => void emit("host-pin", "482913"), 3000);
+  setTimeout(() => void emit("host-pairing-ended"), 15000);
+  return {
+    video: {
+      isOk: true,
+      detail:
+        "3840x1080 at 165 fps, Yuv444 Ten, HDR no: 120 frames in 0.8 s (157 fps), 4 keyframes, 410 KB per frame on average, Annex B yes, average QP 12",
+    },
+    audio: { isOk: true, detail: "200 packets, 96000 samples" },
+  };
+}
+
+function saveHostSettings(settings: HostSettings) {
+  hostSettings = settings;
+  setHostStatus({
+    name: settings.name || settings.computerName,
+    port: settings.port,
+    isTestPattern: settings.testPattern,
+  });
+  return hostSettings;
+}
+
+function handleHost(command: string, args: InvokeArgs | undefined) {
+  switch (command) {
+    case "host_status":
+      return hostStatus;
+    case "host_settings":
+      return hostSettings;
+    case "save_host_settings":
+      return saveHostSettings((args as { settings: HostSettings }).settings);
+    case "host_retry_listening":
+      return null;
+    case "host_forget_client":
+      forgetClient((args as { id: string }).id);
+      return null;
+    case "host_check":
+      return checkHost();
+    case "set_tray_texts":
+      return null;
+    default:
+      return handle(command, args);
+  }
+}
+
 function handle(command: string, args: InvokeArgs | undefined) {
   const params = args as Record<string, string>;
   switch (command) {
@@ -355,7 +467,15 @@ function handle(command: string, args: InvokeArgs | undefined) {
   }
 }
 
-export function installTauriMock() {
+export function installTauriMock(mode: AppMode) {
+  APP_INFO.mode = mode;
   mockWindows("main");
-  mockIPC((command, args) => handle(command, args), { shouldMockEvents: true });
+  if (mode === "host") {
+    APP_INFO.os = "windows";
+    APP_INFO.logDir = "C:\\Users\\Player\\AppData\\Local\\Miroar\\logs";
+    startHostSession();
+    mockIPC((command, args) => handleHost(command, args), { shouldMockEvents: true });
+  } else {
+    mockIPC((command, args) => handle(command, args), { shouldMockEvents: true });
+  }
 }

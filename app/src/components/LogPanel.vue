@@ -45,7 +45,9 @@ const levels = ref<LogLevel[]>([...LOG_LEVELS]);
 const listRef = useTemplateRef<HVirtualListInst>("listRef");
 
 const tab = computed(() => logsStore.tabs[side]);
-const canRead = computed(() => side === "client" || sessionStore.connected !== undefined);
+// This app's own logs: the client's in client mode, the host's in host mode
+const isOwn = computed(() => side === (appStore.info?.mode ?? "client"));
+const canRead = computed(() => isOwn.value || sessionStore.connected !== undefined);
 const visibleEntries = computed(() =>
   filterLogEntries(tab.value.entries, levels.value, search.value)
 );
@@ -53,7 +55,7 @@ const items = computed(() => visibleEntries.value.map((entry, index) => ({ key: 
 const levelCounts = computed(() => countByLevel(tab.value.entries));
 const isFiltered = computed(() => !!search.value.trim() || levels.value.length < LOG_LEVELS.length);
 const source = computed(() =>
-  side === "client"
+  isOwn.value
     ? (appStore.info?.logDir ?? "")
     : (sessionStore.connected?.serverName ?? t("logs.hostOffline"))
 );
@@ -112,7 +114,7 @@ function levelLabel(entry: LogEntry) {
 watch(
   () => sessionStore.connected?.address,
   (address, previous) => {
-    if (side === "host" && address && address !== previous) {
+    if (!isOwn.value && address && address !== previous) {
       logsStore.reset("host");
       void refresh();
     }

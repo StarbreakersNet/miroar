@@ -1,10 +1,12 @@
-//! `miroar-server --check`: tries capture, the encoder and audio without a client, to
-//! diagnose a host that has no development tools.
+//! The hardware check (app button, `miroar-server --check`): tries capture, the encoder
+//! and audio without a client, to diagnose a host that has no development tools.
 
 use std::fmt;
 use std::time::{Duration, Instant};
 
 use miroar_protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
+
+use serde::Serialize;
 
 use crate::media::{MediaBackend, MediaError};
 
@@ -31,6 +33,56 @@ pub struct VideoReport {
 pub struct AudioReport {
     pub packets: u32,
     pub samples: usize,
+}
+
+/// One line per part; the detail is technical text, in English like the logs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckReport {
+    pub video: CheckOutcome,
+    pub audio: CheckOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckOutcome {
+    pub is_ok: bool,
+    pub detail: String,
+}
+
+impl CheckOutcome {
+    fn of<T: fmt::Display>(result: &Result<T, MediaError>) -> Self {
+        match result {
+            Ok(report) => Self { is_ok: true, detail: report.to_string() },
+            Err(error) => Self { is_ok: false, detail: error.to_string() },
+        }
+    }
+}
+
+/// Video in HDR if Windows shows the display in HDR, then audio; logged as it goes.
+pub fn run(backend: &dyn MediaBackend) -> CheckReport {
+    for display in backend.displays() {
+        log::info!("Display {:?}: {display:?}", display.name);
+    }
+    let requested = VideoFormat { hdr: true, ..VideoFormat::default() };
+    log::info!("Checking video, requested format: {requested:?}");
+    let result = check_video(backend, &requested);
+    if let Ok(report) = &result {
+        crate::control::log_limits(&report.limits);
+    }
+    let video = CheckOutcome::of(&result);
+    if video.is_ok {
+        log::info!("Video check passed: {}", video.detail);
+    } else {
+        log::error!("Video check failed: {}", video.detail);
+    }
+    let audio = CheckOutcome::of(&check_audio(backend));
+    if audio.is_ok {
+        log::info!("Audio check passed: {}", audio.detail);
+    } else {
+        log::error!("Audio check failed: {}", audio.detail);
+    }
+    CheckReport { video, audio }
 }
 
 pub fn check_video(backend: &dyn MediaBackend, requested: &VideoFormat) -> Result<VideoReport, MediaError> {
@@ -76,6 +128,12 @@ pub fn check_audio(backend: &dyn MediaBackend) -> Result<AudioReport, MediaError
         }
     }
     Ok(AudioReport { packets, samples })
+}
+
+impl fmt::Display for AudioReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} packets, {} samples", self.packets, self.samples)
+    }
 }
 
 impl fmt::Display for VideoReport {
@@ -132,5 +190,12 @@ mod tests {
         let audio = check_audio(&backend).unwrap();
         assert_eq!(audio.packets, AUDIO_PACKETS);
         assert_eq!(audio.samples, AUDIO_PACKETS as usize * 480);
+    }
+
+    #[test]
+    fn full_check_reports_each_part() {
+        let report = run(&TestPatternBackend::default());
+        assert!(report.video.is_ok && report.audio.is_ok);
+        assert!(report.audio.detail.starts_with(&format!("{AUDIO_PACKETS} packets")));
     }
 }

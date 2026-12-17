@@ -60,6 +60,11 @@ impl ServerStore {
         &self.state.clients
     }
 
+    pub fn remove(&mut self, client_id: &str) {
+        self.state.clients.retain(|client| client.id != client_id);
+        self.persist();
+    }
+
     /// Secrets written before DPAPI sealing, or while it failed.
     fn seal_plain_secrets(&mut self) -> bool {
         let mut is_changed = false;
@@ -204,6 +209,8 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
+        store.remove("mac");
+        assert_eq!(ServerStore::open(Some(path.clone())).secret("mac"), None);
         fs::remove_file(path).unwrap();
     }
 

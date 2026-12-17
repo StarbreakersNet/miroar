@@ -89,7 +89,7 @@ mod tests {
         "body": "Corrections",
         "assets": [
             {"name": "Miroar-macOS.zip", "size": 1234, "browser_download_url": "https://x/mac.zip"},
-            {"name": "Miroar-Server-Windows.zip", "size": 999, "browser_download_url": "https://x/win.zip"},
+            {"name": "Miroar-Windows.zip", "size": 999, "browser_download_url": "https://x/win.zip"},
             {"name": "SHA256SUMS", "size": 300, "browser_download_url": "https://x/sums"}
         ]
     }"#;
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn release_is_read_from_github_json() {
-        let release = parse(JSON, "0.2.0", Some("Miroar-Server-Windows.zip")).unwrap().unwrap();
+        let release = parse(JSON, "0.2.0", Some("Miroar-Windows.zip")).unwrap().unwrap();
         assert_eq!(release.version, "0.2.1");
         assert_eq!(release.notes, "Corrections");
         assert_eq!(release.archive.unwrap().browser_download_url, "https://x/win.zip");
@@ -126,9 +126,9 @@ mod tests {
     fn checksums_are_found_by_file_name() {
         let a = "a".repeat(64);
         let b = "B".repeat(64);
-        let sums = format!("{a}  Miroar-macOS.zip\n{b} *Miroar-Server-Windows.zip\nnimportequoi\n");
+        let sums = format!("{a}  Miroar-macOS.zip\n{b} *Miroar-Windows.zip\nnimportequoi\n");
         assert_eq!(checksum_for(&sums, "Miroar-macOS.zip"), Some(a));
-        assert_eq!(checksum_for(&sums, "Miroar-Server-Windows.zip"), Some("b".repeat(64)));
+        assert_eq!(checksum_for(&sums, "Miroar-Windows.zip"), Some("b".repeat(64)));
         assert_eq!(checksum_for(&sums, "Miroar-Linux.tar.gz"), None);
         assert_eq!(hex(&Sha256::digest(b"abc"))[..8], *"ba7816bf");
     }

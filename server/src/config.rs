@@ -1,12 +1,12 @@
-//! Server settings: `miroar-server.toml` next to the executable, otherwise the defaults.
+//! Host settings: `%APPDATA%\Miroar\host.toml`, written by the app, otherwise the defaults.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use miroar_protocol::DEFAULT_PORT;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case", deny_unknown_fields)]
 pub struct ServerConfig {
     pub port: u16,
@@ -49,20 +49,44 @@ impl ServerConfig {
         }
     }
 
-    pub fn default_path() -> PathBuf {
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(Path::to_path_buf))
-            .unwrap_or_default()
-            .join("miroar-server.toml")
+    /// Like `load`; without that file, the console server's `miroar-server.toml` next to the
+    /// executable is copied there once, so its settings carry over to the app.
+    pub fn load_or_import(path: &Path) -> Result<Self, String> {
+        if path.exists() {
+            return Self::load(path);
+        }
+        let Some(legacy) = legacy_path().filter(|legacy| legacy.exists()) else {
+            return Ok(Self::default());
+        };
+        let config = Self::load(&legacy)?;
+        log::info!("Settings imported from {}", legacy.display());
+        config.save(path)?;
+        Ok(config)
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        let text = toml::to_string_pretty(self).map_err(|error| error.to_string())?;
+        path.parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(path, text))
+            .map_err(|error| format!("{}: {error}", path.display()))
+    }
+
+    pub fn default_path() -> Option<PathBuf> {
+        dirs::config_dir().map(|dir| dir.join("Miroar").join("host.toml"))
     }
 
     pub fn display_name(&self) -> String {
-        self.name.clone().unwrap_or_else(computer_name)
+        self.name.clone().filter(|name| !name.trim().is_empty()).unwrap_or_else(computer_name)
     }
 }
 
-fn computer_name() -> String {
+fn legacy_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join("miroar-server.toml"))
+}
+
+pub fn computer_name() -> String {
     std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "Host".to_owned())
 }
 
@@ -81,6 +105,15 @@ mod tests {
     #[test]
     fn rejects_unknown_keys() {
         assert!(toml::from_str::<ServerConfig>("prot = 5000").is_err());
+    }
+
+    #[test]
+    fn saved_settings_read_back() {
+        let path = std::env::temp_dir().join(format!("miroar-config-{}.toml", std::process::id()));
+        let config = ServerConfig { port: 5000, name: Some("Salon".into()), audio: false, ..ServerConfig::default() };
+        config.save(&path).unwrap();
+        assert_eq!(ServerConfig::load(&path), Ok(config));
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

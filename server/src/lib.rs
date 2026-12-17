@@ -7,8 +7,8 @@
 //! experimentally AMF and Quick Sync) and audio (WASAPI) are in [`windows`];
 //! [`fallback`] lowers the format to what the GPU encodes; [`test_pattern`] provides
 //! a test pattern everywhere, for tests and to try the pipeline without a GPU.
-//! [`update`] installs new versions when no client is watching; [`discovery`] announces the host
-//! on the local network.
+//! [`service`] runs it all for the app: listening, settings changed while running, status;
+//! [`discovery`] announces the host on the local network.
 
 pub mod audio_packets;
 pub mod check;
@@ -17,9 +17,9 @@ pub mod control;
 pub mod discovery;
 pub mod fallback;
 pub mod media;
+pub mod service;
 pub mod store;
 pub mod stream;
 pub mod test_pattern;
-pub mod update;
 #[cfg(windows)]
 pub mod windows;

@@ -8,13 +8,13 @@ Rules marked **`lint`** are checked by `cargo clippy` or `cargo fmt`. The shared
 |---|---|---|---|
 | `miroar-protocol` | `protocol/` | Video format and negotiation, packet header, splitting and FEC, encryption, control messages, pairing | No system, no UI |
 | `miroar-logging` | `logging/` | Host and client logs: line format, files per day and per size, pruning of the oldest, history read back by pages | `miroar-protocol` |
-| `miroar-update` | `update/` | Server and client updates: latest GitHub Release, download with `curl`, SHA-256 checksum, replacement of the executable (Windows) or the app (macOS), restart | No other Miroar crate, no Tauri |
-| `miroar-server` | `server/` | Windows server: capture (DXGI), encoding (NVENC; AMF and Quick Sync, experimental), audio (WASAPI), UDP send, control channel. The Windows code is in `server/src/windows/` | `miroar-protocol`, `miroar-logging`, `miroar-update` |
+| `miroar-update` | `update/` | App updates: latest GitHub Release, download with `curl`, SHA-256 checksum, replacement of the executable (Windows) or the app (macOS), restart | No other Miroar crate, no Tauri |
+| `miroar-server` | `server/` | Windows server: capture (DXGI), encoding (NVENC; AMF and Quick Sync, experimental), audio (WASAPI), UDP send, control channel, the host service the app runs (`service.rs`). The Windows code is in `server/src/windows/` | `miroar-protocol`, `miroar-logging` |
 | `miroar-client-core` | `client-core/` | Client core: connection, receive, reassembly, decode (VideoToolbox), render (Metal), stream window, audio, statistics. The macOS code is in `client-core/src/macos/` | `miroar-protocol` |
-| `miroar` | `app/src-tauri/` | The Tauri executable: relays the client core to the Vue window | `miroar-client-core`, `miroar-logging`, `miroar-update`, Tauri |
+| `miroar` | `app/src-tauri/` | The Tauri executable, one per system: host mode on Windows (tray icon, runs `miroar-server`), client mode elsewhere (relays the client core). The Vue window drives both | `miroar-server`, `miroar-client-core`, `miroar-logging`, `miroar-update`, Tauri |
 
 - **The protocol depends on nothing else**: no system, no Tauri. The server and the client apply the same rules (negotiation, splitting, FEC, encryption) because they are written once.
-- **The client core does not know Tauri.** A native UI (SwiftUI) must be able to reuse it as is. It reports changes through callbacks, and the app relays them as Tauri events.
+- **The client core and the server do not know Tauri.** A native UI (SwiftUI) must be able to reuse it as is. It reports changes through callbacks, and the app relays them as Tauri events.
 - **Video never goes through the WebView**: from the UDP socket to the screen, everything stays in native Rust, with no copy to main memory when the system allows it.
 - **The app stays thin**: it relays, it does not decide.
 - **Code specific to a system** is in `server/src/windows/` or `client-core/src/macos/`, and nowhere else, except the update install (`update/src/install.rs`), which only calls the system's tools (`tar`, `ditto`). Elsewhere, a fallback implementation (test pattern, fake decoder) allows building and testing on Linux. `./scripts/xcheck.sh` checks the Windows and macOS code from Linux.

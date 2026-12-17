@@ -2,7 +2,7 @@
 import { computed, h, onMounted, type Component } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import { useMessage, type MenuOption } from "naive-ui";
-import { IconDeviceDesktop, IconLogs, IconSettings } from "@tabler/icons-vue";
+import { IconDeviceDesktop, IconLogs, IconScreenShare, IconSettings } from "@tabler/icons-vue";
 import { useI18n } from "vue-i18n";
 import HButton from "@/components/c/hButton.vue";
 import HFlex from "@/components/c/hFlex.vue";
@@ -12,10 +12,12 @@ import HLayoutContent from "@/components/c/hLayoutContent.vue";
 import HLayoutSider from "@/components/c/hLayoutSider.vue";
 import HMenu from "@/components/c/hMenu.vue";
 import HText from "@/components/c/hText.vue";
+import HostPinDialog from "@/components/HostPinDialog.vue";
 import PinDialog from "@/components/PinDialog.vue";
 import logo from "@/assets/logo.svg";
 import { registerMessageApi } from "@/composables/useAppMessage";
 import { useAppStore } from "@/stores/app";
+import { useHostingStore } from "@/stores/hosting";
 import { useHostsStore } from "@/stores/hosts";
 import { useSessionStore } from "@/stores/session";
 import { useStreamStore } from "@/stores/stream";
@@ -24,16 +26,15 @@ import { useUpdateStore } from "@/stores/update";
 registerMessageApi(useMessage());
 
 const appStore = useAppStore();
-const hostsStore = useHostsStore();
-const streamStore = useStreamStore();
-const sessionStore = useSessionStore();
 const updateStore = useUpdateStore();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 
 const menuOptions = computed<MenuOption[]>(() => [
-  { key: "hosts", label: t("nav.hosts"), icon: renderIcon(IconDeviceDesktop) },
+  appStore.isHost
+    ? { key: "status", label: t("nav.status"), icon: renderIcon(IconScreenShare) }
+    : { key: "hosts", label: t("nav.hosts"), icon: renderIcon(IconDeviceDesktop) },
   { key: "settings", label: t("nav.settings"), icon: renderIcon(IconSettings) },
   { key: "logs", label: t("nav.logs"), icon: renderIcon(IconLogs) },
 ]);
@@ -49,15 +50,21 @@ function navigate(name: string) {
   router.push({ name });
 }
 
+// Each mode loads only its own stores: the other mode's commands do not answer
+function startMode() {
+  if (appStore.isHost) {
+    return [useHostingStore().listen()];
+  }
+  return [
+    useStreamStore().load(),
+    useHostsStore().load(),
+    useHostsStore().listen(),
+    useSessionStore().listen(),
+  ];
+}
+
 onMounted(async () => {
-  await Promise.all([
-    appStore.init(),
-    streamStore.load(),
-    hostsStore.load(),
-    hostsStore.listen(),
-    sessionStore.listen(),
-    updateStore.listen(),
-  ]);
+  await Promise.all([...startMode(), updateStore.listen()]);
 });
 </script>
 
@@ -89,7 +96,8 @@ onMounted(async () => {
         </transition>
       </router-view>
     </h-layout-content>
-    <pin-dialog />
+    <host-pin-dialog v-if="appStore.isHost" />
+    <pin-dialog v-else />
   </h-layout>
 </template>
 

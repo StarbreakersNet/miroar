@@ -3,7 +3,8 @@
     "nav": {
       "hosts": "Hôtes",
       "settings": "Réglages",
-      "logs": "Journaux"
+      "logs": "Journaux",
+      "status": "État"
     },
     "hosts": {
       "discoveredTitle": "Sur le réseau local",
@@ -101,11 +102,15 @@
       "output": "Impossible d'afficher le flux de \"{address}\" sur ce client",
       "updateFailed": "Mise à jour impossible : {detail}",
       "notConnected": "Aucun hôte connecté",
-      "hostLogsUnavailable": "L'hôte n'a pas envoyé ses journaux"
+      "hostLogsUnavailable": "L'hôte n'a pas envoyé ses journaux",
+      "hostBusy": "Un client regarde cet hôte : réessayez quand il aura fini.",
+      "saveFailed": "Réglages non enregistrés : {detail}",
+      "startAtLoginFailed": "Démarrage à l'ouverture de session impossible à changer : {detail}",
+      "checkFailed": "Vérification impossible : {detail}"
     },
     "pairing": {
       "title": "Appairer ce client",
-      "help": "Tapez le code à 6 chiffres affiché par le serveur Miroar de \"{name}\".",
+      "help": "Tapez le code à 6 chiffres affiché par Miroar sur \"{name}\".",
       "cancel": "Annuler",
       "submit": "Appairer"
     },
@@ -185,7 +190,8 @@
           "fixed": "Corrections",
           "security": "Sécurité"
         }
-      }
+      },
+      "hostHelp": "Sur l'hôte, une version prête s'installe d'elle-même dès qu'aucun client ne regarde, si l'installation automatique est activée dans les réglages ci-dessus."
     },
     "common": {
       "copied": "Copié",
@@ -215,6 +221,62 @@
         "info": "Infos",
         "debug": "Débogage"
       }
+    },
+    "tray": {
+      "open": "Ouvrir Miroar",
+      "quit": "Quitter",
+      "ready": "Prêt, en attente d'un client",
+      "notListening": "N'écoute pas : voir la fenêtre",
+      "watching": "Regardé par {name}"
+    },
+    "hostStatus": {
+      "address": "Adresse à saisir sur le client",
+      "addressUnknown": "Inconnue (pas de réseau ?)",
+      "listening": "Prêt",
+      "notListening": "N'écoute pas",
+      "starting": "Démarrage…",
+      "testPattern": "Mire de test",
+      "listenError": "Impossible d'écouter sur le port {port} : un autre programme l'utilise peut-être (l'ancien serveur Miroar ?).",
+      "retry": "Réessayer",
+      "trayHelp": "Miroar reste dans la zone de notification quand cette fenêtre est fermée : les clients peuvent toujours regarder cet hôte. Pour l'arrêter, Quitter dans le menu de son icône.",
+      "sessionTitle": "Diffusion",
+      "noSession": "Aucun client ne regarde cet hôte.",
+      "watchedBy": "Regardé par {name}",
+      "waitingStream": "Connecté, en attente du flux…",
+      "clientsTitle": "Clients appairés",
+      "noClients": "Aucun client appairé : le premier qui se connecte affiche ici un code à 6 chiffres à taper sur le client.",
+      "forget": "Oublier",
+      "forgetHelp": "Un client oublié devra s'appairer à nouveau avec un code."
+    },
+    "hostPairing": {
+      "title": "Appairer un client",
+      "help": "Tapez ce code sur le client qui veut regarder cet hôte :",
+      "expiry": "Le code n'est valable que pour cette demande.",
+      "hide": "Masquer"
+    },
+    "hostCheck": {
+      "title": "Vérification du matériel",
+      "help": "Capture l'écran, l'encode et enregistre le son quelques secondes, sans client, pour voir ce qui fonctionne. Le détail est aussi dans les journaux.",
+      "run": "Vérifier",
+      "video": "Vidéo",
+      "audio": "Son",
+      "ok": "OK",
+      "failed": "échec"
+    },
+    "hostSettings": {
+      "title": "Hôte",
+      "name": "Nom montré aux clients",
+      "port": "Port",
+      "announce": "Visible sur le réseau local",
+      "maxBitrate": "Débit maximum",
+      "audio": "Son de l'ordinateur",
+      "startAtLogin": "Démarrer à l'ouverture de session",
+      "autoUpdate": "Installer les mises à jour automatiquement",
+      "testPattern": "Mire de test (sans capture)",
+      "help": "Le port et la visibilité changent tout de suite ; le débit et le son s'appliquent à la prochaine diffusion. L'écran se choisit sur le client. Visible sur le réseau local : les clients trouvent l'hôte sans taper son adresse. Mire de test : une image animée à la place de l'écran, pour essayer le réseau et l'appairage.",
+      "discard": "Annuler",
+      "save": "Enregistrer",
+      "saved": "Réglages enregistrés"
     }
   }
 }

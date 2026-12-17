@@ -4,6 +4,7 @@ pub mod audio;
 mod decoder;
 mod frame;
 mod main_thread;
+pub mod net;
 mod render;
 mod video;
 mod window;

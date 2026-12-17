@@ -30,6 +30,7 @@ use serde::Serialize;
 use crate::capabilities;
 use crate::clock::ClockSync;
 use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
+use crate::receive_drops::{self, ReceiveDrops};
 use crate::stats::{AudioStats, StatsWindow, StreamStats};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -46,6 +47,7 @@ const UDP_BUFFER: usize = 2048;
 /// default, 12 ms at 500 Mbit/s: a slightly long decode is enough to lose packets, audio included.
 /// Beyond `kern.ipc.maxsockbuf` (8 MB by default), it refuses.
 const SOCKET_BUFFER_SIZES: [usize; 4] = [7 << 20, 4 << 20, 2 << 20, 1 << 20];
+const LOSS_REPORT_INTERVAL: Duration = Duration::from_secs(10);
 
 pub struct SessionConfig {
     pub address: SocketAddr,
@@ -266,6 +268,7 @@ impl Session {
             audio_glitches_logged: 0,
             last_keyframe_request: None,
             frames_lost_seen: 0,
+            loss_report: LossReport::new(Instant::now()),
             last_publish: Instant::now(),
             is_waiting_keyframe: true,
         };
@@ -405,6 +408,7 @@ struct MediaReceiver {
     audio_glitches_logged: u64,
     last_keyframe_request: Option<Instant>,
     frames_lost_seen: u64,
+    loss_report: LossReport,
     last_publish: Instant,
     /// Nothing is decodable before the first keyframe.
     is_waiting_keyframe: bool,
@@ -533,7 +537,48 @@ impl MediaReceiver {
             self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).rtt_us().map(|rtt| rtt as f64 / 1000.0);
         stats.host = *self.shared.host_stats.lock().unwrap_or_else(|e| e.into_inner());
         stats.audio = self.audio_stats();
+        self.loss_report.update(now, self.assembler.shards_recovered(), self.audio_packets_lost);
         self.video.show_stats(&stats);
         (self.shared.on_event)(SessionEvent::Stats { stats: Box::new(stats) });
+    }
+}
+
+/// Where datagrams go missing, logged every [`LOSS_REPORT_INTERVAL`] when any did: repaired
+/// or lost on arrival, and the drops the client's system counted before the session read them.
+struct LossReport {
+    started: Instant,
+    video_shards: u64,
+    audio_packets: u64,
+    drops: Option<ReceiveDrops>,
+}
+
+impl LossReport {
+    fn new(now: Instant) -> Self {
+        Self { started: now, video_shards: 0, audio_packets: 0, drops: receive_drops::read() }
+    }
+
+    fn update(&mut self, now: Instant, video_shards: u64, audio_packets: u64) {
+        if now.duration_since(self.started) >= LOSS_REPORT_INTERVAL {
+            let drops = receive_drops::read();
+            let system = drops.zip(self.drops).map(|(current, earlier)| current.since(&earlier));
+            let video = video_shards.saturating_sub(self.video_shards);
+            let audio = audio_packets.saturating_sub(self.audio_packets);
+            if video > 0 || audio > 0 || system.is_some_and(|system| system != ReceiveDrops::default()) {
+                let system = system.map_or_else(
+                    || "unknown".to_owned(),
+                    |system| {
+                        format!(
+                            "{} (socket queues full), {} (network interfaces)",
+                            system.socket_full, system.interfaces
+                        )
+                    },
+                );
+                log::info!(
+                    "Losses over the last {}s: {video} video datagrams repaired by parity, {audio} sound packets lost; dropped by the client system: {system}",
+                    LOSS_REPORT_INTERVAL.as_secs()
+                );
+            }
+            *self = Self { started: now, video_shards, audio_packets, drops };
+        }
     }
 }

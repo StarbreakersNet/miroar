@@ -17,6 +17,7 @@ pub mod control;
 pub mod discovery;
 pub mod fallback;
 pub mod media;
+pub mod network;
 pub mod service;
 pub mod store;
 pub mod stream;

@@ -223,6 +223,7 @@ pub struct FrameAssembler {
     decoder: Option<ReedSolomonDecoder>,
     frames_lost: u64,
     frames_recovered: u64,
+    shards_recovered: u64,
 }
 
 impl FrameAssembler {
@@ -232,6 +233,11 @@ impl FrameAssembler {
 
     pub fn frames_recovered(&self) -> u64 {
         self.frames_recovered
+    }
+
+    /// Data shards rebuilt by the parity: datagrams lost (or arrived too late) on the way.
+    pub fn shards_recovered(&self) -> u64 {
+        self.shards_recovered
     }
 
     /// Starts over, for example at the start of a new stream.
@@ -260,7 +266,8 @@ impl FrameAssembler {
     fn complete(&mut self, frame_index: u32) -> Option<CompleteFrame> {
         let mut newer = self.pending.split_off(&frame_index);
         let mut frame = newer.remove(&frame_index).expect("pending frame");
-        let was_recovered = frame.data_received < frame.data_shards();
+        let missing = frame.data_shards() - frame.data_received;
+        let was_recovered = missing > 0;
         if was_recovered && !self.recover(&mut frame) {
             self.pending.insert(frame_index, frame);
             self.pending.append(&mut newer);
@@ -270,6 +277,7 @@ impl FrameAssembler {
         self.pending = newer;
         self.last_completed = Some(frame_index);
         self.frames_recovered += u64::from(was_recovered);
+        self.shards_recovered += missing as u64;
         Some(frame.into_complete(was_recovered))
     }
 
@@ -372,6 +380,7 @@ mod tests {
         assert_eq!(complete.data, data);
         assert!(complete.was_recovered);
         assert_eq!(assembler.frames_recovered(), 1);
+        assert_eq!(assembler.shards_recovered(), parity as u64);
         assert!(data_shards > parity);
     }
 

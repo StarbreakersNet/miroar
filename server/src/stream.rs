@@ -17,9 +17,11 @@ use miroar_protocol::packet::PacketKind;
 use quinn_udp::{Transmit, UdpSocketState};
 
 use crate::media::{AudioStream, MediaError, VideoStream};
+use crate::network;
 
 /// Longest wait for a frame or an audio packet before checking for a stop again.
 const POLL: Duration = Duration::from_millis(100);
+const NETWORK_REPORT_INTERVAL: Duration = Duration::from_secs(10);
 
 pub struct PacketSender {
     cipher: PacketCipher,
@@ -370,6 +372,36 @@ fn send_loop(
             return;
         }
     }
+}
+
+/// Logs the interface the stream leaves through, then every [`NETWORK_REPORT_INTERVAL`]
+/// the datagrams it discarded, if any.
+pub fn spawn_network_report(peer: SocketAddr) -> Worker {
+    Worker::spawn("miroar-network", move |stop| {
+        let Some(mut last) = network::interface_toward(peer.ip()) else {
+            return;
+        };
+        log::info!("Sending through \"{}\", link at {} Mbit/s", last.name, last.link_mbps);
+        let mut since = Instant::now();
+        while !stop.load(Ordering::Relaxed) {
+            thread::sleep(POLL);
+            if since.elapsed() >= NETWORK_REPORT_INTERVAL {
+                since = Instant::now();
+                if let Some(current) = network::interface_toward(peer.ip()) {
+                    let discards = current.out_discards.saturating_sub(last.out_discards);
+                    let errors = current.out_errors.saturating_sub(last.out_errors);
+                    if discards > 0 || errors > 0 {
+                        log::warn!(
+                            "Network interface \"{}\" discarded {discards} and failed {errors} outgoing packets over the last {}s",
+                            current.name,
+                            NETWORK_REPORT_INTERVAL.as_secs()
+                        );
+                    }
+                    last = current;
+                }
+            }
+        }
+    })
 }
 
 pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, on_error: ErrorHandler) -> Worker {

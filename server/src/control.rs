@@ -340,6 +340,7 @@ impl Server {
             on_error.clone(),
             stats_handler(writer.clone(), self.events.clone()),
         );
+        workers.push(stream::spawn_network_report(udp_peer));
         let audio = if request.audio && config.audio {
             match backend.open_audio() {
                 Ok(audio) => {

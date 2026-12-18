@@ -69,7 +69,7 @@ Choices that matter:
 | Frame rate | up to 165 fps | reduced to what the decoder handles |
 | Bitrate | 300 to 800 Mbit/s (near lossless) | adjustable from 20 to 1000 Mbit/s |
 | HDR | HDR10 (PQ, BT.2020, 10 bits), when Windows shows the host display in HDR | SDR (BT.709) |
-| Sound | uncompressed 16-bit PCM, 48 kHz stereo, in 5 ms packets (about 1.5 Mbit/s) | off in the settings |
+| Sound | uncompressed 16-bit PCM, 48 kHz stereo, in 5 ms packets, each sent twice (about 3 Mbit/s) | off in the settings |
 
 The top target is 4K at 165 fps in 4:4:4 10 bits; a less powerful client gets a stream it can decode. The client announces its decoder's capabilities, and the server brings the requested format within those limits (`protocol/src/capabilities.rs`).
 

@@ -140,9 +140,9 @@ pub trait VideoOutput: Send {
 }
 
 pub trait AudioOutput: Send {
-    /// Interleaved samples, `capture_time_us` on the server clock; `follows_loss`
-    /// when packets are missing right before this one.
-    fn push(&mut self, samples: &[i16], capture_time_us: u64, follows_loss: bool);
+    /// Interleaved samples, `capture_time_us` on the server clock; `lost_packets`
+    /// packets of the same length are missing right before this one.
+    fn push(&mut self, samples: &[i16], capture_time_us: u64, lost_packets: u32);
 
     fn stats(&self) -> Option<AudioStats> {
         None
@@ -190,7 +190,7 @@ impl VideoOutput for NullVideo {
 struct NullAudio(NullPlatform);
 
 impl AudioOutput for NullAudio {
-    fn push(&mut self, samples: &[i16], _capture_time_us: u64, _follows_loss: bool) {
+    fn push(&mut self, samples: &[i16], _capture_time_us: u64, _lost_packets: u32) {
         self.0.audio_samples.fetch_add(samples.len(), Ordering::Relaxed);
     }
 }

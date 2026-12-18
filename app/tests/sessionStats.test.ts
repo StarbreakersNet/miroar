@@ -38,6 +38,8 @@ describe("statsRows", () => {
         overflows: 0,
         packetsLost: 3,
         outputMs: 9.2,
+        arrivalGapMs: 15.6,
+        renderGapMs: 10.7,
       },
     });
     expect(rows).toEqual([
@@ -54,6 +56,7 @@ describe("statsRows", () => {
       { key: "lost", value: "2 / 15" },
       { key: "audio", value: "25 + 9 ms · -42 ppm" },
       { key: "audioGlitches", value: "1 / 0 / 3" },
+      { key: "audioGaps", value: "16 / 11 ms" },
     ]);
   });
 
@@ -72,9 +75,10 @@ describe("statsRows", () => {
       host: null,
       audio: null,
     });
-    expect(rows.slice(-2)).toEqual([
+    expect(rows.slice(-3)).toEqual([
       { key: "audio", value: null },
       { key: "audioGlitches", value: null },
+      { key: "audioGaps", value: null },
     ]);
   });
 });

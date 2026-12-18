@@ -12,6 +12,7 @@ mod display;
 mod displays;
 mod dll;
 pub mod dpapi;
+pub mod network;
 mod nvenc;
 #[allow(
     clippy::all,

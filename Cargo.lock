@@ -2239,6 +2239,7 @@ dependencies = [
  "dirs 7.0.0",
  "dispatch2",
  "if-addrs",
+ "libc",
  "log",
  "mdns-sd",
  "miroar-protocol",

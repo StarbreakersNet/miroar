@@ -227,7 +227,7 @@ Changer la **définition** de l'écran de l'hôte, ou activer ou désactiver le 
 
 - Regardez **Images perdues / réparées** dans les statistiques. Des pertes veulent dire que le réseau ne suit pas : baissez le **Débit**, préférez un câble au Wi-Fi, ou vérifiez les câbles et le switch entre les deux.
 - Une cadence **hôte** basse quand le bureau est immobile est normale : Windows ne produit une image que quand quelque chose change à l'écran.
-- Craquements du son : regardez **Coupures du son** dans les statistiques et copiez les journaux des deux côtés (page Journaux) quand vous signalez le problème.
+- Craquements du son : regardez **Coupures du son** et **Plus longue attente du son** dans les statistiques (aussi sur la ligne du son de la surcouche), et copiez les journaux des deux côtés (page Journaux) quand vous signalez le problème. Une longue attente entre les arrivées désigne l'hôte ou le réseau, une longue attente entre les rendus le client.
 
 ### Appairage
 

@@ -16,6 +16,7 @@ pub mod jitter;
 pub mod macos;
 pub mod placement;
 pub mod platform;
+pub mod receive_drops;
 pub mod session;
 pub mod stats;
 pub mod store;

@@ -2,9 +2,9 @@
 
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use quinn_udp::{Transmit, UdpSocketState};
 
 use crate::media::{AudioStream, MediaError, VideoStream};
 use crate::network;
+use crate::recovery::{self, RecoveryPlanner};
 
 /// Longest wait for a frame or an audio packet before checking for a stop again.
 const POLL: Duration = Duration::from_millis(100);
@@ -287,14 +288,14 @@ pub fn spawn_video(
     stream: Box<dyn VideoStream>,
     sender: PacketSender,
     parity_percent: u8,
-    keyframe_requested: Arc<AtomicBool>,
+    recovery: Arc<Mutex<RecoveryPlanner>>,
     on_error: ErrorHandler,
     on_stats: StatsHandler,
 ) -> Vec<Worker> {
     let (outgoing_tx, outgoing_rx) = mpsc::sync_channel(SEND_QUEUE);
     let (sent_tx, sent_rx) = mpsc::channel();
     let encoder = Worker::spawn("miroar-video", move |stop| {
-        let loop_state = EncodeLoop { stream, keyframe_requested, on_error, on_stats, outgoing_tx, sent_rx };
+        let loop_state = EncodeLoop { stream, recovery, on_error, on_stats, outgoing_tx, sent_rx };
         loop_state.run(&stop);
     });
     let sending =
@@ -304,7 +305,7 @@ pub fn spawn_video(
 
 struct EncodeLoop {
     stream: Box<dyn VideoStream>,
-    keyframe_requested: Arc<AtomicBool>,
+    recovery: Arc<Mutex<RecoveryPlanner>>,
     on_error: ErrorHandler,
     on_stats: StatsHandler,
     outgoing_tx: SyncSender<Outgoing>,
@@ -313,7 +314,7 @@ struct EncodeLoop {
 
 impl EncodeLoop {
     fn run(mut self, stop: &AtomicBool) {
-        let mut frame_index = 0u32;
+        let can_invalidate = self.stream.can_invalidate_frames();
         let mut window = HostWindow::new(Instant::now());
         let mut buffers: Vec<Vec<u8>> = Vec::new();
         while !stop.load(Ordering::Relaxed) {
@@ -326,8 +327,8 @@ impl EncodeLoop {
                 let screen_frames = self.stream.take_screen_frames();
                 (self.on_stats)(window.take(now, screen_frames, self.stream.has_gpu_priority()));
             }
-            let force_keyframe = self.keyframe_requested.swap(false, Ordering::Relaxed);
-            let frame = match self.stream.next_frame(POLL, force_keyframe) {
+            let asked = recovery::lock(&self.recovery).next(can_invalidate);
+            let frame = match self.stream.next_frame(POLL, asked) {
                 Ok(Some(frame)) => frame,
                 Ok(None) => continue,
                 Err(error) => return (self.on_error)(error),
@@ -337,16 +338,19 @@ impl EncodeLoop {
             let mut data = buffers.pop().unwrap_or_default();
             data.clear();
             data.extend_from_slice(frame.data);
+            let mut planner = recovery::lock(&self.recovery);
             let info = FrameInfo {
                 kind: PacketKind::Video,
-                frame_index,
+                frame_index: planner.next_index(),
                 capture_time_us: frame.capture_time_us,
                 is_keyframe: frame.is_keyframe,
+                is_recovery: frame.is_recovery,
             };
+            planner.sent(asked, frame.is_keyframe, frame.is_recovery);
+            drop(planner);
             if self.outgoing_tx.send(Outgoing { info, data }).is_err() {
                 return;
             }
-            frame_index = frame_index.wrapping_add(1);
         }
     }
 }
@@ -415,8 +419,13 @@ pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, o
                 Err(error) => return on_error(error),
             };
             encode_pcm(&samples, &mut bytes);
-            let info =
-                FrameInfo { kind: PacketKind::Audio, frame_index: sequence, capture_time_us, is_keyframe: false };
+            let info = FrameInfo {
+                kind: PacketKind::Audio,
+                frame_index: sequence,
+                capture_time_us,
+                is_keyframe: false,
+                is_recovery: false,
+            };
             if let Err(error) = sender.send_after_previous(info, &bytes) {
                 log::warn!("Cannot send audio: {error}");
             }
@@ -489,7 +498,13 @@ mod tests {
         let (receiver, mut sender) = loopback(&cipher);
 
         let data: Vec<u8> = (0..5000u32).map(|value| value as u8).collect();
-        let frame = FrameInfo { kind: PacketKind::Video, frame_index: 3, capture_time_us: 99, is_keyframe: true };
+        let frame = FrameInfo {
+            kind: PacketKind::Video,
+            frame_index: 3,
+            capture_time_us: 99,
+            is_keyframe: true,
+            is_recovery: false,
+        };
         let sent = sender.send(frame, &data, 25).unwrap();
         assert_eq!(sent, 6);
         assert_eq!(receive_frame(&receiver, &cipher, sent), data);
@@ -501,12 +516,24 @@ mod tests {
         let (receiver, mut sender) = loopback(&cipher);
 
         let data: Vec<u8> = (0..400_000u32).map(|value| (value * 7) as u8).collect();
-        let frame = FrameInfo { kind: PacketKind::Video, frame_index: 1, capture_time_us: 5, is_keyframe: false };
+        let frame = FrameInfo {
+            kind: PacketKind::Video,
+            frame_index: 1,
+            capture_time_us: 5,
+            is_keyframe: false,
+            is_recovery: false,
+        };
         let sent = sender.send(frame, &data, 10).unwrap();
         assert!(sent > 2 * MAX_BATCH_DATAGRAMS);
         assert_eq!(receive_frame(&receiver, &cipher, sent), data);
 
-        let audio = FrameInfo { kind: PacketKind::Audio, frame_index: 0, capture_time_us: 6, is_keyframe: false };
+        let audio = FrameInfo {
+            kind: PacketKind::Audio,
+            frame_index: 0,
+            capture_time_us: 6,
+            is_keyframe: false,
+            is_recovery: false,
+        };
         assert_eq!(sender.send(audio, &[1, 2, 3, 4], 0).unwrap(), 1);
         assert_eq!(receive_frame(&receiver, &cipher, 1), [1, 2, 3, 4]);
     }
@@ -516,8 +543,13 @@ mod tests {
         let cipher = PacketCipher::new(&[6; 32]);
         let (receiver, mut sender) = loopback(&cipher);
         for index in 0..3u32 {
-            let info =
-                FrameInfo { kind: PacketKind::Audio, frame_index: index, capture_time_us: 0, is_keyframe: false };
+            let info = FrameInfo {
+                kind: PacketKind::Audio,
+                frame_index: index,
+                capture_time_us: 0,
+                is_keyframe: false,
+                is_recovery: false,
+            };
             sender.send_after_previous(info, &[index as u8; 960]).unwrap();
         }
         let mut buffer = [0u8; MAX_DATAGRAM_LEN];

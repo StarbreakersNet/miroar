@@ -5,7 +5,7 @@
 //! | 0..2 | `b"MR"` |
 //! | 2 | protocol version |
 //! | 3 | type: 1 video, 2 audio |
-//! | 4 | flags (bit 0: keyframe) |
+//! | 4 | flags (bit 0: keyframe, bit 1: recovery frame) |
 //! | 5 | reserved, 0 |
 //! | 6..10 | frame number (or audio packet number) |
 //! | 10..14 | frame size, in bytes |
@@ -25,6 +25,7 @@ pub const MAGIC: [u8; 2] = *b"MR";
 pub const HEADER_LEN: usize = 28;
 
 const FLAG_KEYFRAME: u8 = 1;
+const FLAG_RECOVERY: u8 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -49,6 +50,8 @@ impl TryFrom<u8> for PacketKind {
 pub struct PacketHeader {
     pub kind: PacketKind,
     pub is_keyframe: bool,
+    /// References none of the frames the client reported lost: it decodes again from here.
+    pub is_recovery: bool,
     pub frame_index: u32,
     pub frame_len: u32,
     pub shard_index: u16,
@@ -93,7 +96,14 @@ impl PacketHeader {
         out.extend_from_slice(&MAGIC);
         out.push(PROTOCOL_VERSION);
         out.push(self.kind as u8);
-        out.push(if self.is_keyframe { FLAG_KEYFRAME } else { 0 });
+        let mut flags = 0;
+        if self.is_keyframe {
+            flags |= FLAG_KEYFRAME;
+        }
+        if self.is_recovery {
+            flags |= FLAG_RECOVERY;
+        }
+        out.push(flags);
         out.push(0);
         out.extend_from_slice(&self.frame_index.to_be_bytes());
         out.extend_from_slice(&self.frame_len.to_be_bytes());
@@ -113,6 +123,7 @@ impl PacketHeader {
         let parsed = Self {
             kind: PacketKind::try_from(header[3])?,
             is_keyframe: header[4] & FLAG_KEYFRAME != 0,
+            is_recovery: header[4] & FLAG_RECOVERY != 0,
             frame_index: u32::from_be_bytes(array(&header[6..10])),
             frame_len: u32::from_be_bytes(array(&header[10..14])),
             shard_index: u16::from_be_bytes(array(&header[14..16])),
@@ -144,6 +155,7 @@ mod tests {
         PacketHeader {
             kind: PacketKind::Video,
             is_keyframe: true,
+            is_recovery: false,
             frame_index: 0x0102_0304,
             frame_len: 5000,
             shard_index: 2,
@@ -167,6 +179,13 @@ mod tests {
     #[test]
     fn writes_big_endian() {
         assert_eq!(&bytes(&sample())[..10], &[b'M', b'R', PROTOCOL_VERSION, 1, 1, 0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn recovery_flag_is_bit_one() {
+        let recovery = PacketHeader { is_keyframe: false, is_recovery: true, ..sample() };
+        assert_eq!(bytes(&recovery)[4], 2);
+        assert_eq!(PacketHeader::parse(&bytes(&recovery)), Ok(recovery));
     }
 
     #[test]

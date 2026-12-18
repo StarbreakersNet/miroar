@@ -27,6 +27,7 @@ pub struct FrameInfo {
     pub frame_index: u32,
     pub capture_time_us: u64,
     pub is_keyframe: bool,
+    pub is_recovery: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +114,7 @@ impl FecEncoder {
         let template = PacketHeader {
             kind: frame.kind,
             is_keyframe: frame.is_keyframe,
+            is_recovery: frame.is_recovery,
             frame_index: frame.frame_index,
             frame_len,
             shard_index: 0,
@@ -149,6 +151,8 @@ pub struct CompleteFrame {
     pub frame_index: u32,
     pub capture_time_us: u64,
     pub is_keyframe: bool,
+    /// References none of the frames the client reported lost.
+    pub is_recovery: bool,
     pub data: Vec<u8>,
     /// Rebuilt thanks to the parity.
     pub was_recovered: bool,
@@ -209,6 +213,7 @@ impl PartialFrame {
             frame_index: self.first.frame_index,
             capture_time_us: self.first.capture_time_us,
             is_keyframe: self.first.is_keyframe,
+            is_recovery: self.first.is_recovery,
             data: self.shards,
             was_recovered,
         }
@@ -219,7 +224,10 @@ impl PartialFrame {
 #[derive(Default)]
 pub struct FrameAssembler {
     pending: BTreeMap<u32, PartialFrame>,
-    last_completed: Option<u32>,
+    /// Newest frame completed or given up: shards of older frames are ignored.
+    last_done: Option<u32>,
+    /// First frame lost since [`Self::take_first_lost`].
+    first_lost: Option<u32>,
     decoder: Option<ReedSolomonDecoder>,
     frames_lost: u64,
     frames_recovered: u64,
@@ -240,15 +248,26 @@ impl FrameAssembler {
         self.shards_recovered
     }
 
+    /// The first frame lost since the last call: a newer frame completed first, or it waited too long.
+    pub fn take_first_lost(&mut self) -> Option<u32> {
+        self.first_lost.take()
+    }
+
+    /// The newest frame of which a shard arrived.
+    pub fn newest_frame(&self) -> Option<u32> {
+        self.pending.last_key_value().map(|(index, _)| *index).or(self.last_done)
+    }
+
     /// Starts over, for example at the start of a new stream.
     pub fn reset(&mut self) {
         self.pending.clear();
-        self.last_completed = None;
+        self.last_done = None;
+        self.first_lost = None;
     }
 
     /// Adds a decrypted shard; returns the frame if it completes it.
     pub fn push(&mut self, header: &PacketHeader, payload: &[u8]) -> Option<CompleteFrame> {
-        if self.last_completed.is_some_and(|last| header.frame_index <= last) {
+        if self.last_done.is_some_and(|last| header.frame_index <= last) {
             return None;
         }
         let frame = self.pending.entry(header.frame_index).or_insert_with(|| PartialFrame::new(header, payload.len()));
@@ -273,9 +292,11 @@ impl FrameAssembler {
             self.pending.append(&mut newer);
             return None;
         }
-        self.frames_lost += self.pending.len() as u64;
+        if let Some(previous) = frame_index.checked_sub(1) {
+            self.give_up_until(previous);
+        }
         self.pending = newer;
-        self.last_completed = Some(frame_index);
+        self.last_done = Some(frame_index);
         self.frames_recovered += u64::from(was_recovered);
         self.shards_recovered += missing as u64;
         Some(frame.into_complete(was_recovered))
@@ -310,10 +331,27 @@ impl FrameAssembler {
     }
 
     fn drop_excess_pending(&mut self) {
-        while self.pending.len() > MAX_PENDING {
-            self.pending.pop_first();
-            self.frames_lost += 1;
+        while self.pending.len() > MAX_PENDING
+            && let Some(&oldest) = self.pending.keys().next()
+        {
+            self.give_up_until(oldest);
+            self.pending.remove(&oldest);
+            self.last_done = Some(oldest);
         }
+    }
+
+    /// Counts as lost every frame after the last one done up to `index`, received in part or not at all.
+    fn give_up_until(&mut self, index: u32) {
+        let (first, count) = match self.last_done {
+            Some(last) if index > last => (last + 1, u64::from(index - last)),
+            Some(_) => return,
+            None => match self.pending.first_key_value() {
+                Some((&first, _)) if first <= index => (first, self.pending.range(..=index).count() as u64),
+                _ => return,
+            },
+        };
+        self.frames_lost += count;
+        self.first_lost.get_or_insert(first);
     }
 }
 
@@ -322,7 +360,13 @@ mod tests {
     use super::*;
 
     fn frame(frame_index: u32) -> FrameInfo {
-        FrameInfo { kind: PacketKind::Video, frame_index, capture_time_us: 10, is_keyframe: frame_index == 0 }
+        FrameInfo {
+            kind: PacketKind::Video,
+            frame_index,
+            capture_time_us: 10,
+            is_keyframe: frame_index == 0,
+            is_recovery: false,
+        }
     }
 
     fn sample_data(len: usize) -> Vec<u8> {
@@ -416,6 +460,32 @@ mod tests {
             assembler.push(&parts[0].0, &parts[0].1);
         }
         assert_eq!(assembler.frames_lost(), 3);
+        assert_eq!(assembler.take_first_lost(), Some(0));
+        assert_eq!(assembler.newest_frame(), Some(MAX_PENDING as u32 + 2));
+    }
+
+    #[test]
+    fn counts_frames_missing_entirely_and_tells_the_first_lost() {
+        let mut assembler = FrameAssembler::default();
+        for index in [0, 1, 4] {
+            for (header, shard) in encode(index, b"frame", 0) {
+                assembler.push(&header, &shard);
+            }
+        }
+        assert_eq!(assembler.frames_lost(), 2);
+        assert_eq!(assembler.take_first_lost(), Some(2));
+        assert_eq!(assembler.take_first_lost(), None);
+        assert_eq!(assembler.newest_frame(), Some(4));
+    }
+
+    #[test]
+    fn carries_the_recovery_flag() {
+        let info = FrameInfo { is_recovery: true, ..frame(5) };
+        let mut encoder = FecEncoder::default();
+        let encoded = encoder.encode(info, b"recovery", 0).unwrap();
+        let mut assembler = FrameAssembler::default();
+        let complete = encoded.shards().find_map(|(header, shard)| assembler.push(&header, shard)).unwrap();
+        assert!(complete.is_recovery);
     }
 
     #[test]

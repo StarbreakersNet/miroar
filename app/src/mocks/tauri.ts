@@ -385,7 +385,7 @@ function checkHost(): CheckReport {
     video: {
       isOk: true,
       detail:
-        "3840x1080 at 165 fps, Yuv444 Ten, HDR no: 120 frames in 0.8 s (157 fps), 4 keyframes, 410 KB per frame on average, Annex B yes, average QP 12",
+        "3840x1080 at 165 fps, Yuv444 Ten, HDR no: 120 frames in 0.8 s (157 fps), 4 keyframes, 4 recovery frames, 410 KB per frame on average, Annex B yes, average QP 12",
     },
     audio: { isOk: true, detail: "200 packets, 96000 samples" },
   };

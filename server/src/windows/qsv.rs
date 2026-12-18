@@ -33,6 +33,7 @@ use super::video::{EncodeTarget, FrameEncoder, OpenedEncoder};
 use super::vpl_sys::*;
 use crate::fallback::Sampling;
 use crate::media::MediaError;
+use crate::recovery::Recovery;
 
 const RUNTIME_DLL: &str = "libmfx64-gen.dll";
 /// `GUID_DEVCLASS_DISPLAY`: display adapters, in the device manager.
@@ -548,7 +549,8 @@ impl FrameEncoder for QsvEncoder {
         &mut self.converter
     }
 
-    fn encode(&mut self, force_keyframe: bool, out: &mut Vec<u8>) -> Result<bool, MediaError> {
+    fn encode(&mut self, recovery: Recovery, out: &mut Vec<u8>) -> Result<bool, MediaError> {
+        let force_keyframe = recovery.is_needed();
         self.converter.copy_to(&self.input);
         out.clear();
         let Some(sync) = self.submit(force_keyframe)? else {

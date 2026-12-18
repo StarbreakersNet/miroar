@@ -7,6 +7,7 @@
 //! experimentally AMF and Quick Sync) and audio (WASAPI) are in [`windows`];
 //! [`fallback`] lowers the format to what the GPU encodes; [`test_pattern`] provides
 //! a test pattern everywhere, for tests and to try the pipeline without a GPU.
+//! [`recovery`] repairs the client's picture after a loss.
 //! [`service`] runs it all for the app: listening, settings changed while running, status;
 //! [`discovery`] announces the host on the local network.
 
@@ -18,6 +19,7 @@ pub mod discovery;
 pub mod fallback;
 pub mod media;
 pub mod network;
+pub mod recovery;
 pub mod service;
 pub mod store;
 pub mod stream;

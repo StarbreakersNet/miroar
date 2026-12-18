@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Added
 
 - Network interface choice, on the client and on the host: force the stream through a direct cable or a VPN instead of the system's route; **Automatic** by default

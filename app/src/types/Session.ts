@@ -1,3 +1,4 @@
+import type { CommandError } from "@/types/App";
 import type { VideoFormat } from "@/types/Video";
 
 export interface StreamStats {
@@ -81,4 +82,16 @@ export interface ConnectedInfo {
 export interface PinRequest {
   address: string;
   hostName: string;
+}
+
+/** Where the app's core stands, read when the window opens. */
+export interface SessionState {
+  connecting: string | null;
+  connected: ConnectedInfo | null;
+  pinRequest: PinRequest | null;
+}
+
+export interface SessionFailure {
+  address: string;
+  error: CommandError;
 }

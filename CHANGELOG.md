@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Commands for other apps (Shortcuts, Keyboard Maestro, Raycast, scripts): `miroar watch HOST` starts watching a host, Miroar included, with `--window` and `--display` for this time only; `miroar stop`, `miroar status` and `miroar hosts`
+
 ### Changed
 
 - Integer scaling is now the default picture scaling, for sharp pixels; a scaling already chosen in the settings is kept
@@ -14,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - After a lost frame, an NVIDIA host repairs the picture with a frame of normal size instead of a full keyframe: the picture pauses for a few milliseconds only, without a burst of data
 - Tidier settings: each setting on its own row, its explanation under its name and its control on the right
 - The language option for the system's language is now simply "System"
+- Closing the client app's window no longer stops the stream: Miroar quits once the stream ends
 
 ### Fixed
 

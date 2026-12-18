@@ -13,6 +13,7 @@ Miroar shows the screen of a **host** (a Windows computer) on a **client** (a Ma
 - [Add the host on the client](#add-the-host-on-the-client)
 - [Pair the client with the host](#pair-the-client-with-the-host)
 - [Watch the host](#watch-the-host)
+- [Commands for other apps](#commands-for-other-apps)
 - [Client settings](#client-settings)
 - [Host settings](#host-settings)
 - [Updates](#updates)
@@ -118,10 +119,28 @@ The host is then marked **Paired** on the client and listed under **Paired clien
 Click **Watch** on a paired host. A separate stream window opens with the host's picture and sound; the app shows **Watching** next to the host.
 
 - **Stop** in the app, or close the stream window, ends the stream.
+- Closing the app's window does not stop the stream: Miroar keeps running as long as the stream window is open (on macOS, click Miroar's icon in the Dock to bring the app's window back). Once the stream ends, Miroar quits if its window is closed. **Quit Miroar** (⌘Q) ends everything.
 - In fullscreen, **Esc** leaves fullscreen. No other key does anything: keys are not sent to the host.
 - **Display**: when the host has several displays, a **Display** menu shows on the host's card (after a first connection). Pick the display to watch; while watching, the stream switches to it right away. The choice is remembered for each host.
 - While watching, a card on the Hosts page shows the format received, the statistics and the **Host encoder**. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.
 - **Stats over the stream** (see below) shows the frame rates, bitrate, latency and losses on top of the picture.
+
+## Commands for other apps
+
+Shortcuts, Keyboard Maestro, Raycast or a script can start watching a host without opening the app, with the `miroar` command inside the app: `/Applications/Miroar.app/Contents/MacOS/miroar` on macOS.
+
+| Command | What it does |
+|---|---|
+| `miroar watch Tower` | Watches the host named "Tower" (the name shown in the app, case ignored), as **Watch** does. Its address (`192.168.1.20`) or its id also work |
+| `miroar watch Tower --window borderless` | Same, with the stream window `windowed`, `borderless` or `fullscreen`, this time only |
+| `miroar watch Tower --display 2` | Same, on the host's display number 2 (its number in the **Display** menu), or `--display "Odyssey Ark"` by its name, this time only |
+| `miroar stop` | Stops watching |
+| `miroar status` | What is watched, one item per line (`running`, `watching`, `host`, `address`, `display`, `connecting`) |
+| `miroar hosts` | Saved hosts and those announced on the local network, one per line: name, address, `paired`, `unpaired` or `unsaved`, `announced` or `-` |
+
+- `watch` starts Miroar if needed (without its window) and waits until the stream is shown. A host announced on the local network but not added yet is added. A host not paired yet shows the pairing window first.
+- When a command fails (unknown host, host unreachable…), the reason is written on the error output and the exit code is 1; otherwise it is 0.
+- `miroar --help` lists the commands. Only the user who runs Miroar can send it commands.
 
 ## Client settings
 

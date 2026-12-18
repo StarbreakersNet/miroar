@@ -12,6 +12,7 @@ pub mod clock;
 pub mod discovery;
 pub mod hosts;
 pub mod jitter;
+pub mod local_api;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod placement;

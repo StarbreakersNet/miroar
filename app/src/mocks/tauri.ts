@@ -126,6 +126,9 @@ let update: UpdateInfo = {
 
 const MOCK_PIN = "123456";
 let pendingPin: ((pin: string | null) => void) | undefined;
+let pinRequest: PinRequest | null = null;
+let connectingAddress: string | null = null;
+let connected: ConnectedInfo | null = null;
 let statsTimer: ReturnType<typeof setInterval> | undefined;
 
 function withPort(address: string) {
@@ -151,6 +154,7 @@ function addHost({ name, address, serverId }: Record<string, string | null>) {
 
 function askPin(host: HostEntry) {
   const request: PinRequest = { address: host.address, hostName: host.name };
+  pinRequest = request;
   void emit("session-pin-requested", request);
   return new Promise<string | null>(resolve => {
     pendingPin = resolve;
@@ -162,6 +166,7 @@ function sendSessionEvent(event: SessionEvent) {
 }
 
 function stopSession() {
+  connected = null;
   if (statsTimer) {
     clearInterval(statsTimer);
     statsTimer = undefined;
@@ -169,7 +174,23 @@ function stopSession() {
   }
 }
 
-async function connect(address: string): Promise<ConnectedInfo> {
+async function connect(address: string) {
+  connectingAddress = address;
+  void emit("session-connecting", address);
+  stopSession();
+  try {
+    connected = await openSession(address);
+    void emit("session-connected", connected);
+  } catch (error) {
+    void emit("session-failed", { address, error });
+  } finally {
+    connectingAddress = null;
+    pinRequest = null;
+  }
+  return null;
+}
+
+async function openSession(address: string): Promise<ConnectedInfo> {
   const host = hosts.find(entry => entry.address === address);
   if (!host) {
     const error: CommandError = { kind: "unreachable", message: address };
@@ -449,6 +470,8 @@ function handle(command: string, args: InvokeArgs | undefined) {
       return null;
     case "connect":
       return connect(params.address);
+    case "session_state":
+      return { connecting: connectingAddress, connected, pinRequest };
     case "submit_pin":
       pendingPin?.((args as { pin: string | null }).pin);
       pendingPin = undefined;

@@ -26,7 +26,7 @@ pub struct AppInfo {
 }
 
 /// Error returned to the front end, which shows the translated text of `kind`.
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct CommandError {
     kind: String,
     message: String,
@@ -39,6 +39,10 @@ impl CommandError {
 
     pub fn kind(&self) -> &str {
         &self.kind
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
     }
 }
 

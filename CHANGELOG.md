@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Integer scaling is now the default picture scaling, for sharp pixels; a scaling already chosen in the settings is kept
+
+### Fixed
+
+- The stream window opens again at the chosen position (center, top half, bottom half) instead of always where it was last left
+- With integer scaling and 1:1, the remembered window keeps its size from the stream: only its position is restored, so the picture is no longer cut off in a window without a title bar
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

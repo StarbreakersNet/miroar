@@ -379,7 +379,7 @@ mod tests {
         let older: StreamSettings =
             serde_json::from_str(r#"{"window":{"mode":"windowed","placement":"center","showStats":false}}"#).unwrap();
         assert_eq!(older.window.hdr_peak_nits, DEFAULT_HDR_PEAK_NITS);
-        assert_eq!(older.window.scaling, Scaling::Fit);
+        assert_eq!(older.window.scaling, Scaling::Integer);
         let out_of_range = WindowOptions { hdr_peak_nits: 20, ..WindowOptions::default() };
         assert_eq!(out_of_range.hdr_peak_nits(), 100);
     }

@@ -4,6 +4,9 @@
 //! Borderless, an NSWindow does not become key and ignores ⌘W: `NativeWindow` allows
 //! it, so that the app's "Close Window" menu also closes the stream.
 
+use std::cell::Cell;
+use std::ptr::NonNull;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -13,8 +16,9 @@ use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSEvent, NSResponder, NSScreen, NSView, NSWindow, NSWindowCollectionBehavior,
-    NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResizeNotification, NSWindowStyleMask,
-    NSWindowWillCloseNotification,
+    NSWindowDidChangeBackingPropertiesNotification, NSWindowDidExitFullScreenNotification, NSWindowDidMoveNotification,
+    NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
+    NSWindowWillEnterFullScreenNotification,
 };
 use objc2_core_foundation::{CFString, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGColor;
@@ -112,13 +116,33 @@ impl StreamWindow {
         view.setWantsLayer(true);
         window.setContentView(Some(&view));
 
-        remember_frame(&window, options, output);
+        let frame_name = frame_name(options.mode);
+        if let Some(name) = &frame_name
+            && options.placement == WindowPlacement::Remembered
+        {
+            restore_frame(&window, name, options.scaling, output);
+        }
         let picture = Picture { layer: layer.clone(), output, scaling: options.scaling };
         picture.place(&window);
+        log::info!(
+            "Stream window frame {:?}, screen {:?} at {}x",
+            window.frame(),
+            screen.frame().size,
+            screen.backingScaleFactor()
+        );
         // SAFETY: AppKit constants, valid for the whole run.
         let resized = unsafe { [NSWindowDidResizeNotification, NSWindowDidChangeBackingPropertiesNotification] };
-        let mut observers = vec![observe_close(&window, is_closed)];
-        observers.extend(resized.into_iter().map(|name| observe_resize(&window, picture.clone(), name)));
+        // SAFETY: as above.
+        let closed = unsafe { NSWindowWillCloseNotification };
+        let mut observers = vec![observe(&window, closed, move |_| is_closed.store(true, Ordering::Release))];
+        observers.extend(resized.into_iter().map(|name| {
+            let picture = picture.clone();
+            observe(&window, name, move |window| picture.place(window))
+        }));
+        if let Some(name) = frame_name {
+            window.saveFrameUsingName(&name);
+            observers.extend(save_frame(&window, name));
+        }
         window.makeKeyAndOrderFront(None);
         if options.mode == WindowMode::Fullscreen {
             window.toggleFullScreen(None);
@@ -178,13 +202,8 @@ fn content_rect(
 ) -> NSRect {
     let probe = NSRect::new(CGPoint::ZERO, CGSize::new(100.0, 100.0));
     let title_bar = NSWindow::frameRectForContentRect_styleMask(probe, style, mtm).size.height - probe.size.height;
-    let screen = Screen {
-        frame: rect(screen.frame()),
-        visible: rect(screen.visibleFrame()),
-        scale: screen.backingScaleFactor(),
-    };
     let content = placement::content_rect(
-        &screen,
+        &screen_of(screen),
         output.width,
         output.height,
         options.mode,
@@ -192,25 +211,47 @@ fn content_rect(
         options.scaling,
         title_bar,
     );
-    NSRect::new(CGPoint::new(content.x, content.y), CGSize::new(content.width, content.height))
+    ns_rect(content)
 }
 
-/// AppKit saves the frame (position, size, screen) in the user defaults on every move or resize.
-/// One name per style: the same content does not have the same frame with and without a title bar.
-fn remember_frame(window: &NSWindow, options: &WindowOptions, output: Output) {
-    let name = match options.mode {
-        WindowMode::Fullscreen => return,
-        WindowMode::Windowed => FRAME_NAME_WINDOWED,
-        WindowMode::Borderless => FRAME_NAME_BORDERLESS,
-    };
-    let name = NSString::from_str(name);
-    if options.placement == WindowPlacement::Remembered
-        && window.setFrameUsingName(&name)
-        && options.scaling == Scaling::Fit
-    {
-        keep_aspect(window, output);
+fn screen_of(screen: &NSScreen) -> Screen {
+    Screen { frame: rect(screen.frame()), visible: rect(screen.visibleFrame()), scale: screen.backingScaleFactor() }
+}
+
+/// The frame (position, size, screen) is saved in the user defaults under one name per style: the
+/// same content does not have the same frame with and without a title bar. Not with
+/// `setFrameAutosaveName`, which also restores the saved frame over the chosen placement.
+fn frame_name(mode: WindowMode) -> Option<Retained<NSString>> {
+    match mode {
+        WindowMode::Fullscreen => None,
+        WindowMode::Windowed => Some(NSString::from_str(FRAME_NAME_WINDOWED)),
+        WindowMode::Borderless => Some(NSString::from_str(FRAME_NAME_BORDERLESS)),
     }
-    window.setFrameAutosaveName(&name);
+}
+
+/// The saved frame replaces the computed one. Its size may come from another scaling mode or stream:
+/// fit keeps its width, integer and 1:1 keep the computed size and only take its position.
+fn restore_frame(window: &NSWindow, name: &NSString, scaling: Scaling, output: Output) {
+    let computed = window.frame().size;
+    // `force`: without it, AppKit only restores the position of a window that cannot be resized.
+    if !window.setFrameUsingName_force(name, true) {
+        return;
+    }
+    match scaling {
+        Scaling::Fit => keep_aspect(window, output),
+        Scaling::Fill | Scaling::Stretch => {}
+        Scaling::Integer | Scaling::Native => {
+            if let Some(screen) = window.screen() {
+                let frame = placement::anchored_frame(
+                    rect(window.frame()),
+                    computed.width,
+                    computed.height,
+                    &screen_of(&screen),
+                );
+                window.setFrame_display(ns_rect(frame), true);
+            }
+        }
+    }
 }
 
 /// The saved frame may come from a stream with other proportions: keep its width and top edge.
@@ -227,6 +268,10 @@ fn keep_aspect(window: &NSWindow, output: Output) {
 
 fn rect(frame: NSRect) -> Rect {
     Rect::new(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height)
+}
+
+fn ns_rect(rect: Rect) -> NSRect {
+    NSRect::new(CGPoint::new(rect.x, rect.y), CGSize::new(rect.width, rect.height))
 }
 
 fn new_window(mtm: MainThreadMarker, content: NSRect, style: NSWindowStyleMask) -> Retained<NativeWindow> {
@@ -315,38 +360,49 @@ impl Picture {
     }
 }
 
-/// The picture follows the window's size (resize, fullscreen) and its display's pixel density.
-fn observe_resize(window: &NativeWindow, picture: Picture, name: &NSNotificationName) -> Observer {
-    let block = RcBlock::new(move |notification: std::ptr::NonNull<NSNotification>| {
-        // SAFETY: AppKit hands a valid notification for the duration of the call.
-        let notification = unsafe { notification.as_ref() };
-        if let Some(window) = notification.object().and_then(|object| object.downcast::<NSWindow>().ok()) {
-            picture.place(&window);
-        }
-    });
-    let object: &AnyObject = window;
-    // SAFETY: the block only moves layers, on the main queue where AppKit posts window notifications;
-    // it is removed in `StreamWindow::drop`.
+/// The frame is saved after every move or resize, except in fullscreen and during its transitions.
+fn save_frame(window: &NativeWindow, name: Retained<NSString>) -> [Observer; 4] {
+    let in_fullscreen = Rc::new(Cell::new(false));
+    let save = {
+        let in_fullscreen = in_fullscreen.clone();
+        Rc::new(move |window: &NSWindow| {
+            if !in_fullscreen.get() {
+                window.saveFrameUsingName(&name);
+            }
+        })
+    };
+    let entered = in_fullscreen.clone();
+    let (moved, resized, exited) = (save.clone(), save.clone(), save);
+    // SAFETY: AppKit constants, valid for the whole run.
     unsafe {
-        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
-            Some(name),
-            Some(object),
-            None,
-            &block,
-        )
+        [
+            observe(window, NSWindowWillEnterFullScreenNotification, move |_| entered.set(true)),
+            observe(window, NSWindowDidExitFullScreenNotification, move |window| {
+                in_fullscreen.set(false);
+                exited(window);
+            }),
+            observe(window, NSWindowDidMoveNotification, move |window| moved(window)),
+            observe(window, NSWindowDidResizeNotification, move |window| resized(window)),
+        ]
     }
 }
 
-/// `is_closed` turns true when the window closes, by the user or by the app.
-fn observe_close(window: &NativeWindow, is_closed: Arc<AtomicBool>) -> Observer {
-    let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
-        is_closed.store(true, Ordering::Release);
+/// Runs `action` on every `name` notification of `window`: the picture follows the window's size and
+/// its display's pixel density, the frame is saved, `is_closed` turns true when the window closes.
+fn observe(window: &NativeWindow, name: &NSNotificationName, action: impl Fn(&NSWindow) + 'static) -> Observer {
+    let block = RcBlock::new(move |notification: NonNull<NSNotification>| {
+        // SAFETY: AppKit hands a valid notification for the duration of the call.
+        let notification = unsafe { notification.as_ref() };
+        if let Some(window) = notification.object().and_then(|object| object.downcast::<NSWindow>().ok()) {
+            action(&window);
+        }
     });
     let object: &AnyObject = window;
-    // SAFETY: the block only touches an atomic boolean; it is removed in `StreamWindow::drop`.
+    // SAFETY: the actions only touch the window, its layers and an atomic boolean, on the main queue
+    // where AppKit posts window notifications; the observer is removed in `StreamWindow::drop`.
     unsafe {
         NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
-            Some(NSWindowWillCloseNotification),
+            Some(name),
             Some(object),
             None,
             &block,

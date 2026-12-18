@@ -110,7 +110,7 @@ let settings: StreamSettings = {
     placement: "remembered",
     showStats: true,
     hdrPeakNits: 1000,
-    scaling: "fit",
+    scaling: "integer",
   },
   audio: true,
   parityPercent: 10,

@@ -48,6 +48,7 @@ fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
         audio: true,
         window: WindowOptions::default(),
         display: store.chosen_display(address),
+        interface: None,
     }
 }
 
@@ -136,4 +137,31 @@ fn wrong_pin_is_refused_and_a_second_viewer_is_busy() {
         on_event,
     );
     assert!(matches!(busy, Err(SessionError::Refused(ErrorKind::Busy))));
+}
+
+#[test]
+fn streams_through_the_chosen_interface() {
+    let server = start_server();
+    let loopback = if_addrs::get_if_addrs()
+        .unwrap()
+        .into_iter()
+        .find(|interface| interface.is_loopback() && interface.ip().is_ipv4())
+        .expect("an IPv4 loopback interface")
+        .name;
+    let store = ClientStore::open(None);
+    let missing = SessionConfig { interface: Some("no-such-interface".into()), ..config(&store, server.address) };
+    let error = Session::connect(missing, &NullPlatform::default(), &mut || None, Arc::new(|_| {})).err();
+    assert!(matches!(error, Some(SessionError::Interface(_))), "{error:?}");
+
+    let platform = NullPlatform::default();
+    let chosen = SessionConfig { interface: Some(loopback), ..config(&store, server.address) };
+    let (session, _) = Session::connect(
+        chosen,
+        &platform,
+        &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
+        Arc::new(|_| {}),
+    )
+    .expect("pairing and connection through the loopback interface");
+    wait_for("frames through the chosen interface", || platform.frames.load(Ordering::Relaxed) >= 10);
+    drop(session);
 }

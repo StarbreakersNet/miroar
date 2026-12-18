@@ -120,6 +120,16 @@ pub fn image_rect(
     Rect::new(snap((view.width - width) / 2.0), snap((view.height - height) / 2.0), snap(width), snap(height))
 }
 
+/// A window of `width` × `height` whose top left corner stays where `saved` had it, moved back
+/// onto the display if it overflows. For integer and 1:1 scaling, whose size follows the stream's
+/// pixels: only the position is remembered.
+pub fn anchored_frame(saved: Rect, width: f64, height: f64, screen: &Screen) -> Rect {
+    let bounds = screen.frame.below(screen.visible.top());
+    let x = saved.x.min(bounds.x + bounds.width - width).max(bounds.x);
+    let y = (saved.top() - height).min(bounds.top() - height).max(bounds.y);
+    Rect::new(x.round(), y.round(), width, height)
+}
+
 struct Video {
     aspect: f64,
     /// One stream pixel per screen pixel, in points.
@@ -246,6 +256,17 @@ mod tests {
         assert_eq!((odd.width, odd.height), (1280.0, 1024.0));
         let too_large = image_rect(960.0, 540.0, 2.0, 3840, 2160, Scaling::Integer);
         assert_eq!(too_large, Rect::new(0.0, 0.0, 960.0, 540.0));
+    }
+
+    #[test]
+    fn remembered_position_keeps_the_top_left_corner() {
+        let saved = Rect::new(100.0, 300.0, 800.0, 400.0);
+        let rect = anchored_frame(saved, 1920.0, 540.0, &ark());
+        assert_eq!(rect, Rect::new(0.0, 160.0, 1920.0, 540.0));
+        let low = anchored_frame(Rect::new(200.0, 0.0, 960.0, 100.0), 960.0, 540.0, &ark());
+        assert_eq!(low, Rect::new(200.0, 0.0, 960.0, 540.0));
+        let high = anchored_frame(Rect::new(0.0, 900.0, 960.0, 540.0), 960.0, 540.0, &ark());
+        assert_eq!(high.y + high.height, 1055.0);
     }
 
     #[test]

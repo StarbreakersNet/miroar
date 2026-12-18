@@ -56,6 +56,12 @@ pub enum ClientMessage {
         request: StreamRequest,
     },
     RequestKeyframe,
+    /// Frames from `first` on never reached the decoder; `last` is the newest one seen. Sent only
+    /// when [`ServerMessage::StreamStarted`] has `can_invalidate_frames`; answered by a recovery frame.
+    FramesLost {
+        first: u32,
+        last: u32,
+    },
     #[serde(rename_all = "camelCase")]
     Ping {
         client_time_us: u64,
@@ -107,6 +113,9 @@ pub enum ServerMessage {
         /// What was lowered in the requested format, and why.
         #[serde(default)]
         limits: Vec<FormatLimit>,
+        /// The encoder repairs a loss without a keyframe: see [`ClientMessage::FramesLost`].
+        #[serde(default)]
+        can_invalidate_frames: bool,
     },
     /// Once per second during the stream.
     HostStats(HostStats),
@@ -295,6 +304,27 @@ mod tests {
     fn messages_are_tagged_json() {
         let json = serde_json::to_string(&ClientMessage::Ping { client_time_us: 1 }).unwrap();
         assert_eq!(json, r#"{"type":"ping","clientTimeUs":1}"#);
+        let json = serde_json::to_string(&ClientMessage::FramesLost { first: 3, last: 7 }).unwrap();
+        assert_eq!(json, r#"{"type":"framesLost","first":3,"last":7}"#);
+    }
+
+    #[test]
+    fn a_host_that_does_not_tell_cannot_invalidate_frames() {
+        let started = ServerMessage::StreamStarted {
+            format: VideoFormat::default(),
+            parity_percent: 10,
+            audio: None,
+            color: None,
+            displays: Vec::new(),
+            display: None,
+            encoder: None,
+            limits: Vec::new(),
+            can_invalidate_frames: true,
+        };
+        let mut json = serde_json::to_value(&started).unwrap();
+        assert_eq!(json.as_object_mut().unwrap().remove("canInvalidateFrames"), Some(true.into()));
+        let older = serde_json::from_value::<ServerMessage>(json).unwrap();
+        assert!(matches!(older, ServerMessage::StreamStarted { can_invalidate_frames: false, .. }));
     }
 
     #[test]

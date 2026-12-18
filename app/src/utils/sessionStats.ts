@@ -14,7 +14,8 @@ export type StatsKey =
   | "qp"
   | "lost"
   | "audio"
-  | "audioGlitches";
+  | "audioGlitches"
+  | "audioGaps";
 
 export interface StatsRow {
   key: StatsKey;
@@ -68,6 +69,13 @@ function audioGlitches(audio: AudioStats | null) {
   return audio === null ? null : `${audio.underruns} / ${audio.overflows} / ${audio.packetsLost}`;
 }
 
+function audioGaps(audio: AudioStats | null) {
+  if (audio === null || audio.arrivalGapMs === null || audio.renderGapMs === null) {
+    return null;
+  }
+  return `${audio.arrivalGapMs.toFixed(0)} / ${audio.renderGapMs.toFixed(0)} ms`;
+}
+
 export function statsRows(stats: StreamStats): StatsRow[] {
   const { host } = stats;
   return [
@@ -84,6 +92,7 @@ export function statsRows(stats: StreamStats): StatsRow[] {
     { key: "lost", value: `${stats.framesLost} / ${stats.framesRecovered}` },
     { key: "audio", value: audioBuffer(stats.audio) },
     { key: "audioGlitches", value: audioGlitches(stats.audio) },
+    { key: "audioGaps", value: audioGaps(stats.audio) },
   ];
 }
 

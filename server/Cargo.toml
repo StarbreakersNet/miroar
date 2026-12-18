@@ -21,6 +21,7 @@ path = "src/main.rs"
 
 [dependencies]
 dirs = "7.0.0"
+if-addrs = "0.15.0"
 log.workspace = true
 mdns-sd.workspace = true
 miroar-logging.workspace = true
@@ -30,6 +31,7 @@ serde.workspace = true
 serde_json.workspace = true
 socket2 = "0.6.7"
 toml = "1.2.3"
+whoami.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101.0", features = [
@@ -44,6 +46,9 @@ windows = { version = "0.101.0", features = [
   "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
   "Win32_Media_Multimedia",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
   "Win32_Security",
   "Win32_Security_Cryptography",
   "Win32_System_Com",

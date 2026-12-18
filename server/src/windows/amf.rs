@@ -24,6 +24,7 @@ use super::dll::Library;
 use super::video::{EncodeTarget, FrameEncoder, OpenedEncoder};
 use crate::fallback::Sampling;
 use crate::media::MediaError;
+use crate::recovery::Recovery;
 
 type AmfResult = i32;
 
@@ -521,7 +522,8 @@ impl FrameEncoder for AmfEncoder {
         &mut self.converter
     }
 
-    fn encode(&mut self, force_keyframe: bool, out: &mut Vec<u8>) -> Result<bool, MediaError> {
+    fn encode(&mut self, recovery: Recovery, out: &mut Vec<u8>) -> Result<bool, MediaError> {
+        let force_keyframe = recovery.is_needed();
         self.converter.copy_to(&self.input);
         let surface = self.wrap_input()?;
         if force_keyframe {

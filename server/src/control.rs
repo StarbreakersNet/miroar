@@ -1,7 +1,7 @@
 //! Control channel: one client at a time. Handshake, then stream start and stop.
 
 use std::io;
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
@@ -21,6 +21,8 @@ use serde::Serialize;
 
 use crate::config::ServerConfig;
 use crate::media::{MediaBackend, MediaError};
+use crate::network;
+use crate::recovery::{self, RecoveryPlanner};
 use crate::store::{PairedClient, ServerStore};
 use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, Worker};
 
@@ -168,6 +170,10 @@ impl Server {
 
     fn handle(&self, stream: TcpStream) {
         let peer = stream.peer_addr().ok();
+        let local = stream.local_addr().map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |local| local.ip());
+        if let Some(interface) = self.config().interface.filter(|interface| !is_through(interface, local)) {
+            return log::warn!("Dropped connection from {peer:?}: it did not come through interface {interface:?}");
+        }
         let Some(handshake) = HandshakeSlot::take(&self.handshakes) else {
             return log::warn!("Dropped connection from {peer:?}: too many handshakes in progress");
         };
@@ -176,6 +182,7 @@ impl Server {
             Err(error) => return log::info!("Handshake with {peer:?} failed: {error}"),
         };
         drop(handshake);
+        self.store().update_name(&client);
         if !self.take_slot() {
             let _ = channel.send(&ServerMessage::Error { kind: ErrorKind::Busy });
             return log::info!("Refused client {:?} from {peer:?}: another client is already watching", client.name);
@@ -187,7 +194,7 @@ impl Server {
             format: None,
             has_audio: false,
         }));
-        if let Err(error) = self.run_session(channel, &keys, peer) {
+        if let Err(error) = self.run_session(channel, &keys, peer, local) {
             log::info!("Session with {peer:?} ended: {error}");
         }
         self.set_session(None);
@@ -255,11 +262,12 @@ impl Server {
         channel: Channel<TcpStream>,
         keys: &SessionKeys,
         peer: Option<SocketAddr>,
+        local: IpAddr,
     ) -> Result<(), String> {
         let (mut reader, writer) = channel.split();
         let writer: Writer = Arc::new(Mutex::new(writer));
         let cipher = PacketCipher::new(&keys.media);
-        let keyframe_requested = Arc::new(AtomicBool::new(false));
+        let planner = Arc::new(Mutex::new(RecoveryPlanner::default()));
         // Held until the session ends: dropping them stops the stream.
         let mut _workers: Vec<Worker> = Vec::new();
         let mut has_streamed = false;
@@ -273,7 +281,7 @@ impl Server {
                     }
                     let peer_ip = peer.ok_or("unknown client address")?.ip();
                     let udp_peer = SocketAddr::new(peer_ip, request.udp_port);
-                    let started = self.start_stream(&request, udp_peer, &cipher, &keyframe_requested, &writer);
+                    let started = self.start_stream(&request, (local, udp_peer), &cipher, &planner, &writer);
                     match started {
                         Ok((reply, started_workers)) => {
                             _workers = started_workers;
@@ -291,7 +299,8 @@ impl Server {
                         }
                     }
                 }
-                ClientMessage::RequestKeyframe => keyframe_requested.store(true, Ordering::Relaxed),
+                ClientMessage::RequestKeyframe => recovery::lock(&planner).request_keyframe(),
+                ClientMessage::FramesLost { first, last } => recovery::lock(&planner).report_lost(first, last),
                 ClientMessage::Ping { client_time_us } => {
                     send(&writer, &ServerMessage::Pong { client_time_us, server_time_us: now_us() });
                 }
@@ -307,9 +316,9 @@ impl Server {
     fn start_stream(
         &self,
         request: &StreamRequest,
-        udp_peer: SocketAddr,
+        (source, udp_peer): (IpAddr, SocketAddr),
         cipher: &PacketCipher,
-        keyframe_requested: &Arc<AtomicBool>,
+        planner: &Arc<Mutex<RecoveryPlanner>>,
         writer: &Writer,
     ) -> Result<(ServerMessage, Vec<Worker>), MediaError> {
         let config = self.config();
@@ -330,16 +339,19 @@ impl Server {
         log::info!("Streaming to {udp_peer}: {format:?}, display {color:?}");
         log_limits(&limits);
         let on_error = error_handler(writer.clone());
-        let socket = || UdpSocket::bind(("0.0.0.0", 0)).map_err(|error| MediaError::Capture(error.to_string()));
-        keyframe_requested.store(true, Ordering::Relaxed);
+        // Sent from the address the client reached: the stream leaves through the interface it came in by.
+        let socket = || UdpSocket::bind((source, 0)).map_err(|error| MediaError::Capture(error.to_string()));
+        recovery::lock(planner).request_keyframe();
+        let can_invalidate_frames = video.can_invalidate_frames();
         let mut workers = stream::spawn_video(
             video,
             PacketSender::new(socket()?, udp_peer, cipher.clone()),
             request.parity_percent,
-            keyframe_requested.clone(),
+            planner.clone(),
             on_error.clone(),
             stats_handler(writer.clone(), self.events.clone()),
         );
+        workers.push(stream::spawn_network_report(udp_peer));
         let audio = if request.audio && config.audio {
             match backend.open_audio() {
                 Ok(audio) => {
@@ -365,6 +377,7 @@ impl Server {
             display,
             encoder,
             limits,
+            can_invalidate_frames,
         };
         Ok((reply, workers))
     }
@@ -449,4 +462,20 @@ fn error_handler(writer: Writer) -> ErrorHandler {
         log::error!("Stream interrupted: {error}");
         send(&writer, &ServerMessage::Error { kind: error_kind(&error) });
     })
+}
+
+/// Loopback stays open, for a client on the host itself.
+fn is_through(interface: &str, local: IpAddr) -> bool {
+    local.is_loopback() || network::addresses_of(interface).contains(&local)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_chosen_interface_lets_clients_in() {
+        assert!(!is_through("no-such-interface", IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20))));
+        assert!(is_through("no-such-interface", IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    }
 }

@@ -13,6 +13,7 @@ Miroar shows the screen of a **host** (a Windows computer) on a **client** (a Ma
 - [Add the host on the client](#add-the-host-on-the-client)
 - [Pair the client with the host](#pair-the-client-with-the-host)
 - [Watch the host](#watch-the-host)
+- [Commands for other apps](#commands-for-other-apps)
 - [Client settings](#client-settings)
 - [Host settings](#host-settings)
 - [Updates](#updates)
@@ -73,7 +74,7 @@ If you dismissed the firewall prompt, allow the app afterwards: Windows Security
 - **Address to type on the client**: the host's IP address, for a client that does not find it on its own.
 - Whether the host is **Ready**. If it says **Not listening**, another program uses the port: close it, or change the **Port** in the settings, then click **Try again**.
 - **Stream**: who is watching, with the host's side of the statistics.
-- **Paired clients**: the clients allowed to watch. **Forget** removes one; it will have to pair again with a code.
+- **Paired clients**: the clients allowed to watch, under the device name of their system settings (updated at each connection). **Forget** removes one; it will have to pair again with a code.
 - **Hardware check**: before the first connection, click **Check**. For a few seconds, Miroar captures the display, encodes it and records the sound without a client, then shows what works: the encoder and graphics card, the format it can send (4:4:4 or 4:2:0, 8 or 10-bit, and why it was lowered), HDR and sound. The details are also in the logs.
 
 ## Install the client
@@ -118,10 +119,28 @@ The host is then marked **Paired** on the client and listed under **Paired clien
 Click **Watch** on a paired host. A separate stream window opens with the host's picture and sound; the app shows **Watching** next to the host.
 
 - **Stop** in the app, or close the stream window, ends the stream.
+- Closing the app's window does not stop the stream: Miroar keeps running as long as the stream window is open (on macOS, click Miroar's icon in the Dock to bring the app's window back). Once the stream ends, Miroar quits if its window is closed. **Quit Miroar** (⌘Q) ends everything.
 - In fullscreen, **Esc** leaves fullscreen. No other key does anything: keys are not sent to the host.
 - **Display**: when the host has several displays, a **Display** menu shows on the host's card (after a first connection). Pick the display to watch; while watching, the stream switches to it right away. The choice is remembered for each host.
 - While watching, a card on the Hosts page shows the format received, the statistics and the **Host encoder**. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.
 - **Stats over the stream** (see below) shows the frame rates, bitrate, latency and losses on top of the picture.
+
+## Commands for other apps
+
+Shortcuts, Keyboard Maestro, Raycast or a script can start watching a host without opening the app, with the `miroar` command inside the app: `/Applications/Miroar.app/Contents/MacOS/miroar` on macOS.
+
+| Command | What it does |
+|---|---|
+| `miroar watch Tower` | Watches the host named "Tower" (the name shown in the app, case ignored), as **Watch** does. Its address (`192.168.1.20`) or its id also work |
+| `miroar watch Tower --window borderless` | Same, with the stream window `windowed`, `borderless` or `fullscreen`, this time only |
+| `miroar watch Tower --display 2` | Same, on the host's display number 2 (its number in the **Display** menu), or `--display "Odyssey Ark"` by its name, this time only |
+| `miroar stop` | Stops watching |
+| `miroar status` | What is watched, one item per line (`running`, `watching`, `host`, `address`, `display`, `connecting`) |
+| `miroar hosts` | Saved hosts and those announced on the local network, one per line: name, address, `paired`, `unpaired` or `unsaved`, `announced` or `-` |
+
+- `watch` starts Miroar if needed (without its window) and waits until the stream is shown. A host announced on the local network but not added yet is added. A host not paired yet shows the pairing window first.
+- When a command fails (unknown host, host unreachable…), the reason is written on the error output and the exit code is 1; otherwise it is 0.
+- `miroar --help` lists the commands. Only the user who runs Miroar can send it commands.
 
 ## Client settings
 
@@ -146,24 +165,29 @@ The line under these settings tells what this client's decoder can handle. If a 
 | Setting | What it does |
 |---|---|
 | **Presentation** | **Window**: a normal window with a title bar. **No title bar**: only the host's picture is visible, handy to place a wide stream (3840 × 1080 for instance) on half of a large screen. **Full screen**: the picture fills the screen. |
-| **Position** | **Last position** (default): the window opens where you left it, remembered separately for each presentation. **Center**, **Top half**, **Bottom half**: the window is placed there on the screen. |
-| **Picture scaling** | **Fit** (default): the whole picture, as large as possible, with black bars if the proportions differ; the window keeps the stream's proportions. **Fill**: the picture covers the whole window, the edges that overflow are cut off. **Stretch**: the picture covers the whole window, deformed. **Integer**: each host pixel becomes 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2), black bars around. **1:1**: one host pixel per screen pixel, edges cut off if the picture is larger than the window. |
+| **Position** | **Last position** (default): the window opens where you left it, remembered separately for each presentation. With **Integer** and **1:1**, only the position is kept: the size follows the stream's pixels. **Center**, **Top half**, **Bottom half**: the window is placed there on the screen. |
+| **Picture scaling** | **Integer** (default): each host pixel becomes 1, 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2), black bars around. **Fit**: the whole picture, as large as possible, with black bars if the proportions differ; the window keeps the stream's proportions. **Fill**: the picture covers the whole window, the edges that overflow are cut off. **Stretch**: the picture covers the whole window, deformed. **1:1**: one host pixel per screen pixel, edges cut off if the picture is larger than the window. |
 | **Stats over the stream** | Shows the statistics on top of the picture. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 
+### Network
+
+**Network interface**: **Automatic** (default) lets the system choose the way to the host. Pick an interface (a direct cable to the host, a VPN…) to force the stream through it, even when another route exists. The list shows each interface with its addresses; one that has disappeared shows as *missing*. With an interface chosen, a host found on the local network is reached at the address it announces on that interface. The host needs an address reachable through it: otherwise the app says the interface cannot reach the host.
+
 ### Interface
 
-**Language**: French, English, or the system language.
+**Language**: **System** (the system language), **Français** or **English**.
 
 ## Host settings
 
-On the host, the **Settings** page of Miroar. Click **Save** to apply them: the port and the visibility change at once, the bitrate and the sound apply to the next stream.
+On the host, the **Settings** page of Miroar. Click **Save** to apply them: the port, the visibility and the network interface change at once, the bitrate and the sound apply to the next stream.
 
 | Setting | Default | What it does |
 |---|---|---|
 | **Name shown to clients** | the computer's name | Name under which clients find the host on the local network. |
 | **Port** | `47300` | TCP port clients connect to. If you change it, allow the new port in the firewall, and add `:port` after the address on a client that types it. |
 | **Visible on the local network** | on | Clients find the host without typing its address. |
+| **Network interface** | Automatic | **Automatic**: clients connect through any interface. Pick one (a direct cable to the client, a VPN…) to accept only the clients that come through it and announce the host only there; the stream leaves by it. If that interface disappears (cable unplugged, VPN off), the Status page says so and no client can connect until it is back or you pick **Automatic**. |
 | **Maximum bitrate** | 1000 Mbit/s | Highest bitrate a client may ask for. |
 | **Computer sound** | on | Sends the computer's sound (what plays on the default output). |
 | **Start at sign-in** | on | Starts Miroar, hidden in the notification area, when you sign in to Windows. |
@@ -206,6 +230,7 @@ The log files are kept one per day:
 3. Check that the network is **private** in Windows and that the firewall allows `miroar` (see [First launch on Windows](#first-launch-on-windows)).
 4. On the client, check System Settings > Privacy & Security > **Local Network**: Miroar must be on.
 5. Over a VPN: the host and the client must see each other's addresses (the VPN must route between them).
+6. If a **Network interface** is chosen on the client or the host, check that the other side has an address reachable through it, or go back to **Automatic**.
 
 ### The window stays black
 
@@ -225,9 +250,9 @@ Changing the host display's **resolution**, or turning **HDR** on or off in Wind
 
 ### Stutters, artifacts or crackles
 
-- Look at **Frames lost / repaired** in the statistics. Losses mean the network does not keep up: lower the **Bitrate**, use a cable rather than Wi-Fi, or check the cables and switch between the two.
+- Look at **Frames lost / repaired** in the statistics. Losses mean the network does not keep up: lower the **Bitrate**, use a cable rather than Wi-Fi, or check the cables and switch between the two. With an NVIDIA host, a lost frame is repaired by the next one and the picture only pauses for a few milliseconds; AMD and Intel hosts send a full keyframe instead, which can show as a short stutter.
 - A low **host** frame rate with an idle desktop is normal: Windows only produces a frame when something on the screen changes.
-- Sound crackles: look at **Sound dropouts** in the statistics and copy the logs of both sides (Logs page) when reporting the problem.
+- Sound crackles: look at **Sound dropouts** and **Longest audio wait** in the statistics (also on the overlay's sound line), and copy the logs of both sides (Logs page) when reporting the problem. A long wait between arrivals points at the host or the network, a long wait between renders at the client.
 
 ### Pairing
 

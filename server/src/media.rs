@@ -9,6 +9,7 @@ use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
 
 use crate::config::ServerConfig;
+use crate::recovery::Recovery;
 use crate::test_pattern::TestPatternBackend;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +36,8 @@ impl std::error::Error for MediaError {}
 pub struct EncodedFrame<'a> {
     pub data: &'a [u8],
     pub is_keyframe: bool,
+    /// Answers [`Recovery::Invalidate`]: references none of the invalidated frames.
+    pub is_recovery: bool,
     /// Server clock (`miroar_protocol::now_us`), at capture time.
     pub capture_time_us: u64,
     /// Average QP reported by the encoder: the lower, the more faithful the frame.
@@ -56,7 +59,12 @@ pub trait VideoStream: Send {
     }
 
     /// The next frame, or `None` if the display did not change during `timeout`.
-    fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError>;
+    fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError>;
+
+    /// Whether the encoder answers [`Recovery::Invalidate`] without a keyframe.
+    fn can_invalidate_frames(&self) -> bool {
+        false
+    }
 
     /// Frames composed by the system on the display since the last call, encoded or not.
     fn take_screen_frames(&mut self) -> Option<u32> {

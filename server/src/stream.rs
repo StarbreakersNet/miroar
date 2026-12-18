@@ -2,9 +2,9 @@
 
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -17,14 +17,18 @@ use miroar_protocol::packet::PacketKind;
 use quinn_udp::{Transmit, UdpSocketState};
 
 use crate::media::{AudioStream, MediaError, VideoStream};
+use crate::network;
+use crate::recovery::{self, RecoveryPlanner};
 
 /// Longest wait for a frame or an audio packet before checking for a stop again.
 const POLL: Duration = Duration::from_millis(100);
+const NETWORK_REPORT_INTERVAL: Duration = Duration::from_secs(10);
 
 pub struct PacketSender {
     cipher: PacketCipher,
     fec: FecEncoder,
     datagram: Vec<u8>,
+    previous: Vec<u8>,
     batch: DatagramBatch,
 }
 
@@ -32,7 +36,13 @@ impl PacketSender {
     pub fn new(socket: UdpSocket, peer: SocketAddr, cipher: PacketCipher) -> Self {
         enlarge_send_buffer(&socket);
         let batch = DatagramBatch::new(socket, peer);
-        Self { cipher, fec: FecEncoder::default(), datagram: Vec::with_capacity(MAX_DATAGRAM_LEN), batch }
+        Self {
+            cipher,
+            fec: FecEncoder::default(),
+            datagram: Vec::with_capacity(MAX_DATAGRAM_LEN),
+            previous: Vec::with_capacity(MAX_DATAGRAM_LEN),
+            batch,
+        }
     }
 
     /// Sends a frame (or an audio packet); returns the number of datagrams.
@@ -44,6 +54,26 @@ impl PacketSender {
         }
         self.batch.flush()?;
         Ok(encoded.len())
+    }
+
+    /// Sends a packet of one datagram right after a copy of the previous one: a lost
+    /// packet arrives one packet later, in order, and the client ignores the copies it
+    /// already has. The copy is the same ciphertext under the same nonce, like a
+    /// duplicate made by the network.
+    pub fn send_after_previous(&mut self, frame: FrameInfo, data: &[u8]) -> io::Result<()> {
+        let encoded = self.fec.encode(frame, data, 0).map_err(io::Error::other)?;
+        let mut shards = encoded.shards();
+        let (Some((header, shard)), None) = (shards.next(), shards.next()) else {
+            return Err(io::Error::other(format!("packet of {} bytes needs several datagrams", data.len())));
+        };
+        if !self.previous.is_empty() {
+            self.batch.push(&self.previous)?;
+        }
+        self.cipher.seal_datagram(&header, shard, &mut self.datagram);
+        self.batch.push(&self.datagram)?;
+        self.batch.flush()?;
+        self.previous.clone_from(&self.datagram);
+        Ok(())
     }
 }
 
@@ -258,14 +288,14 @@ pub fn spawn_video(
     stream: Box<dyn VideoStream>,
     sender: PacketSender,
     parity_percent: u8,
-    keyframe_requested: Arc<AtomicBool>,
+    recovery: Arc<Mutex<RecoveryPlanner>>,
     on_error: ErrorHandler,
     on_stats: StatsHandler,
 ) -> Vec<Worker> {
     let (outgoing_tx, outgoing_rx) = mpsc::sync_channel(SEND_QUEUE);
     let (sent_tx, sent_rx) = mpsc::channel();
     let encoder = Worker::spawn("miroar-video", move |stop| {
-        let loop_state = EncodeLoop { stream, keyframe_requested, on_error, on_stats, outgoing_tx, sent_rx };
+        let loop_state = EncodeLoop { stream, recovery, on_error, on_stats, outgoing_tx, sent_rx };
         loop_state.run(&stop);
     });
     let sending =
@@ -275,7 +305,7 @@ pub fn spawn_video(
 
 struct EncodeLoop {
     stream: Box<dyn VideoStream>,
-    keyframe_requested: Arc<AtomicBool>,
+    recovery: Arc<Mutex<RecoveryPlanner>>,
     on_error: ErrorHandler,
     on_stats: StatsHandler,
     outgoing_tx: SyncSender<Outgoing>,
@@ -284,7 +314,7 @@ struct EncodeLoop {
 
 impl EncodeLoop {
     fn run(mut self, stop: &AtomicBool) {
-        let mut frame_index = 0u32;
+        let can_invalidate = self.stream.can_invalidate_frames();
         let mut window = HostWindow::new(Instant::now());
         let mut buffers: Vec<Vec<u8>> = Vec::new();
         while !stop.load(Ordering::Relaxed) {
@@ -297,8 +327,8 @@ impl EncodeLoop {
                 let screen_frames = self.stream.take_screen_frames();
                 (self.on_stats)(window.take(now, screen_frames, self.stream.has_gpu_priority()));
             }
-            let force_keyframe = self.keyframe_requested.swap(false, Ordering::Relaxed);
-            let frame = match self.stream.next_frame(POLL, force_keyframe) {
+            let asked = recovery::lock(&self.recovery).next(can_invalidate);
+            let frame = match self.stream.next_frame(POLL, asked) {
                 Ok(Some(frame)) => frame,
                 Ok(None) => continue,
                 Err(error) => return (self.on_error)(error),
@@ -308,16 +338,19 @@ impl EncodeLoop {
             let mut data = buffers.pop().unwrap_or_default();
             data.clear();
             data.extend_from_slice(frame.data);
+            let mut planner = recovery::lock(&self.recovery);
             let info = FrameInfo {
                 kind: PacketKind::Video,
-                frame_index,
+                frame_index: planner.next_index(),
                 capture_time_us: frame.capture_time_us,
                 is_keyframe: frame.is_keyframe,
+                is_recovery: frame.is_recovery,
             };
+            planner.sent(asked, frame.is_keyframe, frame.is_recovery);
+            drop(planner);
             if self.outgoing_tx.send(Outgoing { info, data }).is_err() {
                 return;
             }
-            frame_index = frame_index.wrapping_add(1);
         }
     }
 }
@@ -345,6 +378,36 @@ fn send_loop(
     }
 }
 
+/// Logs the interface the stream leaves through, then every [`NETWORK_REPORT_INTERVAL`]
+/// the datagrams it discarded, if any.
+pub fn spawn_network_report(peer: SocketAddr) -> Worker {
+    Worker::spawn("miroar-network", move |stop| {
+        let Some(mut last) = network::interface_toward(peer.ip()) else {
+            return;
+        };
+        log::info!("Sending through \"{}\", link at {} Mbit/s", last.name, last.link_mbps);
+        let mut since = Instant::now();
+        while !stop.load(Ordering::Relaxed) {
+            thread::sleep(POLL);
+            if since.elapsed() >= NETWORK_REPORT_INTERVAL {
+                since = Instant::now();
+                if let Some(current) = network::interface_toward(peer.ip()) {
+                    let discards = current.out_discards.saturating_sub(last.out_discards);
+                    let errors = current.out_errors.saturating_sub(last.out_errors);
+                    if discards > 0 || errors > 0 {
+                        log::warn!(
+                            "Network interface \"{}\" discarded {discards} and failed {errors} outgoing packets over the last {}s",
+                            current.name,
+                            NETWORK_REPORT_INTERVAL.as_secs()
+                        );
+                    }
+                    last = current;
+                }
+            }
+        }
+    })
+}
+
 pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, on_error: ErrorHandler) -> Worker {
     Worker::spawn("miroar-audio", move |stop| {
         let (mut samples, mut bytes) = (Vec::new(), Vec::new());
@@ -356,9 +419,14 @@ pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, o
                 Err(error) => return on_error(error),
             };
             encode_pcm(&samples, &mut bytes);
-            let info =
-                FrameInfo { kind: PacketKind::Audio, frame_index: sequence, capture_time_us, is_keyframe: false };
-            if let Err(error) = sender.send(info, &bytes, 0) {
+            let info = FrameInfo {
+                kind: PacketKind::Audio,
+                frame_index: sequence,
+                capture_time_us,
+                is_keyframe: false,
+                is_recovery: false,
+            };
+            if let Err(error) = sender.send_after_previous(info, &bytes) {
                 log::warn!("Cannot send audio: {error}");
             }
             sequence = sequence.wrapping_add(1);
@@ -430,7 +498,13 @@ mod tests {
         let (receiver, mut sender) = loopback(&cipher);
 
         let data: Vec<u8> = (0..5000u32).map(|value| value as u8).collect();
-        let frame = FrameInfo { kind: PacketKind::Video, frame_index: 3, capture_time_us: 99, is_keyframe: true };
+        let frame = FrameInfo {
+            kind: PacketKind::Video,
+            frame_index: 3,
+            capture_time_us: 99,
+            is_keyframe: true,
+            is_recovery: false,
+        };
         let sent = sender.send(frame, &data, 25).unwrap();
         assert_eq!(sent, 6);
         assert_eq!(receive_frame(&receiver, &cipher, sent), data);
@@ -442,13 +516,50 @@ mod tests {
         let (receiver, mut sender) = loopback(&cipher);
 
         let data: Vec<u8> = (0..400_000u32).map(|value| (value * 7) as u8).collect();
-        let frame = FrameInfo { kind: PacketKind::Video, frame_index: 1, capture_time_us: 5, is_keyframe: false };
+        let frame = FrameInfo {
+            kind: PacketKind::Video,
+            frame_index: 1,
+            capture_time_us: 5,
+            is_keyframe: false,
+            is_recovery: false,
+        };
         let sent = sender.send(frame, &data, 10).unwrap();
         assert!(sent > 2 * MAX_BATCH_DATAGRAMS);
         assert_eq!(receive_frame(&receiver, &cipher, sent), data);
 
-        let audio = FrameInfo { kind: PacketKind::Audio, frame_index: 0, capture_time_us: 6, is_keyframe: false };
+        let audio = FrameInfo {
+            kind: PacketKind::Audio,
+            frame_index: 0,
+            capture_time_us: 6,
+            is_keyframe: false,
+            is_recovery: false,
+        };
         assert_eq!(sender.send(audio, &[1, 2, 3, 4], 0).unwrap(), 1);
         assert_eq!(receive_frame(&receiver, &cipher, 1), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn audio_packets_repeat_the_previous_one_first() {
+        let cipher = PacketCipher::new(&[6; 32]);
+        let (receiver, mut sender) = loopback(&cipher);
+        for index in 0..3u32 {
+            let info = FrameInfo {
+                kind: PacketKind::Audio,
+                frame_index: index,
+                capture_time_us: 0,
+                is_keyframe: false,
+                is_recovery: false,
+            };
+            sender.send_after_previous(info, &[index as u8; 960]).unwrap();
+        }
+        let mut buffer = [0u8; MAX_DATAGRAM_LEN];
+        let received: Vec<(u32, u8)> = (0..5)
+            .map(|_| {
+                let len = receiver.recv(&mut buffer).unwrap();
+                let (header, payload) = cipher.open_datagram(&mut buffer[..len]).unwrap();
+                (header.frame_index, payload[0])
+            })
+            .collect();
+        assert_eq!(received, [(0, 0), (0, 0), (1, 1), (1, 1), (2, 2)]);
     }
 }

@@ -15,6 +15,7 @@ export interface AppInfo {
 export type CommandErrorKind =
   | "invalidAddress"
   | "unreachable"
+  | "interfaceMissing"
   | "cancelled"
   | "wrongPin"
   | "pairingLocked"

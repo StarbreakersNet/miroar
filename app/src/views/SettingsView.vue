@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import HButton from "@/components/c/hButton.vue";
 import HCard from "@/components/c/hCard.vue";
 import HFlex from "@/components/c/hFlex.vue";
-import HForm from "@/components/c/hForm.vue";
-import HFormItem from "@/components/c/hFormItem.vue";
 import HInputNumber from "@/components/c/hInputNumber.vue";
 import HRadioButton from "@/components/c/hRadioButton.vue";
 import HRadioGroup from "@/components/c/hRadioGroup.vue";
@@ -13,6 +11,8 @@ import HSelect from "@/components/c/hSelect.vue";
 import HSwitch from "@/components/c/hSwitch.vue";
 import HText from "@/components/c/hText.vue";
 import LanguageCard from "@/components/LanguageCard.vue";
+import NetworkInterfaceSelect from "@/components/NetworkInterfaceSelect.vue";
+import SettingRow from "@/components/SettingRow.vue";
 import UpdateCard from "@/components/UpdateCard.vue";
 import {
   BITRATE_MAX_MBPS,
@@ -91,43 +91,44 @@ const decoderSummary = computed(() => {
       })
     : "";
 });
+
+onMounted(() => {
+  void streamStore.loadNetworkInterfaces();
+});
 </script>
 
 <template>
   <h-flex vertical :size="16">
     <h-card size="small" :title="t('settings.formatTitle')">
-      <h-form v-if="streamStore.settings" label-placement="left" label-width="auto">
-        <h-form-item :label="t('settings.resolution')">
-          <h-flex vertical :size="4">
-            <h-select
-              v-model:value="resolutionKey"
-              class="settings-field"
-              :options="resolutionOptions" />
-            <h-text depth="3">{{ t("settings.resolutionHelp") }}</h-text>
-          </h-flex>
-        </h-form-item>
-        <h-form-item :label="t('settings.fps')">
+      <div v-if="streamStore.settings">
+        <setting-row :help="t('settings.resolutionHelp')" :label="t('settings.resolution')">
+          <h-select
+            v-model:value="resolutionKey"
+            class="settings-field"
+            :options="resolutionOptions" />
+        </setting-row>
+        <setting-row :label="t('settings.fps')">
           <h-select
             v-model:value="streamStore.settings.format.fps"
             class="settings-field"
             :options="fpsOptions" />
-        </h-form-item>
-        <h-form-item :label="t('settings.chroma')">
+        </setting-row>
+        <setting-row :label="t('settings.chroma')">
           <h-radio-group v-model:value="streamStore.settings.format.chroma">
             <h-radio-button value="yuv444">{{ t("settings.chroma444") }}</h-radio-button>
             <h-radio-button value="yuv420">{{ t("settings.chroma420") }}</h-radio-button>
           </h-radio-group>
-        </h-form-item>
-        <h-form-item :label="t('settings.bitDepth')">
+        </setting-row>
+        <setting-row :label="t('settings.bitDepth')">
           <h-radio-group v-model:value="streamStore.settings.format.bitDepth">
             <h-radio-button value="10">{{ t("settings.bits", { bits: 10 }) }}</h-radio-button>
             <h-radio-button value="8">{{ t("settings.bits", { bits: 8 }) }}</h-radio-button>
           </h-radio-group>
-        </h-form-item>
-        <h-form-item :label="t('settings.hdr')">
+        </setting-row>
+        <setting-row :help="t('settings.hdrHelp')" :label="t('settings.hdr')">
           <h-switch v-model:value="streamStore.settings.format.hdr" :disabled="!canUseHdr" />
-        </h-form-item>
-        <h-form-item :label="t('settings.hdrPeak')">
+        </setting-row>
+        <setting-row :help="t('settings.hdrPeakHelp')" :label="t('settings.hdrPeak')">
           <h-input-number
             v-model:value="hdrPeakNits"
             class="settings-field"
@@ -137,8 +138,8 @@ const decoderSummary = computed(() => {
             :step="100">
             <template #suffix>nits</template>
           </h-input-number>
-        </h-form-item>
-        <h-form-item :label="t('settings.bitrate')">
+        </setting-row>
+        <setting-row :label="t('settings.bitrate')">
           <h-input-number
             v-model:value="bitrateMbps"
             class="settings-field"
@@ -147,66 +148,63 @@ const decoderSummary = computed(() => {
             :step="50">
             <template #suffix>Mbit/s</template>
           </h-input-number>
-        </h-form-item>
-      </h-form>
-      <h-flex vertical :size="4">
-        <h-text depth="3">{{ decoderSummary }}</h-text>
-        <transition name="fade">
-          <h-text v-if="streamStore.settings?.format.hdr" depth="3">
-            {{ t("settings.hdrHelp") }} {{ t("settings.hdrPeakHelp") }}
-          </h-text>
-        </transition>
-        <transition name="fade">
-          <h-text v-if="streamStore.exceedsDecoder" type="warning">
-            {{ t("settings.exceedsDecoder") }}
-          </h-text>
-        </transition>
-      </h-flex>
+        </setting-row>
+      </div>
+      <p class="help-text settings-note">{{ decoderSummary }}</p>
+      <transition name="fade">
+        <h-text v-if="streamStore.exceedsDecoder" class="settings-note" tag="p" type="warning">
+          {{ t("settings.exceedsDecoder") }}
+        </h-text>
+      </transition>
       <template #action>
-        <h-button @click="streamStore.resetFormat()">{{ t("settings.reset") }}</h-button>
+        <h-flex justify="end">
+          <h-button @click="streamStore.resetFormat()">{{ t("settings.reset") }}</h-button>
+        </h-flex>
       </template>
     </h-card>
     <h-card v-if="streamStore.settings" size="small" :title="t('settings.windowTitle')">
-      <h-form label-placement="left" label-width="auto">
-        <h-form-item :label="t('settings.windowModeLabel')">
-          <h-radio-group v-model:value="streamStore.settings.window.mode">
-            <h-radio-button v-for="mode in WINDOW_MODES" :key="mode" :value="mode">
-              {{ t(`settings.windowMode.${mode}`) }}
-            </h-radio-button>
-          </h-radio-group>
-        </h-form-item>
-        <h-form-item :label="t('settings.placementLabel')">
-          <h-radio-group
-            v-model:value="streamStore.settings.window.placement"
-            :disabled="streamStore.settings.window.mode === 'fullscreen'">
-            <h-radio-button
-              v-for="placement in WINDOW_PLACEMENTS"
-              :key="placement"
-              :value="placement">
-              {{ t(`settings.placement.${placement}`) }}
-            </h-radio-button>
-          </h-radio-group>
-        </h-form-item>
-        <h-form-item :label="t('settings.scalingLabel')">
-          <h-flex vertical :size="4">
-            <h-radio-group v-model:value="streamStore.settings.window.scaling">
-              <h-radio-button v-for="scaling in SCALINGS" :key="scaling" :value="scaling">
-                {{ t(`settings.scaling.${scaling}`) }}
-              </h-radio-button>
-            </h-radio-group>
-            <h-text depth="3">
-              {{ t(`settings.scalingHelp.${streamStore.settings.window.scaling}`) }}
-            </h-text>
-          </h-flex>
-        </h-form-item>
-        <h-form-item :label="t('settings.showStats')">
-          <h-switch v-model:value="streamStore.settings.window.showStats" />
-        </h-form-item>
-        <h-form-item :label="t('settings.audio')">
-          <h-switch v-model:value="streamStore.settings.audio" />
-        </h-form-item>
-      </h-form>
-      <p class="help-text">{{ t("settings.windowHelp") }}</p>
+      <setting-row :help="t('settings.windowHelp')" :label="t('settings.windowModeLabel')">
+        <h-radio-group v-model:value="streamStore.settings.window.mode">
+          <h-radio-button v-for="mode in WINDOW_MODES" :key="mode" :value="mode">
+            {{ t(`settings.windowMode.${mode}`) }}
+          </h-radio-button>
+        </h-radio-group>
+      </setting-row>
+      <setting-row :label="t('settings.placementLabel')">
+        <h-radio-group
+          v-model:value="streamStore.settings.window.placement"
+          :disabled="streamStore.settings.window.mode === 'fullscreen'">
+          <h-radio-button
+            v-for="placement in WINDOW_PLACEMENTS"
+            :key="placement"
+            :value="placement">
+            {{ t(`settings.placement.${placement}`) }}
+          </h-radio-button>
+        </h-radio-group>
+      </setting-row>
+      <setting-row
+        :help="t(`settings.scalingHelp.${streamStore.settings.window.scaling}`)"
+        :label="t('settings.scalingLabel')">
+        <h-radio-group v-model:value="streamStore.settings.window.scaling">
+          <h-radio-button v-for="scaling in SCALINGS" :key="scaling" :value="scaling">
+            {{ t(`settings.scaling.${scaling}`) }}
+          </h-radio-button>
+        </h-radio-group>
+      </setting-row>
+      <setting-row :label="t('settings.showStats')">
+        <h-switch v-model:value="streamStore.settings.window.showStats" />
+      </setting-row>
+      <setting-row :label="t('settings.audio')">
+        <h-switch v-model:value="streamStore.settings.audio" />
+      </setting-row>
+    </h-card>
+    <h-card v-if="streamStore.settings" size="small" :title="t('network.title')">
+      <setting-row :help="t('network.clientHelp')" :label="t('network.interface')">
+        <network-interface-select
+          v-model="streamStore.settings.networkInterface"
+          :interfaces="streamStore.networkInterfaces"
+          @opened="streamStore.loadNetworkInterfaces()" />
+      </setting-row>
     </h-card>
     <language-card />
     <update-card />
@@ -214,7 +212,13 @@ const decoderSummary = computed(() => {
 </template>
 
 <style scoped lang="scss">
+@use "@/assets/variables";
+
 .settings-field {
-  width: 260px;
+  width: variables.$setting-field-width;
+}
+
+.settings-note {
+  margin: 16px 0 0;
 }
 </style>

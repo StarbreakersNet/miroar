@@ -49,12 +49,13 @@ Choices that matter:
 
 - **Video never goes through the WebView.** From the socket to the screen, everything stays in native Rust: the WebView only shows the UI. The stream is shown in a separate native window, with a `CAMetalLayer`.
 - **Zero-copy when the system allows it**: the texture captured by DXGI goes as is to NVENC; the frame decoded by VideoToolbox (an `IOSurface`) goes as is to Metal.
-- **UDP with forward error correction (FEC)** rather than retransmission: a loss is repaired without waiting for a round trip. If it cannot be repaired, the client asks for a keyframe.
+- **UDP with forward error correction (FEC)** rather than retransmission: a loss is repaired without waiting for a round trip. If it cannot be repaired, the client reports the lost frames: NVENC stops referencing them (reference frame invalidation) and the next frame repairs the picture; the other encoders send a keyframe.
 - **Host display choice**: the stream start carries the host's displays (monitor name, resolution, refresh rate, primary, HDR, supported GPU). The client remembers them per host and the user picks one on the host's card; the request names it by the monitor's device path, which survives restarts and rearrangements. An unplugged display falls back to the host's default one (`display` in the host settings file, `host.toml`). Picking another display while watching restarts the stream on it.
 - **Stream window** in three modes: classic window, window without title bar (only the host's picture is visible, to place a 3840 × 1080 stream on half a screen) and fullscreen.
 - **Picture scaling**, chosen in the settings: fit (whole, black bars; the window keeps the stream's proportions), fill (edges cut off), stretch, integer (each stream pixel becomes a whole number of screen pixels, nearest filtering) and 1:1. The drawable keeps the stream's pixels; the window places the Metal layer inside its content (`placement::image_rect`) on every resize, fullscreen change or move to a display of another density.
 - **Maximum resolution**: the client asks for a size limit, `0 × 0` meaning native. The host reduces a larger display to fit in it, keeping its proportions (never enlarged), in the conversion shader: each stream pixel averages up to 4 × 4 desktop pixels over its footprint. Native still never exceeds what the client's decoder can take.
 - **Discovery on the local network (mDNS)**: the server announces `_miroar._tcp` with its id, name and protocol version; the client lists the hosts it hears and adds them in one click. The announcement is only a hint, anyone on the network can send one: a paired host unreachable at its saved address is tried at the address announced with its id, without ever starting a pairing there, and its entry moves only once it has authenticated with the pairing secret.
+- **Commands for other apps**: `miroar watch HOST`, `stop`, `status` and `hosts` (`app/src-tauri/src/cli.rs`) reach the running client app over 127.0.0.1 (`client-core/src/local_api.rs`). Its port and a random token are in `api.json`, next to `client.json`, readable by the user only. `watch` starts the app first when needed (through `open` on macOS, so that the Local Network permission is asked for Miroar). The session lives in the app's core, not in the window: closing the window keeps the stream, and the window follows the session through events.
 - **Local network first.** Remote access will go through a VPN (WireGuard, Tailscale…): Miroar does not traverse NATs itself, but the protocol does not assume a local network (encryption, no broadcast required).
 - **Protected content (DRM)**: it shows as black in the capture, as in Sunshine or OBS. Miroar does not work around it.
 
@@ -69,7 +70,7 @@ Choices that matter:
 | Frame rate | up to 165 fps | reduced to what the decoder handles |
 | Bitrate | 300 to 800 Mbit/s (near lossless) | adjustable from 20 to 1000 Mbit/s |
 | HDR | HDR10 (PQ, BT.2020, 10 bits), when Windows shows the host display in HDR | SDR (BT.709) |
-| Sound | uncompressed 16-bit PCM, 48 kHz stereo, in 5 ms packets (about 1.5 Mbit/s) | off in the settings |
+| Sound | uncompressed 16-bit PCM, 48 kHz stereo, in 5 ms packets, each sent twice (about 3 Mbit/s) | off in the settings |
 
 The top target is 4K at 165 fps in 4:4:4 10 bits; a less powerful client gets a stream it can decode. The client announces its decoder's capabilities, and the server brings the requested format within those limits (`protocol/src/capabilities.rs`).
 
@@ -105,7 +106,6 @@ To publish a version:
 4. **Next**: ✅ HDR, ✅ logs in the app, ✅ automatic updates, ✅ mDNS discovery, ✅ pairing secrets sealed with DPAPI on the host, ✅ host app in the notification area; to do: virtual display matching the client, adaptive bitrate, Opus for remote access, pairing secrets in the macOS Keychain (a file readable by its owner only today), client mode in the Windows app.
 
 Ideas noted for later:
-- **Losses over Wi-Fi or VPN**: when a frame is lost, invalidate its references in NVENC (`nvEncInvalidateRefFrames`) rather than ask for a full keyframe. With no loss on a wired network, this is not useful yet.
 - **Intra-refresh** (refreshing the picture in bands instead of keyframes): set aside for now. VideoToolbox handles it poorly in 4:4:4, and it brings nothing while the network loses nothing.
 
 ## Development

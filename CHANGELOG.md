@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- Network interface choice, on the client and on the host: force the stream through a direct cable or a VPN instead of the system's route; **Automatic** by default
+- Commands for other apps (Shortcuts, Keyboard Maestro, Raycast, scripts): `miroar watch HOST` starts watching a host, Miroar included, with `--window` and `--display` for this time only; `miroar stop`, `miroar status` and `miroar hosts`
+
+### Changed
+
+- Integer scaling is now the default picture scaling, for sharp pixels; a scaling already chosen in the settings is kept
+- The stream overlay shows the sound on its own line: buffered sound, clock drift, underruns, overflows, losses, and the longest wait between sound arrivals and between client renders
+- After a lost frame, an NVIDIA host repairs the picture with a frame of normal size instead of a full keyframe: the picture pauses for a few milliseconds only, without a burst of data
+- Tidier settings: each setting on its own row, its explanation under its name and its control on the right
+- The language option for the system's language is now simply "System"
+- Closing the client app's window no longer stops the stream: Miroar quits once the stream ends
+
+### Fixed
+
+- The stream window opens again at the chosen position (center, top half, bottom half) instead of always where it was last left
+- With integer scaling and 1:1, the remembered window keeps its size from the stream: only its position is restored, so the picture is no longer cut off in a window without a title bar
+- Sound dropouts every few seconds, even when nothing plays on the host: each sound packet now travels a second time with the next one, so an isolated network loss is repaired, and a loss that remains is filled in instead of emptying the client's sound buffer
+- Sound arriving ahead is caught up by playing slightly faster instead of being dropped
+- A damaged picture for a moment after a lost frame: the frames that depend on it are no longer shown
+- The host lists paired clients under their device name instead of "Client"; clients paired before take their name at their next connection
+- On the host, **Start at sign-in** showed off while Windows started Miroar at sign-in; it now shows what Windows does, including a switch turned off in Task Manager or in the Startup apps settings
+- Turning off **Start at sign-in** on the host no longer comes back on at the next start
+- The host's own name is no longer cut at 15 characters and upper-cased
+- Larger, sharper app icon on Windows, in the taskbar and the notification area
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

@@ -21,6 +21,9 @@ pub struct ServerConfig {
     pub audio: bool,
     /// Announces the host on the local network, so that clients find it without its address.
     pub announce: bool,
+    /// Name of the network interface clients must come through, and the only one announced on;
+    /// `None`: all of them.
+    pub interface: Option<String>,
     /// Downloads new versions and installs them when no client is watching.
     pub auto_update: bool,
 }
@@ -35,6 +38,7 @@ impl Default for ServerConfig {
             test_pattern: false,
             audio: true,
             announce: true,
+            interface: None,
             auto_update: true,
         }
     }
@@ -86,8 +90,14 @@ fn legacy_path() -> Option<PathBuf> {
     Some(exe.parent()?.join("miroar-server.toml"))
 }
 
+/// The device name shown in the system settings; `COMPUTERNAME` would give the NetBIOS name,
+/// upper-cased and cut at 15 characters.
 pub fn computer_name() -> String {
-    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "Host".to_owned())
+    whoami::devicename()
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Host".to_owned())
 }
 
 #[cfg(test)]
@@ -110,7 +120,13 @@ mod tests {
     #[test]
     fn saved_settings_read_back() {
         let path = std::env::temp_dir().join(format!("miroar-config-{}.toml", std::process::id()));
-        let config = ServerConfig { port: 5000, name: Some("Salon".into()), audio: false, ..ServerConfig::default() };
+        let config = ServerConfig {
+            port: 5000,
+            name: Some("Salon".into()),
+            audio: false,
+            interface: Some("Ethernet 2".into()),
+            ..ServerConfig::default()
+        };
         config.save(&path).unwrap();
         assert_eq!(ServerConfig::load(&path), Ok(config));
         fs::remove_file(path).unwrap();

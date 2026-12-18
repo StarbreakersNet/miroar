@@ -41,22 +41,33 @@ def appicon(small):
     else: body+=f'<g transform="translate(232 245) scale(8.75)">{mark5b()}</g>'
     return svg(body, DEFS_COLOR+M5B+BG, vb='0 0 1024 1024', title='Miroar')
 w('icon/app-icon.svg', appicon(False)); w('icon/app-icon-small.svg', appicon(True))
+# Windows draws icons edge to edge (taskbar, notification area, title bar): the macOS margin would shrink them
+def winicon(small):
+    body=(f'<rect x="16" y="16" width="992" height="992" rx="200" fill="url(#mr-bg)"/>'
+          f'<rect x="18" y="18" width="988" height="988" rx="198" fill="none" stroke="#fff" stroke-opacity="0.08" stroke-width="4"/>')
+    if small: body+=f'<g transform="translate(112 99) scale(12.5)">{mark5b_small(bars=BARS)}</g>'
+    else: body+=f'<g transform="translate(128 148) scale(12)">{mark5b()}</g>'
+    return svg(body, DEFS_COLOR+M5B+BG, vb='0 0 1024 1024', title='Miroar')
+w('icon/windows-icon.svg', winicon(False)); w('icon/windows-icon-small.svg', winicon(True))
 def png(svgs, size):
     return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svgs.encode(), output_width=size, output_height=size))).convert('RGBA')
 big, sm = appicon(False), appicon(True)
 def icon(size): return png(sm if size<=48 else big, size)
+wbig, wsm = winicon(False), winicon(True)
+def wicon(size): return png(wsm if size<=48 else wbig, size)
 icon(1024).save(f'{OUT}/icon/app-icon.png')
 for name,size in [('32x32.png',32),('64x64.png',64),('128x128.png',128),('128x128@2x.png',256),('icon.png',512)]:
     icon(size).save(f'{OUT}/icon/{name}')
 # Windows store logos used by Tauri bundler
 for n in (30,44,71,89,107,142,150,284,310):
-    icon(n).save(f'{OUT}/icon/Square{n}x{n}Logo.png')
-icon(50).save(f'{OUT}/icon/StoreLogo.png')
+    wicon(n).save(f'{OUT}/icon/Square{n}x{n}Logo.png')
+wicon(50).save(f'{OUT}/icon/StoreLogo.png')
 sizes=[16,32,64,128,256,512,1024]
 imgs={n:icon(n) for n in sizes}
 imgs[1024].save(f'{OUT}/icon/icon.icns', append_images=[imgs[n] for n in sizes[:-1]])
-ico=[16,24,32,48,64,256]
-icon(256).save(f'{OUT}/icon/icon.ico', sizes=[(n,n) for n in ico], append_images=[icon(n) for n in ico])
+# every size Windows asks for, from 100 to 300 % scaling, so it never shrinks a larger one
+ico=[16,20,24,32,40,48,64,96,128,256]
+wicon(256).save(f'{OUT}/icon/icon.ico', sizes=[(n,n) for n in ico], append_images=[wicon(n) for n in ico])
 # macOS menu bar template (black + alpha), 22pt @1x/@2x
 tm=svg(mark5b_small('#000','#000','#000'),'',vb='0 0 64 64')
 png(tm,22).save(f'{OUT}/icon/tray/trayTemplate.png'); png(tm,44).save(f'{OUT}/icon/tray/trayTemplate@2x.png')

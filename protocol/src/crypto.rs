@@ -200,6 +200,7 @@ mod tests {
         PacketHeader {
             kind: PacketKind::Video,
             is_keyframe: false,
+            is_recovery: false,
             frame_index: 9,
             frame_len: 5,
             shard_index: 0,

@@ -6,12 +6,14 @@ use std::sync::Mutex;
 
 use miroar_client_core::capabilities;
 use miroar_client_core::hosts;
+use miroar_client_core::network::{self, NetworkInterface};
 use miroar_client_core::protocol::capabilities::DecoderCapabilities;
 use miroar_client_core::protocol::video::VideoFormat;
 use miroar_client_core::store::{ClientStore, HostEntry, StreamSettings};
 use serde::Serialize;
 use tauri::State;
 
+use crate::discovery::LocalNetwork;
 use crate::mode::AppMode;
 
 #[derive(Serialize)]
@@ -26,7 +28,7 @@ pub struct AppInfo {
 }
 
 /// Error returned to the front end, which shows the translated text of `kind`.
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct CommandError {
     kind: String,
     message: String,
@@ -39,6 +41,10 @@ impl CommandError {
 
     pub fn kind(&self) -> &str {
         &self.kind
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
     }
 }
 
@@ -112,6 +118,13 @@ pub fn stream_settings(store: State<'_, Store>) -> StreamSettings {
 }
 
 #[tauri::command]
-pub fn save_stream_settings(settings: StreamSettings, store: State<'_, Store>) {
+pub fn save_stream_settings(settings: StreamSettings, store: State<'_, Store>, network: State<'_, LocalNetwork>) {
+    let interface = settings.network_interface.clone();
     store.lock().save_settings(settings);
+    network.set_interface(interface);
+}
+
+#[tauri::command]
+pub fn network_interfaces() -> Vec<NetworkInterface> {
+    network::interfaces()
 }

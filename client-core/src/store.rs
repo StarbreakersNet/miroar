@@ -45,7 +45,7 @@ struct StoredState {
 }
 
 /// Stream settings chosen in the app, requested from the server on every connection.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StreamSettings {
     pub format: VideoFormat,
@@ -53,6 +53,9 @@ pub struct StreamSettings {
     pub audio: bool,
     /// Correction packets added to each frame, as a % of its data packets.
     pub parity_percent: u8,
+    /// [`NetworkInterface::name`](crate::network::NetworkInterface) to watch through; `None`: the
+    /// system's choice.
+    pub network_interface: Option<String>,
 }
 
 impl Default for StreamSettings {
@@ -68,6 +71,7 @@ impl Default for StreamSettings {
             },
             audio: true,
             parity_percent: 10,
+            network_interface: None,
         }
     }
 }
@@ -219,7 +223,7 @@ impl ClientStore {
     }
 
     pub fn settings(&self) -> StreamSettings {
-        self.state.settings
+        self.state.settings.clone()
     }
 
     pub fn save_settings(&mut self, settings: StreamSettings) {
@@ -246,7 +250,7 @@ impl ClientStore {
 }
 
 /// Written aside then renamed, so a crash never leaves half a file; readable by this user only.
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -268,7 +272,7 @@ fn read_state(path: &Path) -> Option<StoredState> {
     serde_json::from_slice(&bytes).inspect_err(|error| log::error!("Ignoring unreadable {path:?}: {error}")).ok()
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -379,7 +383,7 @@ mod tests {
         let older: StreamSettings =
             serde_json::from_str(r#"{"window":{"mode":"windowed","placement":"center","showStats":false}}"#).unwrap();
         assert_eq!(older.window.hdr_peak_nits, DEFAULT_HDR_PEAK_NITS);
-        assert_eq!(older.window.scaling, Scaling::Fit);
+        assert_eq!(older.window.scaling, Scaling::Integer);
         let out_of_range = WindowOptions { hdr_peak_nits: 20, ..WindowOptions::default() };
         assert_eq!(out_of_range.hdr_peak_nits(), 100);
     }

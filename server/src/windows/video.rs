@@ -21,14 +21,20 @@ use super::nvenc::{Api, Encoder, Settings};
 use super::{amf, d3d, display, qsv};
 use crate::fallback::{self, Sampling};
 use crate::media::{EncodedFrame, MediaError, VideoStream};
+use crate::recovery::Recovery;
 
 /// Conversion of the captured desktop, then encoding of the result.
 pub trait FrameEncoder: Send {
     fn converter(&mut self) -> &mut Converter;
 
     /// Encodes what the converter last wrote into `out`; returns `true` for a keyframe. `out` stays
-    /// empty if the encoder holds the frame back.
-    fn encode(&mut self, force_keyframe: bool, out: &mut Vec<u8>) -> Result<bool, MediaError>;
+    /// empty if the encoder holds the frame back. Without [`Self::can_invalidate_frames`], any
+    /// recovery is a keyframe.
+    fn encode(&mut self, recovery: Recovery, out: &mut Vec<u8>) -> Result<bool, MediaError>;
+
+    fn can_invalidate_frames(&self) -> bool {
+        false
+    }
 
     /// Average QP of the last frame, when the encoder reports it.
     fn last_qp(&self) -> Option<u32>;
@@ -163,10 +169,10 @@ impl WindowsVideo {
         })
     }
 
-    fn encode(&mut self, force_keyframe: bool) -> Result<bool, MediaError> {
+    fn encode(&mut self, recovery: Recovery) -> Result<bool, MediaError> {
         let desktop = self.capture.desktop_view().expect("encoded only after a first frame").clone();
         self.encoder.converter().convert(&desktop, self.capture.pointer())?;
-        self.encoder.encode(force_keyframe, &mut self.buffer)
+        self.encoder.encode(recovery, &mut self.buffer)
     }
 }
 
@@ -196,9 +202,13 @@ impl FrameEncoder for NvencEncoder {
         &mut self.converter
     }
 
-    fn encode(&mut self, force_keyframe: bool, out: &mut Vec<u8>) -> Result<bool, MediaError> {
+    fn encode(&mut self, recovery: Recovery, out: &mut Vec<u8>) -> Result<bool, MediaError> {
         self.cuda.copy_texture()?;
-        self.encoder.encode(force_keyframe, out)
+        self.encoder.encode(recovery, out)
+    }
+
+    fn can_invalidate_frames(&self) -> bool {
+        self.encoder.can_invalidate_frames()
     }
 
     fn last_qp(&self) -> Option<u32> {
@@ -282,24 +292,30 @@ impl VideoStream for WindowsVideo {
         self.limits.clone()
     }
 
-    /// A requested keyframe leaves right away, with the last desktop image if nothing changed.
-    fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError> {
-        let wait = if force_keyframe && self.has_image { Duration::ZERO } else { timeout };
+    fn can_invalidate_frames(&self) -> bool {
+        self.encoder.can_invalidate_frames()
+    }
+
+    /// A recovery leaves right away, with the last desktop image if nothing changed.
+    fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError> {
+        let wait = if recovery.is_needed() && self.has_image { Duration::ZERO } else { timeout };
         let update = self.capture.acquire(wait)?;
         let capture_time_us = now_us();
         if update.shape {
             self.encoder.converter().set_cursor(self.capture.pointer().shape.as_ref())?;
         }
         self.has_image |= update.image;
-        if !self.has_image || !(update.image || update.pointer || force_keyframe) {
+        if !self.has_image || !(update.image || update.pointer || recovery.is_needed()) {
             return Ok(None);
         }
-        let is_keyframe = self.encode(force_keyframe)?;
+        let is_keyframe = self.encode(recovery)?;
         if self.buffer.is_empty() {
             return Ok(None);
         }
+        let is_recovery =
+            !is_keyframe && matches!(recovery, Recovery::Invalidate { .. }) && self.encoder.can_invalidate_frames();
         let qp = self.encoder.last_qp();
-        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, capture_time_us, qp }))
+        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, is_recovery, capture_time_us, qp }))
     }
 }
 
@@ -330,7 +346,8 @@ mod tests {
         assert!(video.limits().is_empty());
         let mut keyframes = 0;
         for index in 0..60 {
-            let Some(frame) = video.next_frame(Duration::from_millis(100), index % 20 == 0).expect("frame") else {
+            let recovery = if index % 20 == 0 { Recovery::Keyframe } else { Recovery::None };
+            let Some(frame) = video.next_frame(Duration::from_millis(100), recovery).expect("frame") else {
                 continue;
             };
             assert!(has_start_code(frame.data), "Annex B");

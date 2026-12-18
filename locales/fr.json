@@ -68,7 +68,7 @@
       "fpsValue": "{fps} i/s",
       "interfaceTitle": "Interface",
       "language": "Langue",
-      "systemLanguage": "Celle du système",
+      "systemLanguage": "Système",
       "scalingLabel": "Adaptation de l'image",
       "scaling": {
         "fit": "Ajuster",
@@ -85,10 +85,21 @@
         "native": "Un pixel de l'hôte pour un pixel de l'écran, sans mise à l'échelle. Les bords sont coupés si l'image est plus grande que la fenêtre."
       }
     },
+    "network": {
+      "title": "Réseau",
+      "interface": "Interface réseau",
+      "automatic": "Automatique",
+      "interfaceOption": "{name} ({addresses})",
+      "noAddress": "sans adresse",
+      "interfaceMissing": "{name} (absente)",
+      "clientHelp": "Par où passe le flux. Automatique suit la route du système ; choisissez un câble direct vers l'hôte ou un VPN pour l'imposer. L'hôte doit avoir une adresse joignable par cette interface.",
+      "hostHelp": "N'accepte que les clients arrivés par cette interface, et ne s'annonce que sur elle. Automatique : toutes les interfaces."
+    },
     "errors": {
       "invalidAddress": "Adresse invalide : \"{address}\"",
       "unknown": "Erreur inattendue avec \"{address}\"",
       "unreachable": "Impossible de joindre \"{address}\" : le serveur Miroar tourne-t-il ?",
+      "interfaceMissing": "L'interface réseau choisie dans les réglages ne peut pas joindre \"{address}\" (absente, ou sans adresse de ce type) : choisissez-en une autre, ou Automatique",
       "wrongPin": "Code incorrect",
       "pairingLocked": "\"{address}\" refuse l'appairage pour l'instant (trop de codes incorrects, ou un autre appairage en cours) : réessayez dans quelques minutes",
       "notPaired": "Ce client n'est plus appairé avec \"{address}\" : relancez pour l'appairer à nouveau",
@@ -145,6 +156,7 @@
         "lost": "Images perdues / réparées",
         "audio": "Son en attente (+ sortie du client) · dérive d'horloge",
         "audioGlitches": "Coupures du son : manques / trop-pleins / pertes",
+        "audioGaps": "Plus longue attente du son : arrivées / rendus",
         "unknown": "—"
       },
       "ended": {
@@ -232,6 +244,7 @@
     "hostStatus": {
       "address": "Adresse à saisir sur le client",
       "addressUnknown": "Inconnue (pas de réseau ?)",
+      "interfaceMissing": "L'interface réseau choisie dans les réglages est absente (câble débranché, VPN coupé ?) : aucun client ne peut se connecter.",
       "listening": "Prêt",
       "notListening": "N'écoute pas",
       "starting": "Démarrage…",
@@ -267,13 +280,17 @@
       "title": "Hôte",
       "name": "Nom montré aux clients",
       "port": "Port",
+      "portHelp": "S'applique tout de suite. Autorisez le nouveau port dans le pare-feu.",
       "announce": "Visible sur le réseau local",
+      "announceHelp": "Les clients trouvent l'hôte sans taper son adresse.",
       "maxBitrate": "Débit maximum",
+      "maxBitrateHelp": "Le plus haut débit qu'un client peut demander. S'applique à la prochaine diffusion.",
       "audio": "Son de l'ordinateur",
+      "audioHelp": "Ce qui joue sur la sortie par défaut. S'applique à la prochaine diffusion.",
       "startAtLogin": "Démarrer à l'ouverture de session",
       "autoUpdate": "Installer les mises à jour automatiquement",
       "testPattern": "Mire de test (sans capture)",
-      "help": "Le port et la visibilité changent tout de suite ; le débit et le son s'appliquent à la prochaine diffusion. L'écran se choisit sur le client. Visible sur le réseau local : les clients trouvent l'hôte sans taper son adresse. Mire de test : une image animée à la place de l'écran, pour essayer le réseau et l'appairage.",
+      "testPatternHelp": "Une image animée à la place de l'écran, pour essayer le réseau et l'appairage.",
       "discard": "Annuler",
       "save": "Enregistrer",
       "saved": "Réglages enregistrés"

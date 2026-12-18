@@ -10,6 +10,7 @@ import type { AppInfo, AppMode, CommandError } from "@/types/App";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStatus } from "@/types/Hosting";
 import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
+import type { NetworkInterface } from "@/types/Network";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
 import type { UpdateInfo, UpdateState } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
@@ -110,10 +111,11 @@ let settings: StreamSettings = {
     placement: "remembered",
     showStats: true,
     hdrPeakNits: 1000,
-    scaling: "fit",
+    scaling: "integer",
   },
   audio: true,
   parityPercent: 10,
+  networkInterface: null,
 };
 
 let update: UpdateInfo = {
@@ -126,6 +128,9 @@ let update: UpdateInfo = {
 
 const MOCK_PIN = "123456";
 let pendingPin: ((pin: string | null) => void) | undefined;
+let pinRequest: PinRequest | null = null;
+let connectingAddress: string | null = null;
+let connected: ConnectedInfo | null = null;
 let statsTimer: ReturnType<typeof setInterval> | undefined;
 
 function withPort(address: string) {
@@ -151,6 +156,7 @@ function addHost({ name, address, serverId }: Record<string, string | null>) {
 
 function askPin(host: HostEntry) {
   const request: PinRequest = { address: host.address, hostName: host.name };
+  pinRequest = request;
   void emit("session-pin-requested", request);
   return new Promise<string | null>(resolve => {
     pendingPin = resolve;
@@ -162,6 +168,7 @@ function sendSessionEvent(event: SessionEvent) {
 }
 
 function stopSession() {
+  connected = null;
   if (statsTimer) {
     clearInterval(statsTimer);
     statsTimer = undefined;
@@ -169,7 +176,23 @@ function stopSession() {
   }
 }
 
-async function connect(address: string): Promise<ConnectedInfo> {
+async function connect(address: string) {
+  connectingAddress = address;
+  void emit("session-connecting", address);
+  stopSession();
+  try {
+    connected = await openSession(address);
+    void emit("session-connected", connected);
+  } catch (error) {
+    void emit("session-failed", { address, error });
+  } finally {
+    connectingAddress = null;
+    pinRequest = null;
+  }
+  return null;
+}
+
+async function openSession(address: string): Promise<ConnectedInfo> {
   const host = hosts.find(entry => entry.address === address);
   if (!host) {
     const error: CommandError = { kind: "unreachable", message: address };
@@ -216,6 +239,8 @@ async function connect(address: string): Promise<ConnectedInfo> {
               overflows: 0,
               packetsLost: 0,
               outputMs: 9.2,
+              arrivalGapMs: 10 + Math.random() * 6,
+              renderGapMs: 10.7,
             }
           : null,
       },
@@ -313,6 +338,12 @@ function checkUpdate() {
   return update;
 }
 
+const NETWORK_INTERFACES: NetworkInterface[] = [
+  { name: "en0", addresses: ["192.168.1.30", "fd00::30"] },
+  { name: "en5", addresses: ["10.10.0.2"] },
+  { name: "utun3", addresses: ["100.101.102.103"] },
+];
+
 // Host mode
 let hostSettings: HostSettings = {
   name: "",
@@ -320,6 +351,7 @@ let hostSettings: HostSettings = {
   maxBitrateKbps: 1000000,
   audio: true,
   announce: true,
+  interface: null,
   autoUpdate: true,
   testPattern: false,
   startAtLogin: true,
@@ -330,6 +362,7 @@ let hostStatus: HostStatus = {
   name: "LIVING-ROOM",
   port: DEFAULT_PORT,
   localAddress: "192.168.1.20",
+  isInterfaceMissing: false,
   isListening: true,
   listenError: null,
   session: null,
@@ -383,7 +416,7 @@ function checkHost(): CheckReport {
     video: {
       isOk: true,
       detail:
-        "3840x1080 at 165 fps, Yuv444 Ten, HDR no: 120 frames in 0.8 s (157 fps), 4 keyframes, 410 KB per frame on average, Annex B yes, average QP 12",
+        "3840x1080 at 165 fps, Yuv444 Ten, HDR no: 120 frames in 0.8 s (157 fps), 4 keyframes, 4 recovery frames, 410 KB per frame on average, Annex B yes, average QP 12",
     },
     audio: { isOk: true, detail: "200 packets, 96000 samples" },
   };
@@ -403,6 +436,8 @@ function handleHost(command: string, args: InvokeArgs | undefined) {
   switch (command) {
     case "host_status":
       return hostStatus;
+    case "host_network_interfaces":
+      return NETWORK_INTERFACES;
     case "host_settings":
       return hostSettings;
     case "save_host_settings":
@@ -445,8 +480,12 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "save_stream_settings":
       settings = (args as { settings: StreamSettings }).settings;
       return null;
+    case "network_interfaces":
+      return NETWORK_INTERFACES;
     case "connect":
       return connect(params.address);
+    case "session_state":
+      return { connecting: connectingAddress, connected, pinRequest };
     case "submit_pin":
       pendingPin?.((args as { pin: string | null }).pin);
       pendingPin = undefined;

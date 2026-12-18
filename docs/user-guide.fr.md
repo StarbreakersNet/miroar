@@ -13,6 +13,7 @@ Miroar affiche l'écran d'un **hôte** (un ordinateur sous Windows) sur un **cli
 - [Ajouter l'hôte sur le client](#ajouter-lhôte-sur-le-client)
 - [Appairer le client avec l'hôte](#appairer-le-client-avec-lhôte)
 - [Regarder l'hôte](#regarder-lhôte)
+- [Commandes pour d'autres applications](#commandes-pour-dautres-applications)
 - [Réglages du client](#réglages-du-client)
 - [Réglages de l'hôte](#réglages-de-lhôte)
 - [Mises à jour](#mises-à-jour)
@@ -73,7 +74,7 @@ Si vous avez fermé la demande du pare-feu, autorisez l'application après coup 
 - **Adresse à saisir sur le client** : l'adresse IP de l'hôte, pour un client qui ne le trouve pas tout seul.
 - Si l'hôte est **Prêt**. S'il indique **N'écoute pas**, un autre programme utilise le port : fermez-le, ou changez le **Port** dans les réglages, puis cliquez sur **Réessayer**.
 - **Diffusion** : qui regarde, avec les statistiques côté hôte.
-- **Clients appairés** : les clients autorisés à regarder. **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
+- **Clients appairés** : les clients autorisés à regarder, sous le nom d'appareil de leurs réglages système (mis à jour à chaque connexion). **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
 - **Vérification du matériel** : avant la première connexion, cliquez sur **Vérifier**. Pendant quelques secondes, Miroar capture l'écran, l'encode et enregistre le son sans client, puis montre ce qui marche : l'encodeur et la carte graphique, le format qu'il peut envoyer (4:4:4 ou 4:2:0, 8 ou 10 bits, et pourquoi il a été abaissé), le HDR et le son. Le détail est aussi dans les journaux.
 
 ## Installer le client
@@ -118,10 +119,28 @@ L'hôte est alors marqué **Appairé** sur le client et listé dans **Clients ap
 Cliquez sur **Regarder** sur un hôte appairé. Une fenêtre de flux séparée s'ouvre avec l'image et le son de l'hôte ; l'app indique **En cours** à côté de l'hôte.
 
 - **Arrêter** dans l'app, ou la fermeture de la fenêtre du flux, met fin au flux.
+- Fermer la fenêtre de l'app n'arrête pas le flux : Miroar reste ouvert tant que la fenêtre du flux l'est (sur macOS, cliquez sur l'icône de Miroar dans le Dock pour retrouver la fenêtre de l'app). Une fois le flux terminé, Miroar se ferme si sa fenêtre est fermée. **Quitter Miroar** (⌘Q) arrête tout.
 - En plein écran, **Échap** quitte le plein écran. Aucune autre touche ne fait rien : les touches ne sont pas envoyées à l'hôte.
 - **Écran** : quand l'hôte a plusieurs écrans, un menu **Écran** apparaît sur la carte de l'hôte (après une première connexion). Choisissez l'écran à regarder ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
 - Pendant le visionnage, une carte de la page Hôtes montre le format reçu, les statistiques et l'**Encodeur de l'hôte**. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.
 - **Statistiques sur le flux** (voir plus bas) affiche les cadences, le débit, la latence et les pertes par-dessus l'image.
+
+## Commandes pour d'autres applications
+
+Raccourcis, Keyboard Maestro, Raycast ou un script peuvent lancer le visionnage d'un hôte sans ouvrir l'app, avec la commande `miroar` contenue dans l'app : `/Applications/Miroar.app/Contents/MacOS/miroar` sur macOS.
+
+| Commande | Effet |
+|---|---|
+| `miroar watch Tour` | Regarde l'hôte nommé « Tour » (le nom affiché dans l'app, majuscules indifférentes), comme **Regarder**. Son adresse (`192.168.1.20`) ou son identifiant marchent aussi |
+| `miroar watch Tour --window borderless` | Pareil, avec la fenêtre du flux `windowed` (avec barre de titre), `borderless` (sans barre de titre) ou `fullscreen` (plein écran), cette fois seulement |
+| `miroar watch Tour --display 2` | Pareil, sur l'écran n° 2 de l'hôte (son numéro dans le menu **Écran**), ou `--display "Odyssey Ark"` par son nom, cette fois seulement |
+| `miroar stop` | Arrête le visionnage |
+| `miroar status` | Ce qui est regardé, une information par ligne (`running`, `watching`, `host`, `address`, `display`, `connecting`) |
+| `miroar hosts` | Les hôtes enregistrés et ceux annoncés sur le réseau local, un par ligne : nom, adresse, `paired` (appairé), `unpaired` (pas appairé) ou `unsaved` (pas ajouté), `announced` (annoncé) ou `-` |
+
+- `watch` lance Miroar s'il le faut (sans sa fenêtre) et attend que le flux s'affiche. Un hôte annoncé sur le réseau local mais pas encore ajouté est ajouté. Un hôte pas encore appairé affiche d'abord la fenêtre d'appairage.
+- Quand une commande échoue (hôte inconnu, injoignable…), la raison s'écrit sur la sortie d'erreur et le code de sortie vaut 1 ; sinon il vaut 0. Les commandes et leurs réponses sont en anglais.
+- `miroar --help` liste les commandes. Seul l'utilisateur qui lance Miroar peut lui envoyer des commandes.
 
 ## Réglages du client
 
@@ -146,24 +165,29 @@ La ligne sous ces réglages indique ce que le décodeur de ce client sait traite
 | Réglage | Ce qu'il fait |
 |---|---|
 | **Présentation** | **Fenêtre** : une fenêtre normale, avec barre de titre. **Sans barre de titre** : seule l'image de l'hôte est visible, pratique pour poser un flux large (3840 × 1080 par exemple) sur une moitié d'un grand écran. **Plein écran** : l'image remplit l'écran. |
-| **Position** | **Dernière position** (par défaut) : la fenêtre s'ouvre là où vous l'avez laissée, retenue séparément pour chaque présentation. **Centre**, **Moitié haute**, **Moitié basse** : la fenêtre est placée là sur l'écran. |
-| **Adaptation de l'image** | **Ajuster** (par défaut) : l'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent ; la fenêtre garde les proportions du flux. **Remplir** : l'image couvre toute la fenêtre, les bords qui dépassent sont coupés. **Étirer** : l'image couvre toute la fenêtre en se déformant. **Échelle entière** : chaque pixel de l'hôte devient 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2), bandes noires autour. **1:1** : un pixel de l'hôte pour un pixel de l'écran, bords coupés si l'image est plus grande que la fenêtre. |
+| **Position** | **Dernière position** (par défaut) : la fenêtre s'ouvre là où vous l'avez laissée, retenue séparément pour chaque présentation. Avec **Échelle entière** et **1:1**, seule la position est reprise : la taille suit les pixels du flux. **Centre**, **Moitié haute**, **Moitié basse** : la fenêtre est placée là sur l'écran. |
+| **Adaptation de l'image** | **Échelle entière** (par défaut) : chaque pixel de l'hôte devient 1, 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2), bandes noires autour. **Ajuster** : l'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent ; la fenêtre garde les proportions du flux. **Remplir** : l'image couvre toute la fenêtre, les bords qui dépassent sont coupés. **Étirer** : l'image couvre toute la fenêtre en se déformant. **1:1** : un pixel de l'hôte pour un pixel de l'écran, bords coupés si l'image est plus grande que la fenêtre. |
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
 | **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
 
+### Réseau
+
+**Interface réseau** : **Automatique** (par défaut) laisse le système choisir le chemin vers l'hôte. Choisissez une interface (un câble direct vers l'hôte, un VPN…) pour imposer le passage du flux par elle, même si une autre route existe. La liste montre chaque interface avec ses adresses ; une interface disparue est marquée *absente*. Avec une interface choisie, un hôte trouvé sur le réseau local est joint à l'adresse qu'il annonce sur cette interface. L'hôte doit avoir une adresse joignable par elle : sinon l'app indique que l'interface ne peut pas joindre l'hôte.
+
 ### Interface
 
-**Langue** : français, anglais, ou celle du système.
+**Langue** : **Système** (celle du système), **Français** ou **English**.
 
 ## Réglages de l'hôte
 
-Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour les appliquer : le port et la visibilité changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion.
+Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour les appliquer : le port, la visibilité et l'interface réseau changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion.
 
 | Réglage | Par défaut | Ce qu'il fait |
 |---|---|---|
 | **Nom montré aux clients** | le nom de l'ordinateur | Nom sous lequel les clients trouvent l'hôte sur le réseau local. |
 | **Port** | `47300` | Port TCP auquel les clients se connectent. Si vous le changez, autorisez le nouveau port dans le pare-feu, et ajoutez `:port` après l'adresse sur un client qui la tape. |
 | **Visible sur le réseau local** | activé | Les clients trouvent l'hôte sans taper son adresse. |
+| **Interface réseau** | Automatique | **Automatique** : les clients se connectent par n'importe quelle interface. Choisissez-en une (un câble direct vers le client, un VPN…) pour n'accepter que les clients arrivés par elle et n'annoncer l'hôte que là ; le flux repart par elle. Si cette interface disparaît (câble débranché, VPN coupé), la page État le signale et aucun client ne peut se connecter avant son retour ou le choix d'**Automatique**. |
 | **Débit maximum** | 1000 Mbit/s | Débit le plus haut qu'un client peut demander. |
 | **Son de l'ordinateur** | activé | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
 | **Démarrer à l'ouverture de session** | activé | Lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. |
@@ -206,6 +230,7 @@ Les fichiers de journaux sont gardés, un par jour :
 3. Vérifiez que le réseau est **privé** dans Windows et que le pare-feu autorise `miroar` (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
 4. Sur le client, vérifiez Réglages Système > Confidentialité et sécurité > **Réseau local** : Miroar doit être activée.
 5. Par un VPN : l'hôte et le client doivent voir l'adresse l'un de l'autre (le VPN doit router entre eux).
+6. Si une **Interface réseau** est choisie sur le client ou l'hôte, vérifiez que l'autre côté a une adresse joignable par elle, ou revenez à **Automatique**.
 
 ### La fenêtre reste noire
 
@@ -225,9 +250,9 @@ Changer la **définition** de l'écran de l'hôte, ou activer ou désactiver le 
 
 ### Saccades, artefacts ou craquements
 
-- Regardez **Images perdues / réparées** dans les statistiques. Des pertes veulent dire que le réseau ne suit pas : baissez le **Débit**, préférez un câble au Wi-Fi, ou vérifiez les câbles et le switch entre les deux.
+- Regardez **Images perdues / réparées** dans les statistiques. Des pertes veulent dire que le réseau ne suit pas : baissez le **Débit**, préférez un câble au Wi-Fi, ou vérifiez les câbles et le switch entre les deux. Avec un hôte NVIDIA, une image perdue est réparée par la suivante et l'image ne se fige que quelques millisecondes ; les hôtes AMD et Intel envoient à la place une image clé complète, ce qui peut se voir comme un court à-coup.
 - Une cadence **hôte** basse quand le bureau est immobile est normale : Windows ne produit une image que quand quelque chose change à l'écran.
-- Craquements du son : regardez **Coupures du son** dans les statistiques et copiez les journaux des deux côtés (page Journaux) quand vous signalez le problème.
+- Craquements du son : regardez **Coupures du son** et **Plus longue attente du son** dans les statistiques (aussi sur la ligne du son de la surcouche), et copiez les journaux des deux côtés (page Journaux) quand vous signalez le problème. Une longue attente entre les arrivées désigne l'hôte ou le réseau, une longue attente entre les rendus le client.
 
 ### Appairage
 

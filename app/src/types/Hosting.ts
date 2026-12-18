@@ -20,6 +20,8 @@ export interface HostStatus {
   port: number;
   /** Address of this host on the local network, to type on the client */
   localAddress: string | null;
+  /** The interface chosen in the settings is gone: no client can connect */
+  isInterfaceMissing: boolean;
   isListening: boolean;
   /** Technical detail, in English */
   listenError: string | null;
@@ -35,6 +37,8 @@ export interface HostSettings {
   maxBitrateKbps: number;
   audio: boolean;
   announce: boolean;
+  /** `null`: every network interface */
+  interface: string | null;
   autoUpdate: boolean;
   testPattern: boolean;
   startAtLogin: boolean;

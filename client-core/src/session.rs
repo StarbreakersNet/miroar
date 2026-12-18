@@ -29,7 +29,10 @@ use serde::Serialize;
 
 use crate::capabilities;
 use crate::clock::ClockSync;
+use crate::network::{self, Binding};
 use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
+use crate::receive_drops::{self, ReceiveDrops};
+use crate::recovery::{FrameRecovery, Request};
 use crate::stats::{AudioStats, StatsWindow, StreamStats};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -46,6 +49,7 @@ const UDP_BUFFER: usize = 2048;
 /// default, 12 ms at 500 Mbit/s: a slightly long decode is enough to lose packets, audio included.
 /// Beyond `kern.ipc.maxsockbuf` (8 MB by default), it refuses.
 const SOCKET_BUFFER_SIZES: [usize; 4] = [7 << 20, 4 << 20, 2 << 20, 1 << 20];
+const LOSS_REPORT_INTERVAL: Duration = Duration::from_secs(10);
 
 pub struct SessionConfig {
     pub address: SocketAddr,
@@ -58,6 +62,9 @@ pub struct SessionConfig {
     pub window: WindowOptions,
     /// [`HostDisplay::id`] of the display to watch; the host's default one otherwise.
     pub display: Option<String>,
+    /// [`NetworkInterface::name`](crate::network::NetworkInterface) to connect and receive through;
+    /// the system's choice otherwise.
+    pub interface: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -79,7 +86,7 @@ pub enum EndReason {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SessionEvent {
-    Stats { stats: StreamStats },
+    Stats { stats: Box<StreamStats> },
     Ended { end: EndReason },
 }
 
@@ -88,6 +95,8 @@ pub type EventHandler = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 #[derive(Debug)]
 pub enum SessionError {
     Connect(io::Error),
+    /// The chosen network interface is absent, or has no address toward the host.
+    Interface(String),
     Handshake(HandshakeError),
     Refused(ErrorKind),
     Output(OutputError),
@@ -98,6 +107,7 @@ impl SessionError {
     pub fn code(&self) -> String {
         match self {
             Self::Connect(_) => "unreachable".to_owned(),
+            Self::Interface(_) => "interfaceMissing".to_owned(),
             Self::Handshake(HandshakeError::Cancelled) => "cancelled".to_owned(),
             Self::Handshake(HandshakeError::Refused(kind)) | Self::Refused(kind) => {
                 serde_json::to_value(kind).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default()
@@ -112,6 +122,7 @@ impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Connect(error) => write!(f, "cannot connect: {error}"),
+            Self::Interface(name) => write!(f, "network interface {name:?} cannot reach the host"),
             Self::Handshake(error) => error.fmt(f),
             Self::Refused(kind) => write!(f, "refused by the host: {kind:?}"),
             Self::Output(error) => write!(f, "display: {error}"),
@@ -189,14 +200,15 @@ impl Session {
         ask_pin: &mut dyn FnMut() -> Option<String>,
         on_event: EventHandler,
     ) -> Result<(Self, Connected), SessionError> {
-        let stream = TcpStream::connect_timeout(&config.address, CONNECT_TIMEOUT).map_err(SessionError::Connect)?;
+        let binding = interface_binding(&config)?;
+        let stream = connect_control(config.address, binding).map_err(SessionError::Connect)?;
         stream.set_read_timeout(Some(CONTROL_TIMEOUT)).map_err(SessionError::Connect)?;
         let control = stream.try_clone().map_err(SessionError::Connect)?;
         let mut channel = Channel::from_tcp(stream).map_err(SessionError::Connect)?;
         let outcome = handshake::client_handshake(&mut channel, &config.me, config.secret, &mut *ask_pin)
             .map_err(SessionError::Handshake)?;
 
-        let socket = bind_udp(config.address.ip()).map_err(SessionError::Connect)?;
+        let socket = bind_udp(config.address.ip(), binding).map_err(SessionError::Connect)?;
         let udp_port = socket.local_addr().map_err(SessionError::Connect)?.port();
         let request = StreamRequest {
             format: config.format,
@@ -207,7 +219,7 @@ impl Session {
             display: config.display,
         };
         channel.send(&ClientMessage::StartStream { request }).map_err(SessionError::Connect)?;
-        let (format, parity_percent, audio, color, displays, display, encoder, limits) =
+        let (format, parity_percent, audio, color, displays, display, encoder, limits, can_invalidate_frames) =
             match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
                 ServerMessage::StreamStarted {
                     format,
@@ -218,13 +230,15 @@ impl Session {
                     display,
                     encoder,
                     limits,
-                } => (format, parity_percent, audio, color, displays, display, encoder, limits),
+                    can_invalidate_frames,
+                } => (format, parity_percent, audio, color, displays, display, encoder, limits, can_invalidate_frames),
                 ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
                 _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
             };
         log::info!(
-            "Streaming from {:?}: {format:?}, parity {parity_percent}%, audio {audio:?}, display {color:?}, encoder {encoder:?}",
-            outcome.server.name
+            "Streaming from {:?}: {format:?}, parity {parity_percent}%, audio {audio:?}, display {color:?}, encoder {encoder:?}, losses repaired {}",
+            outcome.server.name,
+            if can_invalidate_frames { "by invalidating references" } else { "by keyframes" }
         );
         for limit in &limits {
             log::warn!("Format lowered: {}", limit.describe());
@@ -265,9 +279,9 @@ impl Session {
             audio_packets_lost: 0,
             audio_glitches_logged: 0,
             last_keyframe_request: None,
-            frames_lost_seen: 0,
+            recovery: FrameRecovery::new(can_invalidate_frames),
+            loss_report: LossReport::new(Instant::now()),
             last_publish: Instant::now(),
-            is_waiting_keyframe: true,
         };
         let threads = vec![
             spawn("miroar-receive", move || receiver.run()),
@@ -319,12 +333,31 @@ fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> JoinHandle<()> {
     thread::Builder::new().name(name.to_owned()).spawn(run).expect("spawn session thread")
 }
 
-fn bind_udp(server: IpAddr) -> io::Result<UdpSocket> {
+fn interface_binding(config: &SessionConfig) -> Result<Option<Binding>, SessionError> {
+    let Some(name) = &config.interface else {
+        return Ok(None);
+    };
+    let binding = network::binding(name, config.address.ip()).ok_or_else(|| SessionError::Interface(name.clone()))?;
+    log::info!("Connecting through interface {name:?} from {}", binding.address);
+    Ok(Some(binding))
+}
+
+fn connect_control(address: SocketAddr, binding: Option<Binding>) -> io::Result<TcpStream> {
+    match binding {
+        Some(binding) => network::connect(address, binding, CONNECT_TIMEOUT),
+        None => TcpStream::connect_timeout(&address, CONNECT_TIMEOUT),
+    }
+}
+
+fn bind_udp(server: IpAddr, binding: Option<Binding>) -> io::Result<UdpSocket> {
     let any = match server {
         IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
         IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
     };
-    let socket = UdpSocket::bind((any, 0))?;
+    let socket = match binding {
+        Some(binding) => network::bind_udp(binding)?,
+        None => UdpSocket::bind((any, 0))?,
+    };
     socket.set_read_timeout(Some(UDP_POLL))?;
     enlarge_receive_buffer(&socket);
     Ok(socket)
@@ -404,10 +437,9 @@ struct MediaReceiver {
     audio_packets_lost: u64,
     audio_glitches_logged: u64,
     last_keyframe_request: Option<Instant>,
-    frames_lost_seen: u64,
+    recovery: FrameRecovery,
+    loss_report: LossReport,
     last_publish: Instant,
-    /// Nothing is decodable before the first keyframe.
-    is_waiting_keyframe: bool,
 }
 
 impl MediaReceiver {
@@ -435,12 +467,15 @@ impl MediaReceiver {
         };
         match header.kind {
             PacketKind::Video => {
-                if let Some(frame) = self.assembler.push(&header, payload) {
+                let complete = self.assembler.push(&header, payload);
+                if let Some(first) = self.assembler.take_first_lost() {
+                    self.report_loss(first);
+                }
+                if let Some(frame) = complete {
                     let age = self.capture_age_us(frame.capture_time_us);
                     window.record_frame(frame.data.len(), age);
                     self.show(&frame);
                 }
-                self.request_keyframe_after_loss();
             }
             PacketKind::Audio => {
                 if let Some(frame) = self.audio_assembler.push(&header, payload) {
@@ -455,14 +490,16 @@ impl MediaReceiver {
     }
 
     fn show(&mut self, frame: &CompleteFrame) {
-        if self.is_waiting_keyframe && !frame.is_keyframe {
-            return self.request_keyframe();
+        if !self.recovery.accepts(frame.frame_index, frame.is_keyframe, frame.is_recovery) {
+            if self.recovery.needs_keyframe(Instant::now()) {
+                self.request_keyframe();
+            }
+            return;
         }
-        self.is_waiting_keyframe = false;
         match self.video.submit(frame) {
             Ok(()) => {}
             Err(OutputError::NeedKeyframe) => {
-                self.is_waiting_keyframe = true;
+                self.recovery.decoder_failed();
                 self.request_keyframe();
             }
             Err(OutputError::Failed(detail)) => log::warn!("Frame {}: {detail}", frame.frame_index),
@@ -476,7 +513,7 @@ impl MediaReceiver {
         if let Some(audio) = &mut self.audio {
             self.samples.clear();
             self.samples.extend(decode_pcm(&frame.data));
-            audio.push(&self.samples, frame.capture_time_us, missing > 0);
+            audio.push(&self.samples, frame.capture_time_us, missing);
         }
     }
 
@@ -486,24 +523,29 @@ impl MediaReceiver {
         if stats.glitches() > self.audio_glitches_logged {
             self.audio_glitches_logged = stats.glitches();
             log::info!(
-                "Audio: {} underruns, {} overflows, {} packets lost; buffer {:.1} ms (target {:.1}), drift {:+.0} ppm",
+                "Audio: {} underruns, {} overflows, {} packets lost; buffer {:.1} ms (target {:.1}), drift {:+.0} ppm, longest gap between arrivals {:.1?} ms, between renders {:.1?} ms",
                 stats.underruns,
                 stats.overflows,
                 stats.packets_lost,
                 stats.buffer_ms,
                 stats.target_ms,
-                stats.drift_ppm
+                stats.drift_ppm,
+                stats.arrival_gap_ms,
+                stats.render_gap_ms
             );
         }
         Some(stats)
     }
 
-    fn request_keyframe_after_loss(&mut self) {
-        let lost = self.assembler.frames_lost();
-        if lost > self.frames_lost_seen {
-            self.frames_lost_seen = lost;
-            self.is_waiting_keyframe = true;
-            self.request_keyframe();
+    /// Frames from `first` on cannot be decoded: the next ones reference them.
+    fn report_loss(&mut self, first: u32) {
+        let newest = self.assembler.newest_frame().unwrap_or(first);
+        match self.recovery.lost(first, newest, Instant::now()) {
+            Request::Keyframe => self.request_keyframe(),
+            Request::FramesLost { first, last } => {
+                log::debug!("Frames lost from {first} on (newest {last}): asking for a recovery frame");
+                let _ = self.shared.send(&ClientMessage::FramesLost { first, last });
+            }
         }
     }
 
@@ -531,7 +573,48 @@ impl MediaReceiver {
             self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).rtt_us().map(|rtt| rtt as f64 / 1000.0);
         stats.host = *self.shared.host_stats.lock().unwrap_or_else(|e| e.into_inner());
         stats.audio = self.audio_stats();
+        self.loss_report.update(now, self.assembler.shards_recovered(), self.audio_packets_lost);
         self.video.show_stats(&stats);
-        (self.shared.on_event)(SessionEvent::Stats { stats });
+        (self.shared.on_event)(SessionEvent::Stats { stats: Box::new(stats) });
+    }
+}
+
+/// Where datagrams go missing, logged every [`LOSS_REPORT_INTERVAL`] when any did: repaired
+/// or lost on arrival, and the drops the client's system counted before the session read them.
+struct LossReport {
+    started: Instant,
+    video_shards: u64,
+    audio_packets: u64,
+    drops: Option<ReceiveDrops>,
+}
+
+impl LossReport {
+    fn new(now: Instant) -> Self {
+        Self { started: now, video_shards: 0, audio_packets: 0, drops: receive_drops::read() }
+    }
+
+    fn update(&mut self, now: Instant, video_shards: u64, audio_packets: u64) {
+        if now.duration_since(self.started) >= LOSS_REPORT_INTERVAL {
+            let drops = receive_drops::read();
+            let system = drops.zip(self.drops).map(|(current, earlier)| current.since(&earlier));
+            let video = video_shards.saturating_sub(self.video_shards);
+            let audio = audio_packets.saturating_sub(self.audio_packets);
+            if video > 0 || audio > 0 || system.is_some_and(|system| system != ReceiveDrops::default()) {
+                let system = system.map_or_else(
+                    || "unknown".to_owned(),
+                    |system| {
+                        format!(
+                            "{} (socket queues full), {} (network interfaces)",
+                            system.socket_full, system.interfaces
+                        )
+                    },
+                );
+                log::info!(
+                    "Losses over the last {}s: {video} video datagrams repaired by parity, {audio} sound packets lost; dropped by the client system: {system}",
+                    LOSS_REPORT_INTERVAL.as_secs()
+                );
+            }
+            *self = Self { started: now, video_shards, audio_packets, drops };
+        }
     }
 }

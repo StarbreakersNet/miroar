@@ -2,12 +2,20 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { useAppMessage } from "@/composables/useAppMessage";
 import { useHostsStore } from "@/stores/hosts";
-import { clientCore, isCommandError } from "@/utils/clientCore";
+import { clientCore } from "@/utils/clientCore";
 import { i18n } from "@/utils/locale";
 import type { HostEntry } from "@/types/Host";
-import type { ConnectedInfo, EndReason, PinRequest, StreamStats } from "@/types/Session";
+import type {
+  ConnectedInfo,
+  EndReason,
+  PinRequest,
+  SessionFailure,
+  SessionState,
+  StreamStats,
+} from "@/types/Session";
 
-// One session at a time: the server accepts a single viewer
+// One session at a time: the server accepts a single viewer. The app's core holds it, whether the
+// window or a command (`miroar watch`) started it: this store follows its events.
 export const useSessionStore = defineStore("session", () => {
   const message = useAppMessage();
   const hostsStore = useHostsStore();
@@ -22,33 +30,52 @@ export const useSessionStore = defineStore("session", () => {
   );
 
   async function listen() {
-    await clientCore.listenPinRequests(request => {
-      pinRequest.value = request;
-    });
-    await clientCore.listenSessionEvents(event => {
-      if (event.type === "stats") {
-        stats.value = event.stats;
-      } else {
-        void finish(event.end);
-      }
-    });
+    await Promise.all([
+      clientCore.listenPinRequests(request => {
+        pinRequest.value = request;
+      }),
+      clientCore.listenSessionEvents(event => {
+        if (event.type === "stats") {
+          stats.value = event.stats;
+        } else {
+          finish(event.end);
+        }
+      }),
+      clientCore.listenSessionConnecting(address => {
+        connectingAddress.value = address;
+      }),
+      clientCore.listenSessionConnected(info => void started(info)),
+      clientCore.listenSessionFailed(failure => void failed(failure)),
+    ]);
+    restore(await clientCore.sessionState());
+  }
+
+  function restore(state: SessionState) {
+    connectingAddress.value = state.connecting ?? undefined;
+    connected.value = state.connected ?? undefined;
+    pinRequest.value = state.pinRequest ?? undefined;
   }
 
   async function connect(host: HostEntry) {
     connectingAddress.value = host.address;
-    try {
-      connected.value = await clientCore.connect(host.address);
-      stats.value = undefined;
-    } catch (error) {
-      const kind = isCommandError(error) ? error.kind : "unknown";
-      if (kind !== "cancelled") {
-        message.error(i18n.global.t(`errors.${kind}`, { address: host.address }));
-      }
-    } finally {
-      connectingAddress.value = undefined;
-      pinRequest.value = undefined;
-      await hostsStore.load();
+    await clientCore.connect(host.address);
+  }
+
+  async function started(info: ConnectedInfo) {
+    connectingAddress.value = undefined;
+    pinRequest.value = undefined;
+    connected.value = info;
+    stats.value = undefined;
+    await hostsStore.load();
+  }
+
+  async function failed({ address, error }: SessionFailure) {
+    connectingAddress.value = undefined;
+    pinRequest.value = undefined;
+    if (error.kind !== "cancelled") {
+      message.error(i18n.global.t(`errors.${error.kind}`, { address }));
     }
+    await hostsStore.load();
   }
 
   async function submitPin(pin: string | null) {
@@ -60,11 +87,10 @@ export const useSessionStore = defineStore("session", () => {
     await clientCore.disconnect();
   }
 
-  async function finish(end: EndReason) {
+  function finish(end: EndReason) {
     const name = connected.value?.serverName ?? "";
     connected.value = undefined;
     stats.value = undefined;
-    await clientCore.disconnect();
     if (end.reason === "serverError") {
       message.error(i18n.global.t(`errors.${end.kind}`, { address: name }));
     } else if (end.reason === "networkError" || end.reason === "serverClosed") {

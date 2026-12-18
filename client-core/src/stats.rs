@@ -48,6 +48,10 @@ pub struct AudioStats {
     pub packets_lost: u64,
     /// Client output latency after the buffer: render block, driver and safety margin.
     pub output_ms: Option<f64>,
+    /// Longest wait between two audio packets from the host, over the last second.
+    pub arrival_gap_ms: Option<f64>,
+    /// Longest wait between two pulls of the client output, over the last second.
+    pub render_gap_ms: Option<f64>,
 }
 
 impl AudioStats {
@@ -144,16 +148,24 @@ pub fn overlay_text(stats: &StreamStats) -> String {
         network.push(format!("{latency:.1} ms"));
     }
     network.push(format!("pertes {}", stats.frames_lost));
-    if let Some(audio) = &stats.audio {
-        network.push(audio_text(audio));
-    }
     lines.push(format!("Lien   {}", network.join(" · ")));
+    if let Some(audio) = &stats.audio {
+        lines.push(format!("Son    {}", audio_text(audio)));
+    }
     lines.join("\n")
 }
 
 fn audio_text(audio: &AudioStats) -> String {
     let output = audio.output_ms.map(|output| format!(" (+{output:.0} sortie)")).unwrap_or_default();
-    format!("son {:.0} ms{output} · coupures {}", audio.buffer_ms, audio.glitches())
+    let mut parts = vec![
+        format!("{:.0} ms{output}", audio.buffer_ms),
+        format!("{:+.0} ppm", audio.drift_ppm),
+        format!("manques {} · trop-pleins {} · pertes {}", audio.underruns, audio.overflows, audio.packets_lost),
+    ];
+    if let (Some(arrival), Some(render)) = (audio.arrival_gap_ms, audio.render_gap_ms) {
+        parts.push(format!("écart max arrivée {arrival:.0} ms · rendu {render:.0} ms"));
+    }
+    parts.join(" · ")
 }
 
 /// Last overlay line: what is shown, and the state of the host's display.
@@ -253,15 +265,29 @@ mod tests {
     }
 
     #[test]
-    fn overlay_shows_audio_buffer_and_glitches() {
-        let audio = AudioStats { buffer_ms: 25.4, underruns: 1, packets_lost: 2, ..Default::default() };
+    fn overlay_shows_audio_on_its_own_line() {
+        let audio =
+            AudioStats { buffer_ms: 25.4, drift_ppm: -42.4, underruns: 1, packets_lost: 2, ..Default::default() };
         let stats = StreamStats { fps: 60.0, audio: Some(audio), ..Default::default() };
-        assert_eq!(overlay_text(&stats), "Client reçu 60 i/s\nLien   0 Mbit/s · pertes 0 · son 25 ms · coupures 3");
+        assert_eq!(
+            overlay_text(&stats),
+            "Client reçu 60 i/s\nLien   0 Mbit/s · pertes 0\nSon    25 ms · -42 ppm · manques 1 · trop-pleins 0 · pertes 2"
+        );
     }
 
     #[test]
-    fn overlay_adds_the_mac_output_latency_when_known() {
-        let audio = AudioStats { buffer_ms: 17.6, output_ms: Some(9.2), ..Default::default() };
-        assert_eq!(audio_text(&audio), "son 18 ms (+9 sortie) · coupures 0");
+    fn audio_line_adds_the_output_latency_and_the_gaps_when_known() {
+        let audio = AudioStats {
+            buffer_ms: 17.6,
+            drift_ppm: 12.0,
+            output_ms: Some(9.2),
+            arrival_gap_ms: Some(16.4),
+            render_gap_ms: Some(10.7),
+            ..Default::default()
+        };
+        assert_eq!(
+            audio_text(&audio),
+            "18 ms (+9 sortie) · +12 ppm · manques 0 · trop-pleins 0 · pertes 0 · écart max arrivée 16 ms · rendu 11 ms"
+        );
     }
 }

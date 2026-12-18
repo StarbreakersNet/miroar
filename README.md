@@ -49,7 +49,7 @@ Choices that matter:
 
 - **Video never goes through the WebView.** From the socket to the screen, everything stays in native Rust: the WebView only shows the UI. The stream is shown in a separate native window, with a `CAMetalLayer`.
 - **Zero-copy when the system allows it**: the texture captured by DXGI goes as is to NVENC; the frame decoded by VideoToolbox (an `IOSurface`) goes as is to Metal.
-- **UDP with forward error correction (FEC)** rather than retransmission: a loss is repaired without waiting for a round trip. If it cannot be repaired, the client asks for a keyframe.
+- **UDP with forward error correction (FEC)** rather than retransmission: a loss is repaired without waiting for a round trip. If it cannot be repaired, the client reports the lost frames: NVENC stops referencing them (reference frame invalidation) and the next frame repairs the picture; the other encoders send a keyframe.
 - **Host display choice**: the stream start carries the host's displays (monitor name, resolution, refresh rate, primary, HDR, supported GPU). The client remembers them per host and the user picks one on the host's card; the request names it by the monitor's device path, which survives restarts and rearrangements. An unplugged display falls back to the host's default one (`display` in the host settings file, `host.toml`). Picking another display while watching restarts the stream on it.
 - **Stream window** in three modes: classic window, window without title bar (only the host's picture is visible, to place a 3840 × 1080 stream on half a screen) and fullscreen.
 - **Picture scaling**, chosen in the settings: fit (whole, black bars; the window keeps the stream's proportions), fill (edges cut off), stretch, integer (each stream pixel becomes a whole number of screen pixels, nearest filtering) and 1:1. The drawable keeps the stream's pixels; the window places the Metal layer inside its content (`placement::image_rect`) on every resize, fullscreen change or move to a display of another density.
@@ -105,7 +105,6 @@ To publish a version:
 4. **Next**: ✅ HDR, ✅ logs in the app, ✅ automatic updates, ✅ mDNS discovery, ✅ pairing secrets sealed with DPAPI on the host, ✅ host app in the notification area; to do: virtual display matching the client, adaptive bitrate, Opus for remote access, pairing secrets in the macOS Keychain (a file readable by its owner only today), client mode in the Windows app.
 
 Ideas noted for later:
-- **Losses over Wi-Fi or VPN**: when a frame is lost, invalidate its references in NVENC (`nvEncInvalidateRefFrames`) rather than ask for a full keyframe. With no loss on a wired network, this is not useful yet.
 - **Intra-refresh** (refreshing the picture in bands instead of keyframes): set aside for now. VideoToolbox handles it poorly in 4:4:4, and it brings nothing while the network loses nothing.
 
 ## Development

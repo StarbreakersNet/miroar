@@ -225,7 +225,7 @@ Changing the host display's **resolution**, or turning **HDR** on or off in Wind
 
 ### Stutters, artifacts or crackles
 
-- Look at **Frames lost / repaired** in the statistics. Losses mean the network does not keep up: lower the **Bitrate**, use a cable rather than Wi-Fi, or check the cables and switch between the two.
+- Look at **Frames lost / repaired** in the statistics. Losses mean the network does not keep up: lower the **Bitrate**, use a cable rather than Wi-Fi, or check the cables and switch between the two. With an NVIDIA host, a lost frame is repaired by the next one and the picture only pauses for a few milliseconds; AMD and Intel hosts send a full keyframe instead, which can show as a short stutter.
 - A low **host** frame rate with an idle desktop is normal: Windows only produces a frame when something on the screen changes.
 - Sound crackles: look at **Sound dropouts** and **Longest audio wait** in the statistics (also on the overlay's sound line), and copy the logs of both sides (Logs page) when reporting the problem. A long wait between arrivals points at the host or the network, a long wait between renders at the client.
 

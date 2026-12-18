@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Sound dropouts every few seconds, even when nothing plays on the host: each sound packet now travels a second time with the next one, so an isolated network loss is repaired, and a loss that remains is filled in instead of emptying the client's sound buffer
 - Sound arriving ahead is caught up by playing slightly faster instead of being dropped
+- A damaged picture for a moment after a lost frame: the frames that depend on it are no longer shown
 
 ### Changed
 
+- After a lost frame, an NVIDIA host repairs the picture with a frame of normal size instead of a full keyframe: the picture pauses for a few milliseconds only, without a burst of data
 - The stream overlay shows the sound on its own line: buffered sound, clock drift, underruns, overflows, losses, and the longest wait between sound arrivals and between client renders
 
 ## [0.1.0] - 2026-12-17

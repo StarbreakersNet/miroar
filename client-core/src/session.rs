@@ -31,6 +31,7 @@ use crate::capabilities;
 use crate::clock::ClockSync;
 use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
 use crate::receive_drops::{self, ReceiveDrops};
+use crate::recovery::{FrameRecovery, Request};
 use crate::stats::{AudioStats, StatsWindow, StreamStats};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -209,7 +210,7 @@ impl Session {
             display: config.display,
         };
         channel.send(&ClientMessage::StartStream { request }).map_err(SessionError::Connect)?;
-        let (format, parity_percent, audio, color, displays, display, encoder, limits) =
+        let (format, parity_percent, audio, color, displays, display, encoder, limits, can_invalidate_frames) =
             match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
                 ServerMessage::StreamStarted {
                     format,
@@ -220,13 +221,15 @@ impl Session {
                     display,
                     encoder,
                     limits,
-                } => (format, parity_percent, audio, color, displays, display, encoder, limits),
+                    can_invalidate_frames,
+                } => (format, parity_percent, audio, color, displays, display, encoder, limits, can_invalidate_frames),
                 ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
                 _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
             };
         log::info!(
-            "Streaming from {:?}: {format:?}, parity {parity_percent}%, audio {audio:?}, display {color:?}, encoder {encoder:?}",
-            outcome.server.name
+            "Streaming from {:?}: {format:?}, parity {parity_percent}%, audio {audio:?}, display {color:?}, encoder {encoder:?}, losses repaired {}",
+            outcome.server.name,
+            if can_invalidate_frames { "by invalidating references" } else { "by keyframes" }
         );
         for limit in &limits {
             log::warn!("Format lowered: {}", limit.describe());
@@ -267,10 +270,9 @@ impl Session {
             audio_packets_lost: 0,
             audio_glitches_logged: 0,
             last_keyframe_request: None,
-            frames_lost_seen: 0,
+            recovery: FrameRecovery::new(can_invalidate_frames),
             loss_report: LossReport::new(Instant::now()),
             last_publish: Instant::now(),
-            is_waiting_keyframe: true,
         };
         let threads = vec![
             spawn("miroar-receive", move || receiver.run()),
@@ -407,11 +409,9 @@ struct MediaReceiver {
     audio_packets_lost: u64,
     audio_glitches_logged: u64,
     last_keyframe_request: Option<Instant>,
-    frames_lost_seen: u64,
+    recovery: FrameRecovery,
     loss_report: LossReport,
     last_publish: Instant,
-    /// Nothing is decodable before the first keyframe.
-    is_waiting_keyframe: bool,
 }
 
 impl MediaReceiver {
@@ -439,12 +439,15 @@ impl MediaReceiver {
         };
         match header.kind {
             PacketKind::Video => {
-                if let Some(frame) = self.assembler.push(&header, payload) {
+                let complete = self.assembler.push(&header, payload);
+                if let Some(first) = self.assembler.take_first_lost() {
+                    self.report_loss(first);
+                }
+                if let Some(frame) = complete {
                     let age = self.capture_age_us(frame.capture_time_us);
                     window.record_frame(frame.data.len(), age);
                     self.show(&frame);
                 }
-                self.request_keyframe_after_loss();
             }
             PacketKind::Audio => {
                 if let Some(frame) = self.audio_assembler.push(&header, payload) {
@@ -459,14 +462,16 @@ impl MediaReceiver {
     }
 
     fn show(&mut self, frame: &CompleteFrame) {
-        if self.is_waiting_keyframe && !frame.is_keyframe {
-            return self.request_keyframe();
+        if !self.recovery.accepts(frame.frame_index, frame.is_keyframe, frame.is_recovery) {
+            if self.recovery.needs_keyframe(Instant::now()) {
+                self.request_keyframe();
+            }
+            return;
         }
-        self.is_waiting_keyframe = false;
         match self.video.submit(frame) {
             Ok(()) => {}
             Err(OutputError::NeedKeyframe) => {
-                self.is_waiting_keyframe = true;
+                self.recovery.decoder_failed();
                 self.request_keyframe();
             }
             Err(OutputError::Failed(detail)) => log::warn!("Frame {}: {detail}", frame.frame_index),
@@ -504,12 +509,15 @@ impl MediaReceiver {
         Some(stats)
     }
 
-    fn request_keyframe_after_loss(&mut self) {
-        let lost = self.assembler.frames_lost();
-        if lost > self.frames_lost_seen {
-            self.frames_lost_seen = lost;
-            self.is_waiting_keyframe = true;
-            self.request_keyframe();
+    /// Frames from `first` on cannot be decoded: the next ones reference them.
+    fn report_loss(&mut self, first: u32) {
+        let newest = self.assembler.newest_frame().unwrap_or(first);
+        match self.recovery.lost(first, newest, Instant::now()) {
+            Request::Keyframe => self.request_keyframe(),
+            Request::FramesLost { first, last } => {
+                log::debug!("Frames lost from {first} on (newest {last}): asking for a recovery frame");
+                let _ = self.shared.send(&ClientMessage::FramesLost { first, last });
+            }
         }
     }
 

@@ -9,6 +9,7 @@ use miroar_protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat}
 use serde::Serialize;
 
 use crate::media::{MediaBackend, MediaError};
+use crate::recovery::Recovery;
 
 const FRAMES: u32 = 120;
 const KEYFRAME_EVERY: u32 = 30;
@@ -20,6 +21,8 @@ pub struct VideoReport {
     pub format: VideoFormat,
     pub frames: u32,
     pub keyframes: u32,
+    /// Frames that answered a reference invalidation, when the encoder can.
+    pub recoveries: u32,
     pub average_bytes: usize,
     pub is_annex_b: bool,
     pub elapsed: Duration,
@@ -89,13 +92,25 @@ pub fn check_video(backend: &dyn MediaBackend, requested: &VideoFormat) -> Resul
     let mut video = backend.open_video(requested, None)?;
     let format = video.format();
     let started = Instant::now();
-    let (mut frames, mut keyframes, mut total_bytes, mut is_annex_b) = (0, 0, 0, true);
+    let (mut frames, mut keyframes, mut recoveries, mut total_bytes, mut is_annex_b) = (0, 0, 0, 0, true);
     let (mut qp_sum, mut qp_frames) = (0, 0);
+    let can_invalidate = video.can_invalidate_frames();
+    let mut since_keyframe = 0;
     for index in 0..FRAMES {
-        if let Some(frame) = video.next_frame(FRAME_TIMEOUT, index % KEYFRAME_EVERY == 0)? {
+        let recovery = match index % KEYFRAME_EVERY {
+            0 => Recovery::Keyframe,
+            // The frame before the last one stays a valid reference.
+            half if half == KEYFRAME_EVERY / 2 && can_invalidate && since_keyframe >= 2 => {
+                Recovery::Invalidate { frames: 1 }
+            }
+            _ => Recovery::None,
+        };
+        if let Some(frame) = video.next_frame(FRAME_TIMEOUT, recovery)? {
+            since_keyframe = if frame.is_keyframe { 1 } else { since_keyframe + 1 };
             frames += 1;
             total_bytes += frame.data.len();
             keyframes += u32::from(frame.is_keyframe);
+            recoveries += u32::from(frame.is_recovery);
             is_annex_b &= frame.data.starts_with(&[0, 0, 0, 1]) || frame.data.starts_with(&[0, 0, 1]);
             if let Some(qp) = frame.qp {
                 qp_sum += qp;
@@ -108,6 +123,7 @@ pub fn check_video(backend: &dyn MediaBackend, requested: &VideoFormat) -> Resul
         format,
         frames,
         keyframes,
+        recoveries,
         average_bytes,
         is_annex_b,
         elapsed: started.elapsed(),
@@ -142,7 +158,7 @@ impl fmt::Display for VideoReport {
         let fps = f64::from(self.frames) / self.elapsed.as_secs_f64().max(f64::EPSILON);
         write!(
             f,
-            "{}x{} at {} fps, {:?} {:?}, HDR {}: {} frames in {:.1} s ({fps:.0} fps), {} keyframes, {} KB per frame on average, Annex B {}",
+            "{}x{} at {} fps, {:?} {:?}, HDR {}: {} frames in {:.1} s ({fps:.0} fps), {} keyframes, {} recovery frames, {} KB per frame on average, Annex B {}",
             format.resolution.width,
             format.resolution.height,
             format.fps,
@@ -152,6 +168,7 @@ impl fmt::Display for VideoReport {
             self.frames,
             self.elapsed.as_secs_f64(),
             self.keyframes,
+            self.recoveries,
             self.average_bytes / 1000,
             if self.is_annex_b { "yes" } else { "no" },
         )?;
@@ -186,6 +203,7 @@ mod tests {
         let report = check_video(&backend, &VideoFormat::default()).unwrap();
         assert_eq!(report.frames, FRAMES);
         assert!(report.keyframes >= FRAMES / KEYFRAME_EVERY);
+        assert_eq!(report.recoveries, FRAMES / KEYFRAME_EVERY);
         assert!(report.average_bytes > 0);
         let audio = check_audio(&backend).unwrap();
         assert_eq!(audio.packets, AUDIO_PACKETS);

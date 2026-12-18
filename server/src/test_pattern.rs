@@ -12,6 +12,7 @@ use miroar_protocol::now_us;
 use miroar_protocol::video::{EncoderInfo, EncoderKind, HostDisplay, Resolution, VideoFormat};
 
 use crate::media::{AudioStream, EncodedFrame, MediaBackend, MediaError, VideoStream};
+use crate::recovery::Recovery;
 
 /// Keyframes every `KEYFRAME_INTERVAL` frames, as a real encoder would do unprompted.
 const KEYFRAME_INTERVAL: u64 = 600;
@@ -93,7 +94,11 @@ impl VideoStream for TestPatternVideo {
         Some(EncoderInfo { kind: EncoderKind::TestPattern, gpu: String::new() })
     }
 
-    fn next_frame(&mut self, timeout: Duration, force_keyframe: bool) -> Result<Option<EncodedFrame<'_>>, MediaError> {
+    fn can_invalidate_frames(&self) -> bool {
+        true
+    }
+
+    fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError> {
         let wait = self.next_due.saturating_duration_since(Instant::now());
         if wait > timeout {
             thread::sleep(timeout);
@@ -101,10 +106,11 @@ impl VideoStream for TestPatternVideo {
         }
         thread::sleep(wait);
         self.next_due = self.next_due.max(Instant::now() - self.interval()) + self.interval();
-        let is_keyframe = force_keyframe || self.index.is_multiple_of(KEYFRAME_INTERVAL);
+        let is_keyframe = recovery == Recovery::Keyframe || self.index.is_multiple_of(KEYFRAME_INTERVAL);
+        let is_recovery = !is_keyframe && matches!(recovery, Recovery::Invalidate { .. });
         self.fill(is_keyframe);
         self.index += 1;
-        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, capture_time_us: now_us(), qp: None }))
+        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, is_recovery, capture_time_us: now_us(), qp: None }))
     }
 }
 
@@ -147,13 +153,16 @@ mod tests {
         let backend = TestPatternBackend { frame_len: 100 };
         let format = VideoFormat { fps: 1000, ..VideoFormat::default() };
         let mut video = backend.open_video(&format, None).unwrap();
-        let first = video.next_frame(Duration::from_millis(50), false).unwrap().unwrap();
+        let wait = Duration::from_millis(50);
+        let first = video.next_frame(wait, Recovery::None).unwrap().unwrap();
         assert!(first.is_keyframe);
         assert_eq!(first.data.len(), 400);
-        let second = video.next_frame(Duration::from_millis(50), false).unwrap().unwrap();
+        let second = video.next_frame(wait, Recovery::None).unwrap().unwrap();
         assert_eq!(&second.data[..8], &1u64.to_be_bytes());
         assert_eq!(second.data.len(), 100);
-        assert!(video.next_frame(Duration::from_millis(50), true).unwrap().unwrap().is_keyframe);
+        assert!(video.next_frame(wait, Recovery::Keyframe).unwrap().unwrap().is_keyframe);
+        let recovery = video.next_frame(wait, Recovery::Invalidate { frames: 2 }).unwrap().unwrap();
+        assert!(recovery.is_recovery && !recovery.is_keyframe);
     }
 
     #[test]

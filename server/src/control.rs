@@ -21,6 +21,7 @@ use serde::Serialize;
 
 use crate::config::ServerConfig;
 use crate::media::{MediaBackend, MediaError};
+use crate::recovery::{self, RecoveryPlanner};
 use crate::store::{PairedClient, ServerStore};
 use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, Worker};
 
@@ -259,7 +260,7 @@ impl Server {
         let (mut reader, writer) = channel.split();
         let writer: Writer = Arc::new(Mutex::new(writer));
         let cipher = PacketCipher::new(&keys.media);
-        let keyframe_requested = Arc::new(AtomicBool::new(false));
+        let planner = Arc::new(Mutex::new(RecoveryPlanner::default()));
         // Held until the session ends: dropping them stops the stream.
         let mut _workers: Vec<Worker> = Vec::new();
         let mut has_streamed = false;
@@ -273,7 +274,7 @@ impl Server {
                     }
                     let peer_ip = peer.ok_or("unknown client address")?.ip();
                     let udp_peer = SocketAddr::new(peer_ip, request.udp_port);
-                    let started = self.start_stream(&request, udp_peer, &cipher, &keyframe_requested, &writer);
+                    let started = self.start_stream(&request, udp_peer, &cipher, &planner, &writer);
                     match started {
                         Ok((reply, started_workers)) => {
                             _workers = started_workers;
@@ -291,7 +292,8 @@ impl Server {
                         }
                     }
                 }
-                ClientMessage::RequestKeyframe => keyframe_requested.store(true, Ordering::Relaxed),
+                ClientMessage::RequestKeyframe => recovery::lock(&planner).request_keyframe(),
+                ClientMessage::FramesLost { first, last } => recovery::lock(&planner).report_lost(first, last),
                 ClientMessage::Ping { client_time_us } => {
                     send(&writer, &ServerMessage::Pong { client_time_us, server_time_us: now_us() });
                 }
@@ -309,7 +311,7 @@ impl Server {
         request: &StreamRequest,
         udp_peer: SocketAddr,
         cipher: &PacketCipher,
-        keyframe_requested: &Arc<AtomicBool>,
+        planner: &Arc<Mutex<RecoveryPlanner>>,
         writer: &Writer,
     ) -> Result<(ServerMessage, Vec<Worker>), MediaError> {
         let config = self.config();
@@ -331,12 +333,13 @@ impl Server {
         log_limits(&limits);
         let on_error = error_handler(writer.clone());
         let socket = || UdpSocket::bind(("0.0.0.0", 0)).map_err(|error| MediaError::Capture(error.to_string()));
-        keyframe_requested.store(true, Ordering::Relaxed);
+        recovery::lock(planner).request_keyframe();
+        let can_invalidate_frames = video.can_invalidate_frames();
         let mut workers = stream::spawn_video(
             video,
             PacketSender::new(socket()?, udp_peer, cipher.clone()),
             request.parity_percent,
-            keyframe_requested.clone(),
+            planner.clone(),
             on_error.clone(),
             stats_handler(writer.clone(), self.events.clone()),
         );
@@ -366,6 +369,7 @@ impl Server {
             display,
             encoder,
             limits,
+            can_invalidate_frames,
         };
         Ok((reply, workers))
     }

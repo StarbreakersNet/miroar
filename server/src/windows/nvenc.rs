@@ -15,6 +15,7 @@ use super::cuda::{CuContext, CuDevicePtr};
 use super::dll::Library;
 use super::nvenc_sys::*;
 use crate::media::MediaError;
+use crate::recovery::Recovery;
 
 /// Driver 531.61 or newer (Windows) for API 12.1.
 const REQUIRED_API: u32 = (NVENCAPI_MAJOR_VERSION << 4) | NVENCAPI_MINOR_VERSION;
@@ -28,6 +29,9 @@ const PROFILE_FREXT: GUID = guid(0x51ec32b5, 0x1b4c, 0x453c, [0x9c, 0xbd, 0xb6, 
 const PRESET_P1: GUID = guid(0xfc0a8d3e, 0x45f8, 0x4cf8, [0x80, 0xc7, 0x29, 0x88, 0x71, 0x59, 0x0e, 0xbf]);
 
 const LOADED: &str = "function checked at load time";
+/// Frames the encoder keeps as possible references: a loss reported fewer frames later than
+/// this is repaired without a keyframe.
+const REFERENCE_FRAMES: u32 = 5;
 
 const fn guid(data1: u32, data2: u16, data3: u16, data4: [u8; 8]) -> GUID {
     GUID { Data1: data1, Data2: data2, Data3: data3, Data4: data4 }
@@ -191,6 +195,7 @@ pub struct Encoder {
     pitch: u32,
     frame_index: u32,
     last_qp: u32,
+    can_invalidate: bool,
 }
 
 // SAFETY: the NVENC session does not depend on the calling thread; one thread uses it at a time (`&mut self`).
@@ -220,6 +225,7 @@ impl Encoder {
             pitch: 0,
             frame_index: 0,
             last_qp: 0,
+            can_invalidate: false,
         })
     }
 
@@ -246,6 +252,14 @@ impl Encoder {
     pub fn initialize(&mut self, settings: &Settings, buffer: CuDevicePtr, pitch: u32) -> Result<(), MediaError> {
         let mut config = self.preset_config()?;
         configure(&mut config, settings);
+        self.can_invalidate = self.api.functions.nvEncInvalidateRefFrames.is_some()
+            && self.capability(NV_ENC_CAPS_SUPPORT_REF_PIC_INVALIDATION).is_ok_and(|value| value != 0)
+            && self.capability(NV_ENC_CAPS_SUPPORT_MULTIPLE_REF_FRAMES).is_ok_and(|value| value != 0);
+        if self.can_invalidate {
+            keep_references(&mut config);
+        } else {
+            log::info!("NVENC cannot invalidate reference frames here: a keyframe will repair each loss");
+        }
         let (width, height) = (settings.layout.width, settings.layout.height);
         let mut params = NV_ENC_INITIALIZE_PARAMS {
             version: struct_version_ext(6),
@@ -317,8 +331,17 @@ impl Encoder {
         Ok(())
     }
 
+    pub fn can_invalidate_frames(&self) -> bool {
+        self.can_invalidate
+    }
+
     /// Encodes the current content of the CUDA buffer into `out`; returns `true` for a keyframe.
-    pub fn encode(&mut self, force_keyframe: bool, out: &mut Vec<u8>) -> Result<bool, MediaError> {
+    pub fn encode(&mut self, recovery: Recovery, out: &mut Vec<u8>) -> Result<bool, MediaError> {
+        let force_keyframe = match recovery {
+            Recovery::None => false,
+            Recovery::Keyframe => true,
+            Recovery::Invalidate { frames } => !self.invalidate(frames),
+        };
         let mut map = NV_ENC_MAP_INPUT_RESOURCE {
             version: struct_version(4),
             registeredResource: self.registered,
@@ -362,6 +385,24 @@ impl Encoder {
         // SAFETY: `input` is mapped, `bitstream` created in `initialize`; synchronous mode, no B-frames.
         self.check(unsafe { encode(self.session, &mut picture) }, "nvEncEncodePicture")?;
         self.read_bitstream(out)
+    }
+
+    /// Stops referencing the last `frames` frames encoded; `false` when a keyframe must replace them.
+    fn invalidate(&mut self, frames: u32) -> bool {
+        if !self.can_invalidate || frames == 0 || frames >= REFERENCE_FRAMES || frames > self.frame_index {
+            log::info!("Cannot invalidate the last {frames} frames: sending a keyframe");
+            return false;
+        }
+        let invalidate = self.api.functions.nvEncInvalidateRefFrames.expect(LOADED);
+        for timestamp in self.frame_index - frames..self.frame_index {
+            // SAFETY: session initialized; the timestamp is the `inputTimeStamp` of an encoded frame.
+            let status = unsafe { invalidate(self.session, u64::from(timestamp)) };
+            if let Err(error) = self.check(status, "nvEncInvalidateRefFrames") {
+                log::warn!("Sending a keyframe instead: {error}");
+                return false;
+            }
+        }
+        true
     }
 
     /// Average QP of the last frame: the lower, the more faithful the frame.
@@ -447,6 +488,15 @@ fn configure(config: &mut NV_ENC_CONFIG, settings: &Settings) {
     vui.colourPrimaries = color.primaries as NV_ENC_VUI_COLOR_PRIMARIES;
     vui.transferCharacteristics = color.transfer as NV_ENC_VUI_TRANSFER_CHARACTERISTIC;
     vui.colourMatrix = color.matrix as NV_ENC_VUI_MATRIX_COEFFS;
+}
+
+/// Each frame references only the previous one, but the encoder keeps more of them: after a loss,
+/// it can fall back on an older frame the client decoded.
+fn keep_references(config: &mut NV_ENC_CONFIG) {
+    // SAFETY: the codec is HEVC (CODEC_HEVC): `hevcConfig` is the active member of the union.
+    let hevc = unsafe { &mut config.encodeCodecConfig.hevcConfig };
+    hevc.maxNumRefFramesInDPB = REFERENCE_FRAMES;
+    hevc.numRefL0 = NV_ENC_NUM_REF_FRAMES_1;
 }
 
 impl Drop for Encoder {

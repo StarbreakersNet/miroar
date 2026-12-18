@@ -89,6 +89,15 @@ async function forgetClient(id: string) {
         </h-text>
       </transition>
       <transition name="fade">
+        <h-text
+          v-if="status.publicNetworks.length > 0"
+          class="host-status-error"
+          tag="p"
+          type="warning">
+          {{ t("hostStatus.publicNetwork", { names: status.publicNetworks.join(", ") }) }}
+        </h-text>
+      </transition>
+      <transition name="fade">
         <div v-if="status.listenError" class="host-status-error">
           <h-text type="error">{{ t("hostStatus.listenError", { port: status.port }) }}</h-text>
           <h-text class="mono" depth="3">{{ status.listenError }}</h-text>

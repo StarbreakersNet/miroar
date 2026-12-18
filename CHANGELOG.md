@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The host's Status page warns when Windows treats one of its networks as public: Windows' firewall then drops the clients that come through it
+- A host not paired yet shows **Pair** instead of **Watch** on the client, with a word on where the code appears
+- **Search again** on the client, for a host that does not show on the local network
+- **Reset all** at the bottom of the client's settings, and **Defaults** in the host's settings
+
+### Changed
+
+- When the host does not answer, the client now says that the host's firewall most likely blocks Miroar, instead of asking whether Miroar runs
+- While a pairing code waits, the host's taskbar button flashes and the code also shows in the menu of its notification area icon
+- The client's settings say, while a stream runs, that they apply on the next Watch
+
+### Fixed
+
+- **Defaults** in the client's video stream settings did nothing
+- The host's pairing code could be missed if the window's page was not loaded yet when the client asked for it
+- After a change of name, port, visibility or network interface on the host, the old announcement on the local network is withdrawn before the new one goes out
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

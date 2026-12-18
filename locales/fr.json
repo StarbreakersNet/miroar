@@ -19,6 +19,9 @@
       "add": "Ajouter",
       "remove": "Retirer",
       "watch": "Regarder",
+      "pair": "Appairer",
+      "pairHelp": "Appairer affiche un code à 6 chiffres sur l'hôte, à taper ici. Une seule fois par client ; l'image suit.",
+      "searchAgain": "Rechercher à nouveau",
       "empty": "Aucun hôte pour l'instant : ajoutez ci-dessous l'ordinateur qui fait tourner le serveur Miroar.",
       "watching": "En cours",
       "paired": "Appairé",
@@ -48,6 +51,11 @@
       "decoder": "Décodeur de ce client : {fps} i/s au plus, {chroma}, {bits} bits.",
       "exceedsDecoder": "Au-delà de ce que ce client décode : l'hôte baissera la cadence.",
       "reset": "Valeurs par défaut",
+      "appliesNextTime": "Un flux est en cours : ces réglages s'appliqueront au prochain Regarder.",
+      "resetAllTitle": "Réinitialisation",
+      "resetAllLabel": "Tous les réglages du flux",
+      "resetAllHelp": "Remet le flux vidéo, la fenêtre et le réseau à leurs valeurs d'origine. Les hôtes ajoutés et la langue sont gardés.",
+      "resetAll": "Tout réinitialiser",
       "windowTitle": "Fenêtre du flux",
       "windowMode": {
         "windowed": "Fenêtre",
@@ -93,12 +101,13 @@
       "noAddress": "sans adresse",
       "interfaceMissing": "{name} (absente)",
       "clientHelp": "Par où passe le flux. Automatique suit la route du système ; choisissez un câble direct vers l'hôte ou un VPN pour l'imposer. L'hôte doit avoir une adresse joignable par cette interface.",
-      "hostHelp": "N'accepte que les clients arrivés par cette interface, et ne s'annonce que sur elle. Automatique : toutes les interfaces."
+      "hostHelp": "N'accepte que les clients arrivés par cette interface, et ne s'annonce que sur elle. Automatique : toutes les interfaces. S'applique tout de suite."
     },
     "errors": {
       "invalidAddress": "Adresse invalide : \"{address}\"",
       "unknown": "Erreur inattendue avec \"{address}\"",
       "unreachable": "Impossible de joindre \"{address}\" : le serveur Miroar tourne-t-il ?",
+      "timedOut": "\"{address}\" ne répond pas : le pare-feu de l'hôte bloque sans doute Miroar. Sur l'hôte, passez le réseau en privé dans Windows, ou autorisez Miroar dans le pare-feu.",
       "interfaceMissing": "L'interface réseau choisie dans les réglages ne peut pas joindre \"{address}\" (absente, ou sans adresse de ce type) : choisissez-en une autre, ou Automatique",
       "wrongPin": "Code incorrect",
       "pairingLocked": "\"{address}\" refuse l'appairage pour l'instant (trop de codes incorrects, ou un autre appairage en cours) : réessayez dans quelques minutes",
@@ -239,7 +248,8 @@
       "quit": "Quitter",
       "ready": "Prêt, en attente d'un client",
       "notListening": "N'écoute pas : voir la fenêtre",
-      "watching": "Regardé par {name}"
+      "watching": "Regardé par {name}",
+      "pairing": "Code d'appairage : {pin}"
     },
     "hostStatus": {
       "address": "Adresse à saisir sur le client",
@@ -257,7 +267,8 @@
       "watchedBy": "Regardé par {name}",
       "waitingStream": "Connecté, en attente du flux…",
       "clientsTitle": "Clients appairés",
-      "noClients": "Aucun client appairé : le premier qui se connecte affiche ici un code à 6 chiffres à taper sur le client.",
+      "noClients": "Aucun client appairé : cliquez sur Appairer sur le client, et un code à 6 chiffres à y taper s'affiche ici.",
+      "publicNetwork": "Windows considère {names} comme un réseau public : son pare-feu y bloque les clients, sauf si Miroar y est autorisé. Passez-le en privé : Paramètres > Réseau et Internet > Ethernet ou Wi-Fi > Type de profil réseau > Privé.",
       "forget": "Oublier",
       "forgetHelp": "Un client oublié devra s'appairer à nouveau avec un code."
     },
@@ -282,7 +293,8 @@
       "port": "Port",
       "portHelp": "S'applique tout de suite. Autorisez le nouveau port dans le pare-feu.",
       "announce": "Visible sur le réseau local",
-      "announceHelp": "Les clients trouvent l'hôte sans taper son adresse.",
+      "announceHelp": "Les clients trouvent l'hôte sans taper son adresse. S'applique tout de suite.",
+      "defaults": "Valeurs par défaut",
       "maxBitrate": "Débit maximum",
       "maxBitrateHelp": "Le plus haut débit qu'un client peut demander. S'applique à la prochaine diffusion.",
       "audio": "Son de l'ordinateur",

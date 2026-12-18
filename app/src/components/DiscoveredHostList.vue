@@ -5,6 +5,7 @@ import HButton from "@/components/c/hButton.vue";
 import HFlex from "@/components/c/hFlex.vue";
 import HTag from "@/components/c/hTag.vue";
 import HText from "@/components/c/hText.vue";
+import { useLoader } from "@/composables/useLoader";
 import { useHostsStore } from "@/stores/hosts";
 import type { DiscoveredHost } from "@/types/Host";
 
@@ -12,6 +13,11 @@ const hostsStore = useHostsStore();
 const { t } = useI18n();
 
 const addingId = ref<string>();
+const searching = useLoader();
+
+async function searchAgain() {
+  await searching.run(() => hostsStore.searchAgain());
+}
 
 async function addHost(host: DiscoveredHost) {
   addingId.value = host.serverId;
@@ -25,9 +31,16 @@ async function addHost(host: DiscoveredHost) {
 
 <template>
   <transition mode="out-in" name="fade">
-    <h-text v-if="hostsStore.newHosts.length === 0" depth="3" tag="p">
-      {{ t("hosts.searching") }}
-    </h-text>
+    <h-flex
+      v-if="hostsStore.newHosts.length === 0"
+      align="center"
+      justify="space-between"
+      :wrap="false">
+      <h-text depth="3">{{ t("hosts.searching") }}</h-text>
+      <h-button :loading="searching.loading" size="small" @click="searchAgain()">
+        {{ t("hosts.searchAgain") }}
+      </h-button>
+    </h-flex>
     <ul v-else class="discovered-list">
       <li v-for="host in hostsStore.newHosts" :key="host.serverId">
         <h-flex align="center" justify="space-between" :wrap="false">

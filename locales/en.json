@@ -19,6 +19,9 @@
       "add": "Add",
       "remove": "Remove",
       "watch": "Watch",
+      "pair": "Pair",
+      "pairHelp": "Pair shows a 6-digit code on the host, to type here. Once per client; the picture follows.",
+      "searchAgain": "Search again",
       "empty": "No host yet: add the computer running the Miroar server below.",
       "watching": "Watching",
       "paired": "Paired",
@@ -48,6 +51,11 @@
       "decoder": "This client's decoder: up to {fps} fps, {chroma}, {bits}-bit.",
       "exceedsDecoder": "Beyond what this client can decode: the host will lower the frame rate.",
       "reset": "Defaults",
+      "appliesNextTime": "A stream is running: these settings will apply on the next Watch.",
+      "resetAllTitle": "Reset",
+      "resetAllLabel": "All stream settings",
+      "resetAllHelp": "Puts the video stream, the window and the network back to their original values. Added hosts and the language are kept.",
+      "resetAll": "Reset all",
       "windowTitle": "Stream window",
       "windowMode": {
         "windowed": "Window",
@@ -93,12 +101,13 @@
       "noAddress": "no address",
       "interfaceMissing": "{name} (missing)",
       "clientHelp": "Where the stream goes through. Automatic follows the system's route; pick a direct cable to the host or a VPN to force it. The host needs an address reachable through this interface.",
-      "hostHelp": "Only accepts clients that come through this interface, and only announces itself on it. Automatic: every interface."
+      "hostHelp": "Only accepts clients that come through this interface, and only announces itself on it. Automatic: every interface. Applies at once."
     },
     "errors": {
       "invalidAddress": "Invalid address: \"{address}\"",
       "unknown": "Unexpected error with \"{address}\"",
       "unreachable": "Can't reach \"{address}\": is the Miroar server running?",
+      "timedOut": "\"{address}\" does not answer: the host's firewall is most likely blocking Miroar. On the host, set the network to private in Windows, or allow Miroar in the firewall.",
       "interfaceMissing": "The network interface chosen in the settings cannot reach \"{address}\" (missing, or no address of that kind): pick another one, or Automatic",
       "wrongPin": "Wrong code",
       "pairingLocked": "\"{address}\" is not accepting pairing right now (too many wrong codes, or another pairing in progress): try again in a few minutes",
@@ -239,7 +248,8 @@
       "quit": "Quit",
       "ready": "Ready, waiting for a client",
       "notListening": "Not listening: see the window",
-      "watching": "Watched by {name}"
+      "watching": "Watched by {name}",
+      "pairing": "Pairing code: {pin}"
     },
     "hostStatus": {
       "address": "Address to type on the client",
@@ -257,7 +267,8 @@
       "watchedBy": "Watched by {name}",
       "waitingStream": "Connected, waiting for the stream…",
       "clientsTitle": "Paired clients",
-      "noClients": "No paired client: the first one to connect shows a 6-digit code here, to type on the client.",
+      "noClients": "No paired client: click Pair on the client, and a 6-digit code to type there shows here.",
+      "publicNetwork": "Windows treats {names} as a public network: its firewall blocks clients there unless Miroar is allowed on it. Make it private: Settings > Network & internet > Ethernet or Wi-Fi > Network profile type > Private.",
       "forget": "Forget",
       "forgetHelp": "A forgotten client will have to pair again with a code."
     },
@@ -282,7 +293,8 @@
       "port": "Port",
       "portHelp": "Applies at once. Allow the new port in the firewall.",
       "announce": "Visible on the local network",
-      "announceHelp": "Clients find the host without typing its address.",
+      "announceHelp": "Clients find the host without typing its address. Applies at once.",
+      "defaults": "Defaults",
       "maxBitrate": "Maximum bitrate",
       "maxBitrateHelp": "The highest bitrate a client may ask for. Applies to the next stream.",
       "audio": "Computer sound",

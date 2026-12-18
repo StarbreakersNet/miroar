@@ -20,6 +20,7 @@ const PORT_MAX = 65535;
 
 const hostingStore = useHostingStore();
 const saving = useLoader();
+const resetting = useLoader();
 const { t } = useI18n();
 
 const maxBitrateMbps = computed({
@@ -42,6 +43,11 @@ const port = computed({
 
 async function saveSettings() {
   await saving.run(() => hostingStore.saveSettings());
+}
+
+// Shown in the form; saved only with Save, like any other change
+async function loadDefaults() {
+  await resetting.run(() => hostingStore.loadDefaultSettings());
 }
 
 onMounted(() => {
@@ -110,6 +116,9 @@ onMounted(() => {
       </transition>
       <template #action>
         <h-flex justify="end">
+          <h-button quaternary :loading="resetting.loading" @click="loadDefaults()">
+            {{ t("hostSettings.defaults") }}
+          </h-button>
           <h-button :disabled="!hostingStore.hasChanges" @click="hostingStore.discardChanges()">
             {{ t("hostSettings.discard") }}
           </h-button>

@@ -4,7 +4,7 @@
 mod autostart;
 mod tray;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use miroar_client_core::protocol::control::HostStats;
@@ -16,7 +16,7 @@ use miroar_server::service::{HostService, HostStatus};
 use miroar_server::store::ServerStore;
 use miroar_update::{State as UpdateState, Updater};
 use serde::{Deserialize, Serialize};
-use tauri::{App, AppHandle, Emitter, Manager, State};
+use tauri::{App, AppHandle, Emitter, Manager, State, UserAttentionType};
 
 use crate::commands::CommandError;
 use crate::{show_main_window, update};
@@ -34,6 +34,7 @@ const INSTALL_POLL: Duration = Duration::from_secs(30);
 
 pub struct HostState {
     service: Arc<HostService>,
+    events: Arc<WindowEvents>,
     tray: tray::Tray,
 }
 
@@ -44,11 +45,19 @@ impl HostState {
 }
 
 /// Relays the server's events to the window, which may be hidden.
-struct WindowEvents(AppHandle);
+struct WindowEvents {
+    app: AppHandle,
+    /// Also kept here: a window whose page was not loaded yet missed the event.
+    pin: Mutex<Option<String>>,
+}
 
 impl WindowEvents {
+    fn pin(&self) -> MutexGuard<'_, Option<String>> {
+        self.pin.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn emit<S: Serialize + Clone>(&self, event: &str, payload: S) {
-        if let Err(error) = self.0.emit(event, payload) {
+        if let Err(error) = self.app.emit(event, payload) {
             log::warn!("Host event {event} lost: {error}");
         }
     }
@@ -57,11 +66,17 @@ impl WindowEvents {
 impl HostEvents for WindowEvents {
     fn pin_shown(&self, pin: &str) {
         log::info!("Pairing requested: code shown in the window");
+        *self.pin() = Some(pin.to_owned());
         self.emit(EVENT_PIN, pin);
-        show_main_window(&self.0);
+        show_main_window(&self.app);
+        // Windows keeps the focus on the app in use: the taskbar button flashes instead.
+        if let Some(window) = self.app.get_webview_window("main") {
+            let _ = window.request_user_attention(Some(UserAttentionType::Critical));
+        }
     }
 
     fn pairing_ended(&self) {
+        *self.pin() = None;
         self.emit(EVENT_PAIRING_ENDED, ());
     }
 
@@ -92,12 +107,12 @@ pub fn setup(app: &mut App) -> Result<(), String> {
         log::warn!("Cannot save the host settings: {error}");
     }
     config.test_pattern |= !cfg!(windows);
-    let events = Arc::new(WindowEvents(app.handle().clone()));
+    let events = Arc::new(WindowEvents { app: app.handle().clone(), pin: Mutex::default() });
     let store = ServerStore::open(ServerStore::default_path());
-    let service = HostService::start(config, config_path, store, events)?;
+    let service = HostService::start(config, config_path, store, events.clone())?;
     let tray = tray::Tray::create(app.handle()).map_err(|error| error.to_string())?;
     keep_start_at_login(is_first_run);
-    app.manage(HostState { service: service.clone(), tray });
+    app.manage(HostState { service: service.clone(), events, tray });
     let updater = app.state::<update::AppUpdater>().updater();
     start_auto_install(app.handle().clone(), service, updater);
     log::info!("Miroar host {} started", env!("CARGO_PKG_VERSION"));
@@ -196,7 +211,10 @@ impl HostSettings {
 }
 
 fn settings_of(host: &HostState) -> HostSettings {
-    let config = host.service.settings();
+    HostSettings { start_at_login: is_start_at_login(), ..settings_from(host.service.settings()) }
+}
+
+fn settings_from(config: ServerConfig) -> HostSettings {
     HostSettings {
         name: config.name.unwrap_or_default(),
         port: config.port,
@@ -206,7 +224,7 @@ fn settings_of(host: &HostState) -> HostSettings {
         interface: config.interface,
         auto_update: config.auto_update,
         test_pattern: config.test_pattern,
-        start_at_login: is_start_at_login(),
+        start_at_login: true,
         computer_name: computer_name(),
     }
 }
@@ -221,9 +239,21 @@ pub fn host_status(host: State<'_, HostState>) -> HostStatus {
     host.service.status()
 }
 
+/// The pairing code a client waits for, if any.
+#[tauri::command]
+pub fn host_pin(host: State<'_, HostState>) -> Option<String> {
+    host.events.pin().clone()
+}
+
 #[tauri::command]
 pub fn host_settings(host: State<'_, HostState>) -> HostSettings {
     settings_of(&host)
+}
+
+/// What the settings page shows after "Default values", before it is saved.
+#[tauri::command]
+pub fn host_default_settings() -> HostSettings {
+    settings_from(ServerConfig::default())
 }
 
 #[tauri::command]

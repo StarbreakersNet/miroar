@@ -8,7 +8,6 @@ use miroar_client_core::capabilities;
 use miroar_client_core::hosts;
 use miroar_client_core::network::{self, NetworkInterface};
 use miroar_client_core::protocol::capabilities::DecoderCapabilities;
-use miroar_client_core::protocol::video::VideoFormat;
 use miroar_client_core::store::{ClientStore, HostEntry, StreamSettings};
 use serde::Serialize;
 use tauri::State;
@@ -23,7 +22,7 @@ pub struct AppInfo {
     mode: AppMode,
     os: &'static str,
     capabilities: DecoderCapabilities,
-    default_format: VideoFormat,
+    default_settings: StreamSettings,
     log_dir: Option<PathBuf>,
 }
 
@@ -67,7 +66,7 @@ pub fn app_info(mode: State<'_, AppMode>) -> AppInfo {
         mode: *mode,
         os: std::env::consts::OS,
         capabilities: capabilities::detect(),
-        default_format: VideoFormat::default(),
+        default_settings: StreamSettings::default(),
         log_dir: miroar_logging::dir(),
     }
 }

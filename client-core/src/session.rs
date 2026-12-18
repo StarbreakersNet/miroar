@@ -106,6 +106,8 @@ impl SessionError {
     /// Stable code for the UI, which translates it.
     pub fn code(&self) -> String {
         match self {
+            // Windows' firewall drops what it refuses: the host does not answer, rather than refuse.
+            Self::Connect(error) if error.kind() == io::ErrorKind::TimedOut => "timedOut".to_owned(),
             Self::Connect(_) => "unreachable".to_owned(),
             Self::Interface(_) => "interfaceMissing".to_owned(),
             Self::Handshake(HandshakeError::Cancelled) => "cancelled".to_owned(),

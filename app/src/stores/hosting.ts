@@ -50,6 +50,8 @@ export const useHostingStore = defineStore("hosting", () => {
         pin.value = undefined;
       }),
     ]);
+    // The code may have been shown before this page was listening
+    pin.value = (await clientCore.hostPin()) ?? pin.value;
     await loadStatus();
   }
 
@@ -83,6 +85,10 @@ export const useHostingStore = defineStore("hosting", () => {
     return isSaved;
   }
 
+  async function loadDefaultSettings() {
+    settings.value = await clientCore.hostDefaultSettings();
+  }
+
   async function loadNetworkInterfaces() {
     networkInterfaces.value = await clientCore.hostNetworkInterfaces();
   }
@@ -114,6 +120,9 @@ export const useHostingStore = defineStore("hosting", () => {
   function trayStatus() {
     const t = i18n.global.t;
     const session = status.value?.session;
+    if (pin.value) {
+      return t("tray.pairing", { pin: pin.value });
+    }
     if (session) {
       return t("tray.watching", { name: session.clientName });
     }
@@ -147,6 +156,7 @@ export const useHostingStore = defineStore("hosting", () => {
     listen,
     loadStatus,
     loadSettings,
+    loadDefaultSettings,
     loadNetworkInterfaces,
     discardChanges,
     saveSettings,

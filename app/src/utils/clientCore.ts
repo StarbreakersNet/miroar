@@ -24,6 +24,7 @@ export const clientCore = {
   chooseHostDisplay: (address: string, display: string | null) =>
     invoke<HostEntry[]>("choose_host_display", { address, display }),
   discoveredHosts: () => invoke<DiscoveredHost[]>("discovered_hosts"),
+  searchHosts: () => invoke<void>("search_hosts"),
   listenDiscoveredHosts: (handler: (hosts: DiscoveredHost[]) => void) =>
     listen<DiscoveredHost[]>("hosts-discovered", event => handler(event.payload)),
   listenHosts: (handler: (hosts: HostEntry[]) => void) =>
@@ -55,6 +56,8 @@ export const clientCore = {
   // Host mode
   hostStatus: () => invoke<HostStatus>("host_status"),
   hostSettings: () => invoke<HostSettings>("host_settings"),
+  hostDefaultSettings: () => invoke<HostSettings>("host_default_settings"),
+  hostPin: () => invoke<string | null>("host_pin"),
   hostNetworkInterfaces: () => invoke<NetworkInterface[]>("host_network_interfaces"),
   saveHostSettings: (settings: HostSettings) =>
     invoke<HostSettings>("save_host_settings", { settings }),

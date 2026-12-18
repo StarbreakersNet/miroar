@@ -24,6 +24,12 @@ const { t } = useI18n();
 
 const isConnecting = computed(() => sessionStore.connectingAddress === host.address);
 const isWatching = computed(() => sessionStore.connected?.address === host.address);
+const watchLabel = computed(() => {
+  if (isWatching.value) {
+    return t("hosts.watching");
+  }
+  return host.isPaired ? t("hosts.watch") : t("hosts.pair");
+});
 
 const displayOptions = computed(() =>
   host.displays.map((display, index) => ({
@@ -65,6 +71,7 @@ async function removeHost() {
   await removing.run(() => hostsStore.remove(host.address));
 }
 
+// Unpaired: the same connection asks the host for a code first
 async function watchHost() {
   await sessionStore.connect(host);
 }
@@ -106,16 +113,23 @@ async function watchHost() {
           :loading="isConnecting"
           type="primary"
           @click="watchHost()">
-          {{ isWatching ? t("hosts.watching") : t("hosts.watch") }}
+          {{ watchLabel }}
         </h-button>
       </h-flex>
     </h-flex>
+    <transition name="fade">
+      <p v-if="!host.isPaired" class="help-text host-pair-help">{{ t("hosts.pairHelp") }}</p>
+    </transition>
   </h-card>
 </template>
 
 <style scoped lang="scss">
 .host-display {
   margin-bottom: 12px;
+}
+
+.host-pair-help {
+  margin-top: 8px;
 }
 
 .host-display-select {

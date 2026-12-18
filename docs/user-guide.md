@@ -73,6 +73,7 @@ If you dismissed the firewall prompt, allow the app afterwards: Windows Security
 
 - **Address to type on the client**: the host's IP address, for a client that does not find it on its own.
 - Whether the host is **Ready**. If it says **Not listening**, another program uses the port: close it, or change the **Port** in the settings, then click **Try again**.
+- A warning when Windows treats one of the host's networks as **public**: its firewall then drops the clients that come through it, unless Miroar was allowed on public networks. Set that network to private (see [First launch on Windows](#first-launch-on-windows)).
 - **Stream**: who is watching, with the host's side of the statistics.
 - **Paired clients**: the clients allowed to watch, under the device name of their system settings (updated at each connection). **Forget** removes one; it will have to pair again with a code.
 - **Hardware check**: before the first connection, click **Check**. For a few seconds, Miroar captures the display, encodes it and records the sound without a client, then shows what works: the encoder and graphics card, the format it can send (4:4:4 or 4:2:0, 8 or 10-bit, and why it was lowered), HDR and sound. The details are also in the logs.
@@ -99,7 +100,7 @@ Two more questions from macOS, the first time Miroar connects:
 
 ## Add the host on the client
 
-In the Miroar app on the client, the **Hosts** page lists, under **On the local network**, the Miroar hosts it hears that are not added yet. Click **Add** next to yours.
+In the Miroar app on the client, the **Hosts** page lists, under **On the local network**, the Miroar hosts it hears that are not added yet. Click **Add** next to yours. If yours is missing, click **Search again**.
 
 If the host does not show there (through a VPN, on another subnet, or with **Visible on the local network** turned off on the host), fill in **Add a host by its address** instead: a **Name** of your choice and the **Address to type on the client** shown on the host's Status page, then click **Add**.
 
@@ -109,8 +110,10 @@ A host added from the local network that later changes address (a new address fr
 
 Pairing happens once per client: it proves to the host that this client is yours, and gives both a shared key that encrypts everything that follows (control, picture and sound).
 
-1. On the client, click **Watch** on the host. The client asks for a **6-digit code**.
-2. On the host, a **Pair a client** window opens by itself, even if Miroar was hidden, and shows the code. Type it on the client and click **Pair**.
+1. On the client, click **Pair** on the host (a host not paired yet shows **Pair** instead of **Watch**). The client asks for a **6-digit code**.
+2. On the host, a **Pair a client** window opens by itself, even if Miroar was hidden, and shows the code. If another app keeps the focus, Miroar's taskbar button flashes; the code is also in the menu of its notification area icon. Type it on the client and click **Pair**.
+
+If the client says the host does not answer, no code is shown: the client never reached the host. See [The client can't reach the host](#the-client-cant-reach-the-host).
 
 The host is then marked **Paired** on the client and listed under **Paired clients** on the host; the next connections go straight to the picture. A code is only valid for one request: after a wrong code, click **Watch** again for a new one. After 5 wrong codes in a row, the host refuses pairing for 10 minutes.
 
@@ -158,7 +161,9 @@ The **Settings** page applies to the next stream: stop and watch again to use ne
 | **Announced HDR peak** | The peak brightness announced to macOS for the HDR picture, 1000 nits by default. Highlights up to your display's peak are shown as they are; macOS compresses the brighter ones to keep their detail. If highlights look dull or clipped, try a value close to your host display's peak. |
 | **Bitrate** | From 20 to 1000 Mbit/s, 500 by default. Higher is closer to the original picture, but needs a fast, wired network. Over Wi-Fi, start around 100 to 150 Mbit/s. The host can cap it (see [Host settings](#host-settings)). |
 
-The line under these settings tells what this client's decoder can handle. If a setting goes beyond it, the app says so and the host lowers the frame rate to fit. **Defaults** restores the default values.
+The line under these settings tells what this client's decoder can handle. If a setting goes beyond it, the app says so and the host lowers the frame rate to fit. **Defaults** restores the default values of this card.
+
+The stream settings are saved as you change them and apply at the next **Watch**: while a stream runs, the page says so. **Reset all**, at the bottom of the page, puts the video stream, the window and the network back to their original values; the added hosts and the language are kept.
 
 ### Stream window
 
@@ -180,7 +185,7 @@ The line under these settings tells what this client's decoder can handle. If a 
 
 ## Host settings
 
-On the host, the **Settings** page of Miroar. Click **Save** to apply them: the port, the visibility and the network interface change at once, the bitrate and the sound apply to the next stream.
+On the host, the **Settings** page of Miroar. Click **Save** to apply them: the port, the visibility and the network interface change at once, the bitrate and the sound apply to the next stream. **Defaults** fills the page with the default values, applied once you click **Save**.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -223,11 +228,11 @@ The log files are kept one per day:
 
 ### The client can't reach the host
 
-"Can't reach … is the Miroar server running?":
+"Can't reach … is the Miroar server running?", or "… does not answer: the host's firewall is most likely blocking Miroar":
 
 1. Check that Miroar runs on the host (its icon in the notification area) and that its Status page says **Ready**.
 2. If you typed the address, compare it with **Address to type on the client** on the host's Status page.
-3. Check that the network is **private** in Windows and that the firewall allows `miroar` (see [First launch on Windows](#first-launch-on-windows)).
+3. Check that the network is **private** in Windows and that the firewall allows `miroar` (see [First launch on Windows](#first-launch-on-windows)). "Does not answer" almost always comes from there: the host's Status page warns about a public network. The client may still list the host on the local network, since the host announces itself on its own.
 4. On the client, check System Settings > Privacy & Security > **Local Network**: Miroar must be on.
 5. Over a VPN: the host and the client must see each other's addresses (the VPN must route between them).
 6. If a **Network interface** is chosen on the client or the host, check that the other side has an address reachable through it, or go back to **Automatic**.

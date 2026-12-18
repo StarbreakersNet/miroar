@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref, watch } from "vue";
+import { computed, ref, toRaw, watch } from "vue";
 import { useAppStore } from "@/stores/app";
 import { clientCore } from "@/utils/clientCore";
 import { pixelRate } from "@/utils/videoFormat";
@@ -36,9 +36,16 @@ export const useStreamStore = defineStore("stream", () => {
     networkInterfaces.value = await clientCore.networkInterfaces();
   }
 
+  // structuredClone refuses Vue's proxies
   function resetFormat() {
     if (appStore.info && settings.value) {
-      settings.value.format = structuredClone(appStore.info.defaultFormat);
+      settings.value.format = structuredClone(toRaw(appStore.info.defaultSettings.format));
+    }
+  }
+
+  function resetAll() {
+    if (appStore.info) {
+      settings.value = structuredClone(toRaw(appStore.info.defaultSettings));
     }
   }
 
@@ -57,5 +64,13 @@ export const useStreamStore = defineStore("stream", () => {
     { deep: true }
   );
 
-  return { settings, networkInterfaces, exceedsDecoder, load, loadNetworkInterfaces, resetFormat };
+  return {
+    settings,
+    networkInterfaces,
+    exceedsDecoder,
+    load,
+    loadNetworkInterfaces,
+    resetFormat,
+    resetAll,
+  };
 });

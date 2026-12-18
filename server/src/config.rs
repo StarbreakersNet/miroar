@@ -86,8 +86,14 @@ fn legacy_path() -> Option<PathBuf> {
     Some(exe.parent()?.join("miroar-server.toml"))
 }
 
+/// The device name shown in the system settings; `COMPUTERNAME` would give the NetBIOS name,
+/// upper-cased and cut at 15 characters.
 pub fn computer_name() -> String {
-    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "Host".to_owned())
+    whoami::devicename()
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Host".to_owned())
 }
 
 #[cfg(test)]

@@ -4,12 +4,11 @@ import { useI18n } from "vue-i18n";
 import HButton from "@/components/c/hButton.vue";
 import HCard from "@/components/c/hCard.vue";
 import HFlex from "@/components/c/hFlex.vue";
-import HForm from "@/components/c/hForm.vue";
-import HFormItem from "@/components/c/hFormItem.vue";
 import HInput from "@/components/c/hInput.vue";
 import HInputNumber from "@/components/c/hInputNumber.vue";
 import HSwitch from "@/components/c/hSwitch.vue";
 import LanguageCard from "@/components/LanguageCard.vue";
+import SettingRow from "@/components/SettingRow.vue";
 import UpdateCard from "@/components/UpdateCard.vue";
 import { useLoader } from "@/composables/useLoader";
 import { BITRATE_MAX_MBPS, BITRATE_MIN_MBPS } from "@/models/VideoPreset";
@@ -53,23 +52,25 @@ onMounted(() => {
   <h-flex vertical :size="16">
     <h-card size="small" :title="t('hostSettings.title')">
       <transition mode="out-in" name="fade">
-        <h-form v-if="hostingStore.settings" label-placement="left" label-width="auto">
-          <h-form-item :label="t('hostSettings.name')">
+        <div v-if="hostingStore.settings">
+          <setting-row :label="t('hostSettings.name')">
             <h-input
               v-model:value="hostingStore.settings.name"
               class="host-settings-field"
               clearable
               :placeholder="hostingStore.settings.computerName" />
-          </h-form-item>
-          <h-form-item :label="t('hostSettings.port')">
+          </setting-row>
+          <setting-row :help="t('hostSettings.portHelp')" :label="t('hostSettings.port')">
             <h-input-number
               v-model:value="port"
               class="host-settings-field"
               :max="PORT_MAX"
               :min="PORT_MIN"
               :show-button="false" />
-          </h-form-item>
-          <h-form-item :label="t('hostSettings.maxBitrate')">
+          </setting-row>
+          <setting-row
+            :help="t('hostSettings.maxBitrateHelp')"
+            :label="t('hostSettings.maxBitrate')">
             <h-input-number
               v-model:value="maxBitrateMbps"
               class="host-settings-field"
@@ -78,26 +79,27 @@ onMounted(() => {
               :step="50">
               <template #suffix>Mbit/s</template>
             </h-input-number>
-          </h-form-item>
-          <h-form-item :label="t('hostSettings.audio')">
+          </setting-row>
+          <setting-row :help="t('hostSettings.audioHelp')" :label="t('hostSettings.audio')">
             <h-switch v-model:value="hostingStore.settings.audio" />
-          </h-form-item>
-          <h-form-item :label="t('hostSettings.announce')">
+          </setting-row>
+          <setting-row :help="t('hostSettings.announceHelp')" :label="t('hostSettings.announce')">
             <h-switch v-model:value="hostingStore.settings.announce" />
-          </h-form-item>
-          <h-form-item :label="t('hostSettings.startAtLogin')">
+          </setting-row>
+          <setting-row :label="t('hostSettings.startAtLogin')">
             <h-switch v-model:value="hostingStore.settings.startAtLogin" />
-          </h-form-item>
-          <h-form-item :label="t('hostSettings.autoUpdate')">
+          </setting-row>
+          <setting-row :label="t('hostSettings.autoUpdate')">
             <h-switch v-model:value="hostingStore.settings.autoUpdate" />
-          </h-form-item>
-          <h-form-item :label="t('hostSettings.testPattern')">
+          </setting-row>
+          <setting-row
+            :help="t('hostSettings.testPatternHelp')"
+            :label="t('hostSettings.testPattern')">
             <h-switch v-model:value="hostingStore.settings.testPattern" />
-          </h-form-item>
-        </h-form>
+          </setting-row>
+        </div>
         <div v-else class="host-settings-placeholder" />
       </transition>
-      <p class="help-text">{{ t("hostSettings.help") }}</p>
       <template #action>
         <h-flex justify="end">
           <h-button :disabled="!hostingStore.hasChanges" @click="hostingStore.discardChanges()">
@@ -119,8 +121,10 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
+@use "@/assets/variables";
+
 .host-settings-field {
-  width: 260px;
+  width: variables.$setting-field-width;
 }
 
 .host-settings-placeholder {

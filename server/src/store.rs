@@ -60,6 +60,16 @@ impl ServerStore {
         &self.state.clients
     }
 
+    /// Clients paired under an older name, or whose device was renamed since.
+    pub fn update_name(&mut self, client: &Identity) {
+        let known = self.state.clients.iter_mut().find(|known| known.id == client.id);
+        if let Some(known) = known.filter(|known| known.name != client.name) {
+            log::info!("Paired client {:?} is now named {:?}", known.name, client.name);
+            known.name.clone_from(&client.name);
+            self.persist();
+        }
+    }
+
     pub fn remove(&mut self, client_id: &str) {
         self.state.clients.retain(|client| client.id != client_id);
         self.persist();
@@ -209,6 +219,8 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
+        store.update_name(&Identity { id: "mac".into(), name: "Mac mini de Léa".into() });
+        assert_eq!(ServerStore::open(Some(path.clone())).clients()[0].name, "Mac mini de Léa");
         store.remove("mac");
         assert_eq!(ServerStore::open(Some(path.clone())).secret("mac"), None);
         fs::remove_file(path).unwrap();

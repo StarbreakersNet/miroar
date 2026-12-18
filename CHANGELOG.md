@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Sound arriving ahead is caught up by playing slightly faster instead of being dropped
 - A damaged picture for a moment after a lost frame: the frames that depend on it are no longer shown
 - The host lists paired clients under their device name instead of "Client"; clients paired before take their name at their next connection
+- On the host, **Start at sign-in** showed off while Windows started Miroar at sign-in; it now shows what Windows does, including a switch turned off in Task Manager or in the Startup apps settings
+- Turning off **Start at sign-in** on the host no longer comes back on at the next start
 - The host's own name is no longer cut at 15 characters and upper-cased
 - Larger, sharper app icon on Windows, in the taskbar and the notification area
 

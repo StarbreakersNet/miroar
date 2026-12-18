@@ -1,6 +1,7 @@
 //! Host mode: the app runs the Miroar server (miroar-server's `HostService`) and keeps it
 //! running from the tray; the window shows its state, the pairing code and its settings.
 
+mod autostart;
 mod tray;
 
 use std::sync::Arc;
@@ -16,7 +17,6 @@ use miroar_server::store::ServerStore;
 use miroar_update::{State as UpdateState, Updater};
 use serde::{Deserialize, Serialize};
 use tauri::{App, AppHandle, Emitter, Manager, State};
-use tauri_plugin_autostart::ManagerExt;
 
 use crate::commands::CommandError;
 use crate::{show_main_window, update};
@@ -84,12 +84,19 @@ pub fn setup(app: &mut App) -> Result<(), String> {
         }),
         None => ServerConfig::default(),
     };
+    // This file marks the first run: without it, the start at sign-in would come back at every start.
+    if let Some(path) = config_path.as_deref()
+        && !path.exists()
+        && let Err(error) = config.save(path)
+    {
+        log::warn!("Cannot save the host settings: {error}");
+    }
     config.test_pattern |= !cfg!(windows);
     let events = Arc::new(WindowEvents(app.handle().clone()));
     let store = ServerStore::open(ServerStore::default_path());
     let service = HostService::start(config, config_path, store, events)?;
     let tray = tray::Tray::create(app.handle()).map_err(|error| error.to_string())?;
-    keep_start_at_login(app.handle(), is_first_run);
+    keep_start_at_login(is_first_run);
     app.manage(HostState { service: service.clone(), tray });
     let updater = app.state::<update::AppUpdater>().updater();
     start_auto_install(app.handle().clone(), service, updater);
@@ -99,17 +106,22 @@ pub fn setup(app: &mut App) -> Result<(), String> {
 
 /// On by default from the first run: the host is there for clients without anyone opening it.
 /// Enabling again rewrites the entry with this executable's path, in case it moved.
-fn keep_start_at_login(app: &AppHandle, is_first_run: bool) {
+fn keep_start_at_login(is_first_run: bool) {
     if cfg!(debug_assertions) {
         return;
     }
-    let autostart = app.autolaunch();
-    let is_enabled = autostart.is_enabled().unwrap_or(false);
-    if (is_enabled || is_first_run)
-        && let Err(error) = autostart.enable()
+    if (is_start_at_login() || is_first_run)
+        && let Err(error) = autostart::set_enabled(true)
     {
         log::warn!("Cannot register the start at sign-in: {error}");
     }
+}
+
+fn is_start_at_login() -> bool {
+    autostart::is_enabled().unwrap_or_else(|error| {
+        log::warn!("Cannot read the start at sign-in: {error}");
+        false
+    })
 }
 
 /// A ready version installs as soon as no client is watching, if the settings allow it.
@@ -183,7 +195,7 @@ impl HostSettings {
     }
 }
 
-fn settings_of(app: &AppHandle, host: &HostState) -> HostSettings {
+fn settings_of(host: &HostState) -> HostSettings {
     let config = host.service.settings();
     HostSettings {
         name: config.name.unwrap_or_default(),
@@ -194,7 +206,7 @@ fn settings_of(app: &AppHandle, host: &HostState) -> HostSettings {
         interface: config.interface,
         auto_update: config.auto_update,
         test_pattern: config.test_pattern,
-        start_at_login: app.autolaunch().is_enabled().unwrap_or(false),
+        start_at_login: is_start_at_login(),
         computer_name: computer_name(),
     }
 }
@@ -210,26 +222,20 @@ pub fn host_status(host: State<'_, HostState>) -> HostStatus {
 }
 
 #[tauri::command]
-pub fn host_settings(app: AppHandle, host: State<'_, HostState>) -> HostSettings {
-    settings_of(&app, &host)
+pub fn host_settings(host: State<'_, HostState>) -> HostSettings {
+    settings_of(&host)
 }
 
 #[tauri::command]
-pub fn save_host_settings(
-    settings: HostSettings,
-    app: AppHandle,
-    host: State<'_, HostState>,
-) -> Result<HostSettings, CommandError> {
+pub fn save_host_settings(settings: HostSettings, host: State<'_, HostState>) -> Result<HostSettings, CommandError> {
     let start_at_login = settings.start_at_login;
     host.service
         .apply_settings(settings.into_config(host.service.settings()))
         .map_err(|error| CommandError::new("saveFailed", error))?;
-    let autostart = app.autolaunch();
-    if autostart.is_enabled().unwrap_or(false) != start_at_login {
-        let result = if start_at_login { autostart.enable() } else { autostart.disable() };
-        result.map_err(|error| CommandError::new("startAtLoginFailed", error))?;
+    if is_start_at_login() != start_at_login {
+        autostart::set_enabled(start_at_login).map_err(|error| CommandError::new("startAtLoginFailed", error))?;
     }
-    Ok(settings_of(&app, &host))
+    Ok(settings_of(&host))
 }
 
 #[tauri::command]

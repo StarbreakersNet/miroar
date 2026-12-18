@@ -31,9 +31,6 @@ fn main() {
     if !cfg!(target_os = "macos") {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)));
     }
-    if mode == AppMode::Host {
-        builder = builder.plugin(tauri_plugin_autostart::Builder::new().args([host::HIDDEN_ARG]).build());
-    }
     builder
         // Visibility is the mode's business: the host starts hidden at session opening.
         .plugin(

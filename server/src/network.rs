@@ -24,6 +24,14 @@ pub fn interface_toward(peer: IpAddr) -> Option<InterfaceCounters> {
     }
 }
 
+/// Connected networks where Windows' firewall drops clients unless Miroar was allowed there.
+pub fn public_networks() -> Vec<String> {
+    #[cfg(windows)]
+    return crate::windows::network::public_networks();
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
 /// The interfaces that are up, by name.
 pub fn interfaces() -> Vec<NetworkInterface> {
     let addresses = if_addrs::get_if_addrs().unwrap_or_default();

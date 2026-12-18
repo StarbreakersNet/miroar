@@ -221,7 +221,7 @@ fn connect_blocking(
     }
     let result = connect_to(address, address, options, app);
     match (&result, announced) {
-        (Err(error), Some(announced)) if error.kind() == "unreachable" => {
+        (Err(error), Some(announced)) if matches!(error.kind(), "unreachable" | "timedOut") => {
             log::info!("Host unreachable at {address}, trying the address it announces: {announced}");
             connect_to(address, announced, options, app).or(result)
         }

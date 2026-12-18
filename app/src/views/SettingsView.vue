@@ -23,12 +23,14 @@ import {
   RESOLUTION_PRESETS,
 } from "@/models/VideoPreset";
 import { useAppStore } from "@/stores/app";
+import { useSessionStore } from "@/stores/session";
 import { useStreamStore } from "@/stores/stream";
 import { resolutionLabel } from "@/utils/videoFormat";
 import type { Scaling, WindowMode, WindowPlacement } from "@/types/Video";
 
 const appStore = useAppStore();
 const streamStore = useStreamStore();
+const sessionStore = useSessionStore();
 const { t } = useI18n();
 
 const WINDOW_MODES: WindowMode[] = ["windowed", "borderless", "fullscreen"];
@@ -99,6 +101,11 @@ onMounted(() => {
 
 <template>
   <h-flex vertical :size="16">
+    <transition name="fade">
+      <h-text v-if="sessionStore.connected" tag="p" type="info">
+        {{ t("settings.appliesNextTime") }}
+      </h-text>
+    </transition>
     <h-card size="small" :title="t('settings.formatTitle')">
       <div v-if="streamStore.settings">
         <setting-row :help="t('settings.resolutionHelp')" :label="t('settings.resolution')">
@@ -204,6 +211,11 @@ onMounted(() => {
           v-model="streamStore.settings.networkInterface"
           :interfaces="streamStore.networkInterfaces"
           @opened="streamStore.loadNetworkInterfaces()" />
+      </setting-row>
+    </h-card>
+    <h-card v-if="streamStore.settings" size="small" :title="t('settings.resetAllTitle')">
+      <setting-row :help="t('settings.resetAllHelp')" :label="t('settings.resetAllLabel')">
+        <h-button @click="streamStore.resetAll()">{{ t("settings.resetAll") }}</h-button>
       </setting-row>
     </h-card>
     <language-card />

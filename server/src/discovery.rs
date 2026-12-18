@@ -1,5 +1,7 @@
 //! Announces the host on the local network (mDNS), so that clients list it without an address to type.
 
+use std::time::Duration;
+
 use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use miroar_protocol::PROTOCOL_VERSION;
 use miroar_protocol::discovery::{self, KEY_ID, KEY_NAME, KEY_PROTOCOL, KEY_VERSION, SERVICE_TYPE};
@@ -9,9 +11,14 @@ pub struct Announcement {
     daemon: ServiceDaemon,
 }
 
+/// Long enough for the goodbye to leave; a new announcement made sooner could reach clients first.
+const WITHDRAW_TIMEOUT: Duration = Duration::from_secs(1);
+
 impl Drop for Announcement {
     fn drop(&mut self) {
-        let _ = self.daemon.shutdown();
+        if let Ok(done) = self.daemon.shutdown() {
+            let _ = done.recv_timeout(WITHDRAW_TIMEOUT);
+        }
     }
 }
 

@@ -22,6 +22,8 @@ export interface HostStatus {
   localAddress: string | null;
   /** The interface chosen in the settings is gone: no client can connect */
   isInterfaceMissing: boolean;
+  /** Connected networks where Windows' firewall drops clients unless Miroar was allowed there */
+  publicNetworks: string[];
   isListening: boolean;
   /** Technical detail, in English */
   listenError: string | null;

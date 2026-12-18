@@ -29,14 +29,26 @@ const APP_INFO: AppInfo = {
     maxBitDepth: "10",
     hdr: true,
   },
-  defaultFormat: {
-    resolution: { width: 0, height: 0 },
-    fps: 165,
-    codec: "hevc",
-    chroma: "yuv444",
-    bitDepth: "10",
-    hdr: false,
-    bitrateKbps: 500000,
+  defaultSettings: {
+    format: {
+      resolution: { width: 0, height: 0 },
+      fps: 165,
+      codec: "hevc",
+      chroma: "yuv444",
+      bitDepth: "10",
+      hdr: false,
+      bitrateKbps: 500000,
+    },
+    window: {
+      mode: "borderless",
+      placement: "remembered",
+      showStats: true,
+      hdrPeakNits: 1000,
+      scaling: "integer",
+    },
+    audio: true,
+    parityPercent: 10,
+    networkInterface: null,
   },
   logDir: "~/Library/Logs/Miroar",
 };
@@ -104,19 +116,7 @@ const DISCOVERED: DiscoveredHost[] = [
   },
 ];
 
-let settings: StreamSettings = {
-  format: structuredClone(APP_INFO.defaultFormat),
-  window: {
-    mode: "borderless",
-    placement: "remembered",
-    showStats: true,
-    hdrPeakNits: 1000,
-    scaling: "integer",
-  },
-  audio: true,
-  parityPercent: 10,
-  networkInterface: null,
-};
+let settings: StreamSettings = structuredClone(APP_INFO.defaultSettings);
 
 let update: UpdateInfo = {
   state: "upToDate",
@@ -345,6 +345,19 @@ const NETWORK_INTERFACES: NetworkInterface[] = [
 ];
 
 // Host mode
+const HOST_DEFAULT_SETTINGS: HostSettings = {
+  name: "",
+  port: DEFAULT_PORT,
+  maxBitrateKbps: 1000000,
+  audio: true,
+  announce: true,
+  interface: null,
+  autoUpdate: true,
+  testPattern: false,
+  startAtLogin: true,
+  computerName: "LIVING-ROOM",
+};
+
 let hostSettings: HostSettings = {
   name: "",
   port: DEFAULT_PORT,
@@ -363,6 +376,7 @@ let hostStatus: HostStatus = {
   port: DEFAULT_PORT,
   localAddress: "192.168.1.20",
   isInterfaceMissing: false,
+  publicNetworks: [],
   isListening: true,
   listenError: null,
   session: null,
@@ -382,7 +396,7 @@ function startHostSession() {
     session: {
       clientName: "Mac mini",
       address: "192.168.1.30:51234",
-      format: APP_INFO.defaultFormat,
+      format: APP_INFO.defaultSettings.format,
       hasAudio: true,
     },
   });
@@ -440,6 +454,10 @@ function handleHost(command: string, args: InvokeArgs | undefined) {
       return NETWORK_INTERFACES;
     case "host_settings":
       return hostSettings;
+    case "host_default_settings":
+      return HOST_DEFAULT_SETTINGS;
+    case "host_pin":
+      return null;
     case "save_host_settings":
       return saveHostSettings((args as { settings: HostSettings }).settings);
     case "host_retry_listening":
@@ -467,6 +485,9 @@ function handle(command: string, args: InvokeArgs | undefined) {
       return addHost(params);
     case "discovered_hosts":
       return DISCOVERED;
+    case "search_hosts":
+      setTimeout(() => void emit("hosts-discovered", DISCOVERED), 800);
+      return null;
     case "remove_host":
       hosts = hosts.filter(host => host.address !== params.address);
       return hosts;

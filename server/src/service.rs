@@ -32,6 +32,8 @@ pub struct HostStatus {
     pub local_address: Option<IpAddr>,
     /// The interface chosen in the settings is gone (cable unplugged, VPN off): no client can connect.
     pub is_interface_missing: bool,
+    /// Connected networks where Windows' firewall drops clients unless Miroar was allowed there.
+    pub public_networks: Vec<String>,
     pub is_listening: bool,
     /// Why the host does not listen, in English (port taken…).
     pub listen_error: Option<String>,
@@ -107,6 +109,7 @@ impl HostService {
                 None => local_address(),
             },
             is_interface_missing: interface_addresses.is_some_and(|addresses| addresses.is_empty()),
+            public_networks: network::public_networks(),
             is_listening: listening.is_listening,
             listen_error: listening.error.clone(),
             session: self.server.active_session(),

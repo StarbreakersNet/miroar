@@ -73,6 +73,7 @@ Si vous avez fermé la demande du pare-feu, autorisez l'application après coup 
 
 - **Adresse à saisir sur le client** : l'adresse IP de l'hôte, pour un client qui ne le trouve pas tout seul.
 - Si l'hôte est **Prêt**. S'il indique **N'écoute pas**, un autre programme utilise le port : fermez-le, ou changez le **Port** dans les réglages, puis cliquez sur **Réessayer**.
+- Un avertissement quand Windows considère un des réseaux de l'hôte comme **public** : son pare-feu rejette alors les clients qui arrivent par lui, sauf si Miroar a été autorisée sur les réseaux publics. Passez ce réseau en privé (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
 - **Diffusion** : qui regarde, avec les statistiques côté hôte.
 - **Clients appairés** : les clients autorisés à regarder, sous le nom d'appareil de leurs réglages système (mis à jour à chaque connexion). **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
 - **Vérification du matériel** : avant la première connexion, cliquez sur **Vérifier**. Pendant quelques secondes, Miroar capture l'écran, l'encode et enregistre le son sans client, puis montre ce qui marche : l'encodeur et la carte graphique, le format qu'il peut envoyer (4:4:4 ou 4:2:0, 8 ou 10 bits, et pourquoi il a été abaissé), le HDR et le son. Le détail est aussi dans les journaux.
@@ -99,7 +100,7 @@ Deux autres questions de macOS, la première fois que Miroar se connecte :
 
 ## Ajouter l'hôte sur le client
 
-Dans l'app Miroar du client, la page **Hôtes** liste, sous **Sur le réseau local**, les hôtes Miroar qu'elle entend et qui ne sont pas encore ajoutés. Cliquez sur **Ajouter** à côté du vôtre.
+Dans l'app Miroar du client, la page **Hôtes** liste, sous **Sur le réseau local**, les hôtes Miroar qu'elle entend et qui ne sont pas encore ajoutés. Cliquez sur **Ajouter** à côté du vôtre. S'il n'y est pas, cliquez sur **Rechercher à nouveau**.
 
 Si l'hôte n'y apparaît pas (par un VPN, sur un autre sous-réseau, ou avec **Visible sur le réseau local** désactivé sur l'hôte), remplissez plutôt **Ajouter un hôte par son adresse** : un **Nom** de votre choix et l'**Adresse à saisir sur le client** affichée sur la page État de l'hôte, puis cliquez sur **Ajouter**.
 
@@ -109,8 +110,10 @@ Un hôte ajouté depuis le réseau local qui change d'adresse plus tard (nouvell
 
 L'appairage se fait une fois par client : il prouve à l'hôte que ce client est bien le vôtre, et leur donne une clé commune qui chiffre tout ce qui suit (contrôle, image et son).
 
-1. Sur le client, cliquez sur **Regarder** sur l'hôte. Le client demande un **code à 6 chiffres**.
-2. Sur l'hôte, une fenêtre **Appairer un client** s'ouvre d'elle-même, même si Miroar était caché, et affiche le code. Tapez-le sur le client et cliquez sur **Appairer**.
+1. Sur le client, cliquez sur **Appairer** sur l'hôte (un hôte pas encore appairé affiche **Appairer** au lieu de **Regarder**). Le client demande un **code à 6 chiffres**.
+2. Sur l'hôte, une fenêtre **Appairer un client** s'ouvre d'elle-même, même si Miroar était caché, et affiche le code. Si une autre application garde la main, le bouton de Miroar clignote dans la barre des tâches ; le code est aussi dans le menu de son icône de la zone de notification. Tapez-le sur le client et cliquez sur **Appairer**.
+
+Si le client indique que l'hôte ne répond pas, aucun code ne s'affiche : le client n'a jamais joint l'hôte. Voir [Le client ne joint pas l'hôte](#le-client-ne-joint-pas-lhôte).
 
 L'hôte est alors marqué **Appairé** sur le client et listé dans **Clients appairés** sur l'hôte ; les connexions suivantes passent directement à l'image. Un code n'est valable que pour une demande : après un code incorrect, cliquez à nouveau sur **Regarder** pour en obtenir un nouveau. Après 5 codes incorrects d'affilée, l'hôte refuse l'appairage pendant 10 minutes.
 
@@ -158,7 +161,9 @@ La page **Réglages** s'applique au flux suivant : arrêtez puis regardez à nou
 | **Crête HDR annoncée** | La luminosité de crête annoncée à macOS pour l'image HDR, 1000 nits par défaut. Les hautes lumières jusqu'à la crête de votre écran sont affichées telles quelles ; macOS compresse les plus fortes pour garder leurs nuances. Si les hautes lumières paraissent ternes ou écrêtées, essayez une valeur proche de la crête de l'écran de l'hôte. |
 | **Débit** | De 20 à 1000 Mbit/s, 500 par défaut. Plus il est haut, plus l'image est proche de l'original, mais il faut un réseau rapide et filaire. En Wi-Fi, commencez vers 100 à 150 Mbit/s. L'hôte peut le plafonner (voir [Réglages de l'hôte](#réglages-de-lhôte)). |
 
-La ligne sous ces réglages indique ce que le décodeur de ce client sait traiter. Si un réglage va au-delà, l'app le signale et l'hôte baisse la cadence pour s'y adapter. **Valeurs par défaut** remet les valeurs d'origine.
+La ligne sous ces réglages indique ce que le décodeur de ce client sait traiter. Si un réglage va au-delà, l'app le signale et l'hôte baisse la cadence pour s'y adapter. **Valeurs par défaut** remet les valeurs d'origine de cette carte.
+
+Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au prochain **Regarder** : pendant un flux, la page le rappelle. **Tout réinitialiser**, en bas de la page, remet le flux vidéo, la fenêtre et le réseau à leurs valeurs d'origine ; les hôtes ajoutés et la langue sont gardés.
 
 ### Fenêtre du flux
 
@@ -180,7 +185,7 @@ La ligne sous ces réglages indique ce que le décodeur de ce client sait traite
 
 ## Réglages de l'hôte
 
-Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour les appliquer : le port, la visibilité et l'interface réseau changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion.
+Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour les appliquer : le port, la visibilité et l'interface réseau changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion. **Valeurs par défaut** remplit la page avec les valeurs d'origine, appliquées quand vous cliquez sur **Enregistrer**.
 
 | Réglage | Par défaut | Ce qu'il fait |
 |---|---|---|
@@ -223,11 +228,11 @@ Les fichiers de journaux sont gardés, un par jour :
 
 ### Le client ne joint pas l'hôte
 
-"Impossible de joindre … le serveur Miroar tourne-t-il ?" :
+"Impossible de joindre … le serveur Miroar tourne-t-il ?", ou "… ne répond pas : le pare-feu de l'hôte bloque sans doute Miroar" :
 
 1. Vérifiez que Miroar tourne sur l'hôte (son icône dans la zone de notification) et que sa page État indique **Prêt**.
 2. Si vous avez tapé l'adresse, comparez-la avec l'**Adresse à saisir sur le client** de la page État de l'hôte.
-3. Vérifiez que le réseau est **privé** dans Windows et que le pare-feu autorise `miroar` (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
+3. Vérifiez que le réseau est **privé** dans Windows et que le pare-feu autorise `miroar` (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)). "Ne répond pas" vient presque toujours de là : la page État de l'hôte signale un réseau public. Le client peut quand même lister l'hôte sur le réseau local, puisque l'hôte s'annonce de lui-même.
 4. Sur le client, vérifiez Réglages Système > Confidentialité et sécurité > **Réseau local** : Miroar doit être activée.
 5. Par un VPN : l'hôte et le client doivent voir l'adresse l'un de l'autre (le VPN doit router entre eux).
 6. Si une **Interface réseau** est choisie sur le client ou l'hôte, vérifiez que l'autre côté a une adresse joignable par elle, ou revenez à **Automatique**.

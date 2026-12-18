@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-19
+
 ### Added
 
 - The host's Status page warns when Windows treats one of its networks as public: Windows' firewall then drops the clients that come through it

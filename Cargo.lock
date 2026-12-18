@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "miroar"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "log",
  "miroar-client-core",
@@ -2211,7 +2211,7 @@ dependencies = [
 
 [[package]]
 name = "miroar-client-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "block2",
  "coreaudio-rs",
@@ -2241,7 +2241,7 @@ dependencies = [
 
 [[package]]
 name = "miroar-logging"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -2252,7 +2252,7 @@ dependencies = [
 
 [[package]]
 name = "miroar-protocol"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes-gcm",
  "getrandom 0.4.4",
@@ -2268,7 +2268,7 @@ dependencies = [
 
 [[package]]
 name = "miroar-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dirs",
  "if-addrs",
@@ -2287,7 +2287,7 @@ dependencies = [
 
 [[package]]
 name = "miroar-update"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dirs",
  "log",

@@ -29,6 +29,7 @@ use serde::Serialize;
 
 use crate::capabilities;
 use crate::clock::ClockSync;
+use crate::network::{self, Binding};
 use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
 use crate::receive_drops::{self, ReceiveDrops};
 use crate::recovery::{FrameRecovery, Request};
@@ -61,6 +62,9 @@ pub struct SessionConfig {
     pub window: WindowOptions,
     /// [`HostDisplay::id`] of the display to watch; the host's default one otherwise.
     pub display: Option<String>,
+    /// [`NetworkInterface::name`](crate::network::NetworkInterface) to connect and receive through;
+    /// the system's choice otherwise.
+    pub interface: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -91,6 +95,8 @@ pub type EventHandler = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 #[derive(Debug)]
 pub enum SessionError {
     Connect(io::Error),
+    /// The chosen network interface is absent, or has no address toward the host.
+    Interface(String),
     Handshake(HandshakeError),
     Refused(ErrorKind),
     Output(OutputError),
@@ -101,6 +107,7 @@ impl SessionError {
     pub fn code(&self) -> String {
         match self {
             Self::Connect(_) => "unreachable".to_owned(),
+            Self::Interface(_) => "interfaceMissing".to_owned(),
             Self::Handshake(HandshakeError::Cancelled) => "cancelled".to_owned(),
             Self::Handshake(HandshakeError::Refused(kind)) | Self::Refused(kind) => {
                 serde_json::to_value(kind).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default()
@@ -115,6 +122,7 @@ impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Connect(error) => write!(f, "cannot connect: {error}"),
+            Self::Interface(name) => write!(f, "network interface {name:?} cannot reach the host"),
             Self::Handshake(error) => error.fmt(f),
             Self::Refused(kind) => write!(f, "refused by the host: {kind:?}"),
             Self::Output(error) => write!(f, "display: {error}"),
@@ -192,14 +200,15 @@ impl Session {
         ask_pin: &mut dyn FnMut() -> Option<String>,
         on_event: EventHandler,
     ) -> Result<(Self, Connected), SessionError> {
-        let stream = TcpStream::connect_timeout(&config.address, CONNECT_TIMEOUT).map_err(SessionError::Connect)?;
+        let binding = interface_binding(&config)?;
+        let stream = connect_control(config.address, binding).map_err(SessionError::Connect)?;
         stream.set_read_timeout(Some(CONTROL_TIMEOUT)).map_err(SessionError::Connect)?;
         let control = stream.try_clone().map_err(SessionError::Connect)?;
         let mut channel = Channel::from_tcp(stream).map_err(SessionError::Connect)?;
         let outcome = handshake::client_handshake(&mut channel, &config.me, config.secret, &mut *ask_pin)
             .map_err(SessionError::Handshake)?;
 
-        let socket = bind_udp(config.address.ip()).map_err(SessionError::Connect)?;
+        let socket = bind_udp(config.address.ip(), binding).map_err(SessionError::Connect)?;
         let udp_port = socket.local_addr().map_err(SessionError::Connect)?.port();
         let request = StreamRequest {
             format: config.format,
@@ -324,12 +333,31 @@ fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> JoinHandle<()> {
     thread::Builder::new().name(name.to_owned()).spawn(run).expect("spawn session thread")
 }
 
-fn bind_udp(server: IpAddr) -> io::Result<UdpSocket> {
+fn interface_binding(config: &SessionConfig) -> Result<Option<Binding>, SessionError> {
+    let Some(name) = &config.interface else {
+        return Ok(None);
+    };
+    let binding = network::binding(name, config.address.ip()).ok_or_else(|| SessionError::Interface(name.clone()))?;
+    log::info!("Connecting through interface {name:?} from {}", binding.address);
+    Ok(Some(binding))
+}
+
+fn connect_control(address: SocketAddr, binding: Option<Binding>) -> io::Result<TcpStream> {
+    match binding {
+        Some(binding) => network::connect(address, binding, CONNECT_TIMEOUT),
+        None => TcpStream::connect_timeout(&address, CONNECT_TIMEOUT),
+    }
+}
+
+fn bind_udp(server: IpAddr, binding: Option<Binding>) -> io::Result<UdpSocket> {
     let any = match server {
         IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
         IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
     };
-    let socket = UdpSocket::bind((any, 0))?;
+    let socket = match binding {
+        Some(binding) => network::bind_udp(binding)?,
+        None => UdpSocket::bind((any, 0))?,
+    };
     socket.set_read_timeout(Some(UDP_POLL))?;
     enlarge_receive_buffer(&socket);
     Ok(socket)

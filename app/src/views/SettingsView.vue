@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import HButton from "@/components/c/hButton.vue";
 import HCard from "@/components/c/hCard.vue";
@@ -11,6 +11,7 @@ import HSelect from "@/components/c/hSelect.vue";
 import HSwitch from "@/components/c/hSwitch.vue";
 import HText from "@/components/c/hText.vue";
 import LanguageCard from "@/components/LanguageCard.vue";
+import NetworkInterfaceSelect from "@/components/NetworkInterfaceSelect.vue";
 import SettingRow from "@/components/SettingRow.vue";
 import UpdateCard from "@/components/UpdateCard.vue";
 import {
@@ -89,6 +90,10 @@ const decoderSummary = computed(() => {
         bits: capabilities.maxBitDepth,
       })
     : "";
+});
+
+onMounted(() => {
+  void streamStore.loadNetworkInterfaces();
 });
 </script>
 
@@ -191,6 +196,14 @@ const decoderSummary = computed(() => {
       </setting-row>
       <setting-row :label="t('settings.audio')">
         <h-switch v-model:value="streamStore.settings.audio" />
+      </setting-row>
+    </h-card>
+    <h-card v-if="streamStore.settings" size="small" :title="t('network.title')">
+      <setting-row :help="t('network.clientHelp')" :label="t('network.interface')">
+        <network-interface-select
+          v-model="streamStore.settings.networkInterface"
+          :interfaces="streamStore.networkInterfaces"
+          @opened="streamStore.loadNetworkInterfaces()" />
       </setting-row>
     </h-card>
     <language-card />

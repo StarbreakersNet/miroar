@@ -4,6 +4,7 @@ import { useAppMessage } from "@/composables/useAppMessage";
 import { clientCore, isCommandError } from "@/utils/clientCore";
 import { i18n } from "@/utils/locale";
 import type { CheckReport, HostSettings, HostStats, HostStatus } from "@/types/Hosting";
+import type { NetworkInterface } from "@/types/Network";
 
 // Host mode: this computer shares its screen; the Rust core runs the server
 export const useHostingStore = defineStore("hosting", () => {
@@ -16,6 +17,7 @@ export const useHostingStore = defineStore("hosting", () => {
   const settings = ref<HostSettings>();
   const savedSettings = ref<HostSettings>();
   const checkReport = ref<CheckReport>();
+  const networkInterfaces = ref<NetworkInterface[]>([]);
 
   const isWatched = computed(() => status.value?.session != null);
   const hasChanges = computed(
@@ -81,6 +83,10 @@ export const useHostingStore = defineStore("hosting", () => {
     return isSaved;
   }
 
+  async function loadNetworkInterfaces() {
+    networkInterfaces.value = await clientCore.hostNetworkInterfaces();
+  }
+
   async function retryListening() {
     await clientCore.retryListening();
   }
@@ -136,10 +142,12 @@ export const useHostingStore = defineStore("hosting", () => {
     settings,
     hasChanges,
     checkReport,
+    networkInterfaces,
     isWatched,
     listen,
     loadStatus,
     loadSettings,
+    loadNetworkInterfaces,
     discardChanges,
     saveSettings,
     retryListening,

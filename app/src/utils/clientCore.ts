@@ -4,6 +4,7 @@ import type { AppInfo, CommandError } from "@/types/App";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStats, HostStatus, TrayTexts } from "@/types/Hosting";
 import type { LogPage, LogQuery, LogSide } from "@/types/Log";
+import type { NetworkInterface } from "@/types/Network";
 import type {
   ConnectedInfo,
   PinRequest,
@@ -30,6 +31,7 @@ export const clientCore = {
   streamSettings: () => invoke<StreamSettings>("stream_settings"),
   saveStreamSettings: (settings: StreamSettings) =>
     invoke<void>("save_stream_settings", { settings }),
+  networkInterfaces: () => invoke<NetworkInterface[]>("network_interfaces"),
   connect: (address: string) => invoke<void>("connect", { address }),
   sessionState: () => invoke<SessionState>("session_state"),
   submitPin: (pin: string | null) => invoke<void>("submit_pin", { pin }),
@@ -53,6 +55,7 @@ export const clientCore = {
   // Host mode
   hostStatus: () => invoke<HostStatus>("host_status"),
   hostSettings: () => invoke<HostSettings>("host_settings"),
+  hostNetworkInterfaces: () => invoke<NetworkInterface[]>("host_network_interfaces"),
   saveHostSettings: (settings: HostSettings) =>
     invoke<HostSettings>("save_host_settings", { settings }),
   retryListening: () => invoke<void>("host_retry_listening"),

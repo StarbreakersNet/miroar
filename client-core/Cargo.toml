@@ -23,7 +23,7 @@ mdns-sd.workspace = true
 miroar-protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-socket2 = "0.6.7"
+socket2 = { version = "0.6.7", features = ["all"] }
 
 [dev-dependencies]
 miroar-server = { path = "../server" }

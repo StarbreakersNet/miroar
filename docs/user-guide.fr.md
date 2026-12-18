@@ -170,19 +170,24 @@ La ligne sous ces réglages indique ce que le décodeur de ce client sait traite
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
 | **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
 
+### Réseau
+
+**Interface réseau** : **Automatique** (par défaut) laisse le système choisir le chemin vers l'hôte. Choisissez une interface (un câble direct vers l'hôte, un VPN…) pour imposer le passage du flux par elle, même si une autre route existe. La liste montre chaque interface avec ses adresses ; une interface disparue est marquée *absente*. Avec une interface choisie, un hôte trouvé sur le réseau local est joint à l'adresse qu'il annonce sur cette interface. L'hôte doit avoir une adresse joignable par elle : sinon l'app indique que l'interface ne peut pas joindre l'hôte.
+
 ### Interface
 
 **Langue** : **Système** (celle du système), **Français** ou **English**.
 
 ## Réglages de l'hôte
 
-Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour les appliquer : le port et la visibilité changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion.
+Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour les appliquer : le port, la visibilité et l'interface réseau changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion.
 
 | Réglage | Par défaut | Ce qu'il fait |
 |---|---|---|
 | **Nom montré aux clients** | le nom de l'ordinateur | Nom sous lequel les clients trouvent l'hôte sur le réseau local. |
 | **Port** | `47300` | Port TCP auquel les clients se connectent. Si vous le changez, autorisez le nouveau port dans le pare-feu, et ajoutez `:port` après l'adresse sur un client qui la tape. |
 | **Visible sur le réseau local** | activé | Les clients trouvent l'hôte sans taper son adresse. |
+| **Interface réseau** | Automatique | **Automatique** : les clients se connectent par n'importe quelle interface. Choisissez-en une (un câble direct vers le client, un VPN…) pour n'accepter que les clients arrivés par elle et n'annoncer l'hôte que là ; le flux repart par elle. Si cette interface disparaît (câble débranché, VPN coupé), la page État le signale et aucun client ne peut se connecter avant son retour ou le choix d'**Automatique**. |
 | **Débit maximum** | 1000 Mbit/s | Débit le plus haut qu'un client peut demander. |
 | **Son de l'ordinateur** | activé | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
 | **Démarrer à l'ouverture de session** | activé | Lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. |
@@ -225,6 +230,7 @@ Les fichiers de journaux sont gardés, un par jour :
 3. Vérifiez que le réseau est **privé** dans Windows et que le pare-feu autorise `miroar` (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
 4. Sur le client, vérifiez Réglages Système > Confidentialité et sécurité > **Réseau local** : Miroar doit être activée.
 5. Par un VPN : l'hôte et le client doivent voir l'adresse l'un de l'autre (le VPN doit router entre eux).
+6. Si une **Interface réseau** est choisie sur le client ou l'hôte, vérifiez que l'autre côté a une adresse joignable par elle, ou revenez à **Automatique**.
 
 ### La fenêtre reste noire
 

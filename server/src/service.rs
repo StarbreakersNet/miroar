@@ -15,6 +15,7 @@ use crate::config::ServerConfig;
 use crate::control::{ActiveSession, HostEvents, Server};
 use crate::discovery::{self, Announcement};
 use crate::media::backend_for;
+use crate::network;
 use crate::store::ServerStore;
 
 /// After an update, the previous process may hold the port for a few more moments.
@@ -29,6 +30,8 @@ pub struct HostStatus {
     pub port: u16,
     /// What to type on a client of the local network.
     pub local_address: Option<IpAddr>,
+    /// The interface chosen in the settings is gone (cable unplugged, VPN off): no client can connect.
+    pub is_interface_missing: bool,
     pub is_listening: bool,
     /// Why the host does not listen, in English (port taken…).
     pub listen_error: Option<String>,
@@ -94,11 +97,16 @@ impl HostService {
 
     pub fn status(&self) -> HostStatus {
         let config = self.server.config();
+        let interface_addresses = config.interface.as_deref().map(network::addresses_of);
         let listening = self.listening();
         HostStatus {
             name: config.display_name(),
             port: listening.port,
-            local_address: local_address(),
+            local_address: match &interface_addresses {
+                Some(addresses) => addresses.first().copied(),
+                None => local_address(),
+            },
+            is_interface_missing: interface_addresses.is_some_and(|addresses| addresses.is_empty()),
             is_listening: listening.is_listening,
             listen_error: listening.error.clone(),
             session: self.server.active_session(),
@@ -134,7 +142,9 @@ impl HostService {
             self.stop_listening();
             self.listen(port);
         }
-        if (new.announce, new.display_name(), new.port) != (old.announce, old.display_name(), old.port) {
+        if (new.announce, new.display_name(), new.port, &new.interface)
+            != (old.announce, old.display_name(), old.port, &old.interface)
+        {
             self.announce();
         }
         self.events.status_changed();
@@ -168,7 +178,12 @@ impl HostService {
         *announcement = None;
         let config = self.server.config();
         if config.announce {
-            *announcement = discovery::announce(&config.display_name(), &self.server.server_id(), config.port);
+            *announcement = discovery::announce(
+                &config.display_name(),
+                &self.server.server_id(),
+                config.port,
+                config.interface.as_deref(),
+            );
         }
     }
 

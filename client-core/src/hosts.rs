@@ -120,6 +120,7 @@ mod tests {
             address: address.parse().unwrap(),
             version: "0.1.0".into(),
             is_compatible: true,
+            announced: Vec::new(),
         }
     }
 

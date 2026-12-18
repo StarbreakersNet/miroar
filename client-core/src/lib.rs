@@ -15,6 +15,7 @@ pub mod jitter;
 pub mod local_api;
 #[cfg(target_os = "macos")]
 pub mod macos;
+pub mod network;
 pub mod placement;
 pub mod platform;
 pub mod receive_drops;

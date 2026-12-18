@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useAppStore } from "@/stores/app";
 import { clientCore } from "@/utils/clientCore";
 import { pixelRate } from "@/utils/videoFormat";
+import type { NetworkInterface } from "@/types/Network";
 import type { StreamSettings } from "@/types/Video";
 
 const SAVE_DELAY_MS = 400;
@@ -12,6 +13,7 @@ export const useStreamStore = defineStore("stream", () => {
   const appStore = useAppStore();
 
   const settings = ref<StreamSettings>();
+  const networkInterfaces = ref<NetworkInterface[]>([]);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   const exceedsDecoder = computed(() => {
@@ -28,6 +30,10 @@ export const useStreamStore = defineStore("stream", () => {
 
   async function load() {
     settings.value = await clientCore.streamSettings();
+  }
+
+  async function loadNetworkInterfaces() {
+    networkInterfaces.value = await clientCore.networkInterfaces();
   }
 
   function resetFormat() {
@@ -51,5 +57,5 @@ export const useStreamStore = defineStore("stream", () => {
     { deep: true }
   );
 
-  return { settings, exceedsDecoder, load, resetFormat };
+  return { settings, networkInterfaces, exceedsDecoder, load, loadNetworkInterfaces, resetFormat };
 });

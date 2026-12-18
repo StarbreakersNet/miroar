@@ -10,6 +10,7 @@ import type { AppInfo, AppMode, CommandError } from "@/types/App";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStatus } from "@/types/Hosting";
 import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
+import type { NetworkInterface } from "@/types/Network";
 import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
 import type { UpdateInfo, UpdateState } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
@@ -114,6 +115,7 @@ let settings: StreamSettings = {
   },
   audio: true,
   parityPercent: 10,
+  networkInterface: null,
 };
 
 let update: UpdateInfo = {
@@ -336,6 +338,12 @@ function checkUpdate() {
   return update;
 }
 
+const NETWORK_INTERFACES: NetworkInterface[] = [
+  { name: "en0", addresses: ["192.168.1.30", "fd00::30"] },
+  { name: "en5", addresses: ["10.10.0.2"] },
+  { name: "utun3", addresses: ["100.101.102.103"] },
+];
+
 // Host mode
 let hostSettings: HostSettings = {
   name: "",
@@ -343,6 +351,7 @@ let hostSettings: HostSettings = {
   maxBitrateKbps: 1000000,
   audio: true,
   announce: true,
+  interface: null,
   autoUpdate: true,
   testPattern: false,
   startAtLogin: true,
@@ -353,6 +362,7 @@ let hostStatus: HostStatus = {
   name: "LIVING-ROOM",
   port: DEFAULT_PORT,
   localAddress: "192.168.1.20",
+  isInterfaceMissing: false,
   isListening: true,
   listenError: null,
   session: null,
@@ -426,6 +436,8 @@ function handleHost(command: string, args: InvokeArgs | undefined) {
   switch (command) {
     case "host_status":
       return hostStatus;
+    case "host_network_interfaces":
+      return NETWORK_INTERFACES;
     case "host_settings":
       return hostSettings;
     case "save_host_settings":
@@ -468,6 +480,8 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "save_stream_settings":
       settings = (args as { settings: StreamSettings }).settings;
       return null;
+    case "network_interfaces":
+      return NETWORK_INTERFACES;
     case "connect":
       return connect(params.address);
     case "session_state":

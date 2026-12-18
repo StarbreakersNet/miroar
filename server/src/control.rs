@@ -332,9 +332,11 @@ impl Server {
         let on_error = error_handler(writer.clone());
         let socket = || UdpSocket::bind(("0.0.0.0", 0)).map_err(|error| MediaError::Capture(error.to_string()));
         keyframe_requested.store(true, Ordering::Relaxed);
+        let mut video_sender = PacketSender::new(socket()?, udp_peer, cipher.clone());
+        video_sender.pace(stream::pacing_mbps(format.bitrate_kbps));
         let mut workers = stream::spawn_video(
             video,
-            PacketSender::new(socket()?, udp_peer, cipher.clone()),
+            video_sender,
             request.parity_percent,
             keyframe_requested.clone(),
             on_error.clone(),

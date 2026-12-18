@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The host spreads each video frame over time, at one and a half times the bitrate, instead of sending it all at once: a small switch no longer overflows and drops packets, at the cost of about a millisecond of latency at 500 Mbit/s
 - The stream overlay shows the sound on its own line: buffered sound, clock drift, underruns, overflows, losses, and the longest wait between sound arrivals and between client renders
 
 ## [0.1.0] - 2026-12-17

@@ -65,8 +65,12 @@ fn run() -> Result<(), String> {
     let show_pin = Arc::new(|pin: &str| {
         log::warn!("Pairing code to enter on the client: {pin}");
     });
-    let _announcement =
-        config.announce.then(|| discovery::announce(&config.display_name(), store.server_id(), config.port)).flatten();
+    let _announcement = config
+        .announce
+        .then(|| {
+            discovery::announce(&config.display_name(), store.server_id(), config.port, config.interface.as_deref())
+        })
+        .flatten();
     let server = Arc::new(Server::new(config, backend, store, show_pin));
     server.serve(listener).map_err(|error| error.to_string())
 }

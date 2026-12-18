@@ -12,6 +12,7 @@ pub mod discovery;
 pub mod fec;
 pub mod handshake;
 pub mod logs;
+pub mod network;
 pub mod packet;
 pub mod pairing;
 pub mod video;

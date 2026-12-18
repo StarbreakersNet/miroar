@@ -8,6 +8,7 @@ import HInput from "@/components/c/hInput.vue";
 import HInputNumber from "@/components/c/hInputNumber.vue";
 import HSwitch from "@/components/c/hSwitch.vue";
 import LanguageCard from "@/components/LanguageCard.vue";
+import NetworkInterfaceSelect from "@/components/NetworkInterfaceSelect.vue";
 import SettingRow from "@/components/SettingRow.vue";
 import UpdateCard from "@/components/UpdateCard.vue";
 import { useLoader } from "@/composables/useLoader";
@@ -45,6 +46,7 @@ async function saveSettings() {
 
 onMounted(() => {
   void hostingStore.loadSettings();
+  void hostingStore.loadNetworkInterfaces();
 });
 </script>
 
@@ -85,6 +87,12 @@ onMounted(() => {
           </setting-row>
           <setting-row :help="t('hostSettings.announceHelp')" :label="t('hostSettings.announce')">
             <h-switch v-model:value="hostingStore.settings.announce" />
+          </setting-row>
+          <setting-row :help="t('network.hostHelp')" :label="t('network.interface')">
+            <network-interface-select
+              v-model="hostingStore.settings.interface"
+              :interfaces="hostingStore.networkInterfaces"
+              @opened="hostingStore.loadNetworkInterfaces()" />
           </setting-row>
           <setting-row :label="t('hostSettings.startAtLogin')">
             <h-switch v-model:value="hostingStore.settings.startAtLogin" />

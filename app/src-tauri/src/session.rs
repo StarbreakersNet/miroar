@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use miroar_client_core::hosts;
+use miroar_client_core::network;
 use miroar_client_core::platform::{Platform, WindowMode};
 use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, VideoFormat};
 use miroar_client_core::session::{EventHandler, Session, SessionConfig, SessionError, SessionEvent};
@@ -213,8 +214,13 @@ fn connect_blocking(
     options: &WatchOptions,
     app: &AppHandle,
 ) -> Result<ConnectedInfo, CommandError> {
+    let announced = announced_elsewhere(app, address);
+    if let Some(announced) = announced.filter(|announced| is_on_chosen_interface(app, *announced, address)) {
+        log::info!("Trying {announced}, announced on the chosen network interface, before {address}");
+        return connect_to(address, announced, options, app).or_else(|_| connect_to(address, address, options, app));
+    }
     let result = connect_to(address, address, options, app);
-    match (&result, announced_elsewhere(app, address)) {
+    match (&result, announced) {
         (Err(error), Some(announced)) if error.kind() == "unreachable" => {
             log::info!("Host unreachable at {address}, trying the address it announces: {announced}");
             connect_to(address, announced, options, app).or(result)
@@ -235,6 +241,15 @@ fn announced_elsewhere(app: &AppHandle, saved: SocketAddr) -> Option<SocketAddr>
         .into_iter()
         .find(|host| host.server_id == server_id && host.address != saved)
         .map(|host| host.address)
+}
+
+/// Whether `announced` is on the network interface chosen in the settings, and `saved` is not.
+fn is_on_chosen_interface(app: &AppHandle, announced: SocketAddr, saved: SocketAddr) -> bool {
+    let Some(interface) = app.state::<Store>().lock().settings().network_interface else {
+        return false;
+    };
+    let networks = network::ipv4_networks(Some(&interface));
+    network::is_on_network(announced.ip(), &networks) && !network::is_on_network(saved.ip(), &networks)
 }
 
 /// `saved`: the host's entry; `target`: where to reach it. Pairing only at the saved address.
@@ -263,6 +278,7 @@ fn connect_to(
         audio: settings.audio,
         window,
         display,
+        interface: settings.network_interface,
     };
 
     let active = app.state::<ActiveSession>();

@@ -21,6 +21,7 @@ path = "src/main.rs"
 
 [dependencies]
 dirs = "7.0.0"
+if-addrs = "0.15.0"
 log.workspace = true
 mdns-sd.workspace = true
 miroar-logging.workspace = true

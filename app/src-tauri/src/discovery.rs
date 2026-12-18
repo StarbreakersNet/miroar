@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use miroar_client_core::discovery::{DiscoveredHost, Discovery, DiscoveryHandler};
 use miroar_client_core::store::HostEntry;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::commands::Store;
 
 const EVENT_DISCOVERED: &str = "hosts-discovered";
 const EVENT_HOSTS: &str = "hosts-changed";
@@ -12,14 +14,22 @@ const EVENT_HOSTS: &str = "hosts-changed";
 pub struct LocalNetwork(Option<Discovery>);
 
 impl LocalNetwork {
+    /// After the store: the network interface chosen in the settings comes from it.
     pub fn start(app: &AppHandle) -> Self {
+        let interface = app.state::<Store>().lock().settings().network_interface;
         let app = app.clone();
         let on_change: DiscoveryHandler = Arc::new(move |hosts: Vec<DiscoveredHost>| {
             if let Err(error) = app.emit(EVENT_DISCOVERED, &hosts) {
                 log::warn!("Discovered hosts not relayed: {error}");
             }
         });
-        Self(Discovery::start(on_change))
+        Self(Discovery::start(on_change, interface))
+    }
+
+    pub fn set_interface(&self, interface: Option<String>) {
+        if let Some(discovery) = &self.0 {
+            discovery.set_interface(interface);
+        }
     }
 
     pub fn hosts(&self) -> Vec<DiscoveredHost> {

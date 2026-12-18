@@ -45,4 +45,6 @@ export interface StreamSettings {
   window: WindowOptions;
   audio: boolean;
   parityPercent: number;
+  /** `null`: the system's choice */
+  networkInterface: string | null;
 }

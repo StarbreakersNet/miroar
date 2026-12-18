@@ -84,6 +84,11 @@ async function forgetClient(id: string) {
         <dd class="mono">{{ address }}</dd>
       </dl>
       <transition name="fade">
+        <h-text v-if="status.isInterfaceMissing" class="host-status-error" tag="p" type="warning">
+          {{ t("hostStatus.interfaceMissing") }}
+        </h-text>
+      </transition>
+      <transition name="fade">
         <div v-if="status.listenError" class="host-status-error">
           <h-text type="error">{{ t("hostStatus.listenError", { port: status.port }) }}</h-text>
           <h-text class="mono" depth="3">{{ status.listenError }}</h-text>

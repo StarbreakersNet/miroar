@@ -10,6 +10,7 @@ use miroar_client_core::protocol::control::HostStats;
 use miroar_server::check::CheckReport;
 use miroar_server::config::{ServerConfig, computer_name};
 use miroar_server::control::HostEvents;
+use miroar_server::network::{self, NetworkInterface};
 use miroar_server::service::{HostService, HostStatus};
 use miroar_server::store::ServerStore;
 use miroar_update::{State as UpdateState, Updater};
@@ -154,6 +155,8 @@ pub struct HostSettings {
     max_bitrate_kbps: u32,
     audio: bool,
     announce: bool,
+    /// `None`: every network interface.
+    interface: Option<String>,
     auto_update: bool,
     test_pattern: bool,
     start_at_login: bool,
@@ -173,6 +176,7 @@ impl HostSettings {
             test_pattern: self.test_pattern,
             audio: self.audio,
             announce: self.announce,
+            interface: self.interface,
             auto_update: self.auto_update,
             ..current
         }
@@ -187,11 +191,17 @@ fn settings_of(app: &AppHandle, host: &HostState) -> HostSettings {
         max_bitrate_kbps: config.max_bitrate_kbps,
         audio: config.audio,
         announce: config.announce,
+        interface: config.interface,
         auto_update: config.auto_update,
         test_pattern: config.test_pattern,
         start_at_login: app.autolaunch().is_enabled().unwrap_or(false),
         computer_name: computer_name(),
     }
+}
+
+#[tauri::command]
+pub fn host_network_interfaces() -> Vec<NetworkInterface> {
+    network::interfaces()
 }
 
 #[tauri::command]

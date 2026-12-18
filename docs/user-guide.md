@@ -170,19 +170,24 @@ The line under these settings tells what this client's decoder can handle. If a 
 | **Stats over the stream** | Shows the statistics on top of the picture. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 
+### Network
+
+**Network interface**: **Automatic** (default) lets the system choose the way to the host. Pick an interface (a direct cable to the host, a VPN…) to force the stream through it, even when another route exists. The list shows each interface with its addresses; one that has disappeared shows as *missing*. With an interface chosen, a host found on the local network is reached at the address it announces on that interface. The host needs an address reachable through it: otherwise the app says the interface cannot reach the host.
+
 ### Interface
 
 **Language**: **System** (the system language), **Français** or **English**.
 
 ## Host settings
 
-On the host, the **Settings** page of Miroar. Click **Save** to apply them: the port and the visibility change at once, the bitrate and the sound apply to the next stream.
+On the host, the **Settings** page of Miroar. Click **Save** to apply them: the port, the visibility and the network interface change at once, the bitrate and the sound apply to the next stream.
 
 | Setting | Default | What it does |
 |---|---|---|
 | **Name shown to clients** | the computer's name | Name under which clients find the host on the local network. |
 | **Port** | `47300` | TCP port clients connect to. If you change it, allow the new port in the firewall, and add `:port` after the address on a client that types it. |
 | **Visible on the local network** | on | Clients find the host without typing its address. |
+| **Network interface** | Automatic | **Automatic**: clients connect through any interface. Pick one (a direct cable to the client, a VPN…) to accept only the clients that come through it and announce the host only there; the stream leaves by it. If that interface disappears (cable unplugged, VPN off), the Status page says so and no client can connect until it is back or you pick **Automatic**. |
 | **Maximum bitrate** | 1000 Mbit/s | Highest bitrate a client may ask for. |
 | **Computer sound** | on | Sends the computer's sound (what plays on the default output). |
 | **Start at sign-in** | on | Starts Miroar, hidden in the notification area, when you sign in to Windows. |
@@ -225,6 +230,7 @@ The log files are kept one per day:
 3. Check that the network is **private** in Windows and that the firewall allows `miroar` (see [First launch on Windows](#first-launch-on-windows)).
 4. On the client, check System Settings > Privacy & Security > **Local Network**: Miroar must be on.
 5. Over a VPN: the host and the client must see each other's addresses (the VPN must route between them).
+6. If a **Network interface** is chosen on the client or the host, check that the other side has an address reachable through it, or go back to **Automatic**.
 
 ### The window stays black
 

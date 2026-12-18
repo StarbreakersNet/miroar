@@ -1,8 +1,15 @@
-//! macOS network counters: `netstat -s -p udp` and `netstat -i` read without a process.
+//! macOS network: counters (`netstat -s -p udp` and `netstat -i` read without a process), and
+//! sockets held to one interface.
 
 use std::ffi::CStr;
+use std::io;
+use std::net::IpAddr;
+use std::num::NonZeroU32;
 use std::ptr;
 
+use socket2::SockRef;
+
+use crate::network::Binding;
 use crate::receive_drops::ReceiveDrops;
 
 /// Position of `udps_fullsock` in `struct udpstat` (netinet/udp_var.h), whose fields are all `u_int32_t`.
@@ -53,4 +60,15 @@ fn link_drops(entry: &libc::ifaddrs) -> Option<u64> {
     // SAFETY: for an AF_LINK entry, `ifa_data` points to the interface's `if_data`.
     let data = unsafe { &*entry.ifa_data.cast::<libc::if_data>() };
     Some(u64::from(data.ifi_iqdrops) + u64::from(data.ifi_ierrors))
+}
+
+/// `IP_BOUND_IF`: the socket only sends and receives through this interface.
+pub fn hold_to_interface(socket: &SockRef<'_>, binding: Binding) -> io::Result<()> {
+    let Some(index) = binding.index.and_then(NonZeroU32::new) else {
+        return Ok(());
+    };
+    match binding.address {
+        IpAddr::V4(_) => socket.bind_device_by_index_v4(Some(index)),
+        IpAddr::V6(_) => socket.bind_device_by_index_v6(Some(index)),
+    }
 }

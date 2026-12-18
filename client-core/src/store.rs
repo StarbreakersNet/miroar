@@ -45,7 +45,7 @@ struct StoredState {
 }
 
 /// Stream settings chosen in the app, requested from the server on every connection.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StreamSettings {
     pub format: VideoFormat,
@@ -53,6 +53,9 @@ pub struct StreamSettings {
     pub audio: bool,
     /// Correction packets added to each frame, as a % of its data packets.
     pub parity_percent: u8,
+    /// [`NetworkInterface::name`](crate::network::NetworkInterface) to watch through; `None`: the
+    /// system's choice.
+    pub network_interface: Option<String>,
 }
 
 impl Default for StreamSettings {
@@ -68,6 +71,7 @@ impl Default for StreamSettings {
             },
             audio: true,
             parity_percent: 10,
+            network_interface: None,
         }
     }
 }
@@ -219,7 +223,7 @@ impl ClientStore {
     }
 
     pub fn settings(&self) -> StreamSettings {
-        self.state.settings
+        self.state.settings.clone()
     }
 
     pub fn save_settings(&mut self, settings: StreamSettings) {

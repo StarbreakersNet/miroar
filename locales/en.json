@@ -85,10 +85,21 @@
         "native": "One host pixel per screen pixel, no scaling. The edges are cut off if the picture is larger than the window."
       }
     },
+    "network": {
+      "title": "Network",
+      "interface": "Network interface",
+      "automatic": "Automatic",
+      "interfaceOption": "{name} ({addresses})",
+      "noAddress": "no address",
+      "interfaceMissing": "{name} (missing)",
+      "clientHelp": "Where the stream goes through. Automatic follows the system's route; pick a direct cable to the host or a VPN to force it. The host needs an address reachable through this interface.",
+      "hostHelp": "Only accepts clients that come through this interface, and only announces itself on it. Automatic: every interface."
+    },
     "errors": {
       "invalidAddress": "Invalid address: \"{address}\"",
       "unknown": "Unexpected error with \"{address}\"",
       "unreachable": "Can't reach \"{address}\": is the Miroar server running?",
+      "interfaceMissing": "The network interface chosen in the settings cannot reach \"{address}\" (missing, or no address of that kind): pick another one, or Automatic",
       "wrongPin": "Wrong code",
       "pairingLocked": "\"{address}\" is not accepting pairing right now (too many wrong codes, or another pairing in progress): try again in a few minutes",
       "notPaired": "This client is no longer paired with \"{address}\": try again to pair it",
@@ -233,6 +244,7 @@
     "hostStatus": {
       "address": "Address to type on the client",
       "addressUnknown": "Unknown (no network?)",
+      "interfaceMissing": "The network interface chosen in the settings is missing (cable unplugged, VPN off?): no client can connect.",
       "listening": "Ready",
       "notListening": "Not listening",
       "starting": "Starting…",

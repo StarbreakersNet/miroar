@@ -2293,6 +2293,7 @@ name = "miroar-server"
 version = "0.1.0"
 dependencies = [
  "dirs 7.0.0",
+ "if-addrs",
  "log",
  "mdns-sd",
  "miroar-logging",

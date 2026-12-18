@@ -1,6 +1,6 @@
 //! Announces the host on the local network (mDNS), so that clients list it without an address to type.
 
-use mdns_sd::{ServiceDaemon, ServiceInfo};
+use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use miroar_protocol::PROTOCOL_VERSION;
 use miroar_protocol::discovery::{self, KEY_ID, KEY_NAME, KEY_PROTOCOL, KEY_VERSION, SERVICE_TYPE};
 
@@ -15,10 +15,21 @@ impl Drop for Announcement {
     }
 }
 
-/// `None` when the network refuses: clients can still add the host by its address.
-pub fn announce(name: &str, server_id: &str, port: u16) -> Option<Announcement> {
+/// `None` when the network refuses: clients can still add the host by its address. With an
+/// `interface`, only its addresses are announced, and only on it.
+pub fn announce(name: &str, server_id: &str, port: u16, interface: Option<&str>) -> Option<Announcement> {
     let daemon =
         ServiceDaemon::new().inspect_err(|error| log::warn!("Automatic discovery unavailable: {error}")).ok()?;
+    if let Some(interface) = interface {
+        let limited = daemon
+            .disable_interface(IfKind::All)
+            .and_then(|()| daemon.enable_interface(IfKind::Name(interface.to_owned())));
+        if let Err(error) = limited {
+            log::warn!("Cannot limit the announcement to interface {interface:?}: {error}");
+            let _ = daemon.shutdown();
+            return None;
+        }
+    }
     let host_name = format!("{}.local.", discovery::dns_label(&computer_label(name), "miroar-host"));
     let properties = [
         (KEY_ID, server_id.to_owned()),

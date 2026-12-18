@@ -22,6 +22,11 @@ use crate::network;
 /// Longest wait for a frame or an audio packet before checking for a stop again.
 const POLL: Duration = Duration::from_millis(100);
 const NETWORK_REPORT_INTERVAL: Duration = Duration::from_secs(10);
+/// A frame leaves in slices of this length, each holding at most the pacing rate's worth.
+const PACING_SLOT: Duration = Duration::from_millis(1);
+/// Pacing rate: one and a half times the video bitrate, never under this floor, so that a
+/// keyframe does not take tens of milliseconds at a low bitrate.
+const MIN_PACING_MBPS: u64 = 300;
 
 pub struct PacketSender {
     cipher: PacketCipher,
@@ -29,6 +34,7 @@ pub struct PacketSender {
     datagram: Vec<u8>,
     previous: Vec<u8>,
     batch: DatagramBatch,
+    pacing: Option<Pacing>,
 }
 
 impl PacketSender {
@@ -41,15 +47,33 @@ impl PacketSender {
             datagram: Vec::with_capacity(MAX_DATAGRAM_LEN),
             previous: Vec::with_capacity(MAX_DATAGRAM_LEN),
             batch,
+            pacing: None,
         }
+    }
+
+    /// Spreads each frame at `mbps`: a small switch buffer overflows when a whole
+    /// frame of several hundred KB arrives at line rate, and drops datagrams at random.
+    pub fn pace(&mut self, mbps: u64) {
+        let slot_bytes = (mbps * 1_000_000 / 8) as f64 * PACING_SLOT.as_secs_f64();
+        log::info!("Video paced at {mbps} Mbit/s, {} KB per slice", (slot_bytes / 1000.0).round());
+        self.pacing = Some(Pacing { slot_bytes: slot_bytes as usize, in_slot: 0, slot_end: Instant::now() });
     }
 
     /// Sends a frame (or an audio packet); returns the number of datagrams.
     pub fn send(&mut self, frame: FrameInfo, data: &[u8], parity_percent: u8) -> io::Result<usize> {
         let encoded = self.fec.encode(frame, data, parity_percent).map_err(io::Error::other)?;
+        if let Some(pacing) = &mut self.pacing {
+            pacing.start_frame();
+        }
         for (header, shard) in encoded.shards() {
             self.cipher.seal_datagram(&header, shard, &mut self.datagram);
             self.batch.push(&self.datagram)?;
+            if let Some(pacing) = &mut self.pacing
+                && pacing.is_slot_full(self.datagram.len())
+            {
+                self.batch.flush()?;
+                pacing.wait_next_slot();
+            }
         }
         self.batch.flush()?;
         Ok(encoded.len())
@@ -74,6 +98,39 @@ impl PacketSender {
         self.previous.clone_from(&self.datagram);
         Ok(())
     }
+}
+
+/// Slices of [`PACING_SLOT`] on a fixed schedule: a late wake-up is made up by the next slices.
+struct Pacing {
+    slot_bytes: usize,
+    in_slot: usize,
+    slot_end: Instant,
+}
+
+impl Pacing {
+    fn start_frame(&mut self) {
+        self.in_slot = 0;
+        self.slot_end = Instant::now() + PACING_SLOT;
+    }
+
+    fn is_slot_full(&mut self, datagram_len: usize) -> bool {
+        self.in_slot += datagram_len;
+        self.in_slot >= self.slot_bytes
+    }
+
+    fn wait_next_slot(&mut self) {
+        let now = Instant::now();
+        if let Some(wait) = self.slot_end.checked_duration_since(now) {
+            thread::sleep(wait);
+        }
+        self.slot_end = (self.slot_end + PACING_SLOT).max(now);
+        self.in_slot = 0;
+    }
+}
+
+/// Rate at which video leaves the host, from its bitrate.
+pub fn pacing_mbps(bitrate_kbps: u32) -> u64 {
+    (u64::from(bitrate_kbps) * 3 / 2 / 1000).max(MIN_PACING_MBPS)
 }
 
 /// A batched send stays under 64 KB, the systems' UDP segmentation limit.
@@ -509,6 +566,25 @@ mod tests {
         let audio = FrameInfo { kind: PacketKind::Audio, frame_index: 0, capture_time_us: 6, is_keyframe: false };
         assert_eq!(sender.send(audio, &[1, 2, 3, 4], 0).unwrap(), 1);
         assert_eq!(receive_frame(&receiver, &cipher, 1), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn paced_frame_is_spread_and_arrives_whole() {
+        let cipher = PacketCipher::new(&[7; 32]);
+        let (receiver, mut sender) = loopback(&cipher);
+        sender.pace(300);
+        let data: Vec<u8> = (0..400_000u32).map(|value| (value * 3) as u8).collect();
+        let frame = FrameInfo { kind: PacketKind::Video, frame_index: 2, capture_time_us: 5, is_keyframe: false };
+        let start = Instant::now();
+        let sent = sender.send(frame, &data, 0).unwrap();
+        assert!(start.elapsed() >= Duration::from_millis(9), "{:?}", start.elapsed());
+        assert_eq!(receive_frame(&receiver, &cipher, sent), data);
+    }
+
+    #[test]
+    fn pacing_follows_the_bitrate_above_a_floor() {
+        assert_eq!(pacing_mbps(500_000), 750);
+        assert_eq!(pacing_mbps(20_000), MIN_PACING_MBPS);
     }
 
     #[test]

@@ -30,7 +30,7 @@ use serde::Serialize;
 use crate::capabilities;
 use crate::clock::ClockSync;
 use crate::network::{self, Binding};
-use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
+use crate::platform::{self, AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
 use crate::receive_drops::{self, ReceiveDrops};
 use crate::recovery::{FrameRecovery, Request};
 use crate::stats::{AudioStats, StatsWindow, StreamStats};
@@ -50,6 +50,9 @@ const UDP_BUFFER: usize = 2048;
 /// Beyond `kern.ipc.maxsockbuf` (8 MB by default), it refuses.
 const SOCKET_BUFFER_SIZES: [usize; 4] = [7 << 20, 4 << 20, 2 << 20, 1 << 20];
 const LOSS_REPORT_INTERVAL: Duration = Duration::from_secs(10);
+/// Sound packets arrive every 5 ms: a longer wait than this is logged, with where it came from.
+const AUDIO_GAP_REPORTED: Duration = Duration::from_millis(30);
+const AUDIO_GAP_REPORT_INTERVAL: Duration = Duration::from_secs(1);
 
 pub struct SessionConfig {
     pub address: SocketAddr,
@@ -283,6 +286,7 @@ impl Session {
             last_keyframe_request: None,
             recovery: FrameRecovery::new(can_invalidate_frames),
             loss_report: LossReport::new(Instant::now()),
+            audio_gaps: AudioGaps::default(),
             last_publish: Instant::now(),
         };
         let threads = vec![
@@ -441,18 +445,22 @@ struct MediaReceiver {
     last_keyframe_request: Option<Instant>,
     recovery: FrameRecovery,
     loss_report: LossReport,
+    audio_gaps: AudioGaps,
     last_publish: Instant,
 }
 
 impl MediaReceiver {
     fn run(mut self) {
+        platform::raise_thread_priority();
         let mut buffer = [0u8; UDP_BUFFER];
         let mut window = StatsWindow::new(Instant::now());
         while !self.shared.is_stopped() {
             if self.video.is_closed() {
                 return self.shared.end(EndReason::WindowClosed);
             }
-            match self.socket.recv(&mut buffer) {
+            let received = self.socket.recv(&mut buffer);
+            let start = Instant::now();
+            match received {
                 Ok(len) => self.handle_datagram(&mut buffer[..len], &mut window),
                 Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
                 Err(error) => return self.shared.end(EndReason::NetworkError { detail: error.to_string() }),
@@ -460,6 +468,7 @@ impl MediaReceiver {
             if let Some(stats) = window.take(Instant::now()) {
                 self.publish(stats);
             }
+            self.audio_gaps.handled(start.elapsed());
         }
     }
 
@@ -476,11 +485,14 @@ impl MediaReceiver {
                 if let Some(frame) = complete {
                     let age = self.capture_age_us(frame.capture_time_us);
                     window.record_frame(frame.data.len(), age);
-                    self.show(&frame);
+                    self.audio_gaps.video_arrived(age);
+                    self.show(frame);
                 }
             }
             PacketKind::Audio => {
                 if let Some(frame) = self.audio_assembler.push(&header, payload) {
+                    let age = self.capture_age_us(frame.capture_time_us);
+                    self.audio_gaps.audio_arrived(Instant::now(), age);
                     self.play(&frame);
                 }
             }
@@ -491,20 +503,21 @@ impl MediaReceiver {
         self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).age_us(capture_time_us, now_us())
     }
 
-    fn show(&mut self, frame: &CompleteFrame) {
+    fn show(&mut self, frame: CompleteFrame) {
         if !self.recovery.accepts(frame.frame_index, frame.is_keyframe, frame.is_recovery) {
             if self.recovery.needs_keyframe(Instant::now()) {
                 self.request_keyframe();
             }
             return;
         }
+        let frame_index = frame.frame_index;
         match self.video.submit(frame) {
             Ok(()) => {}
             Err(OutputError::NeedKeyframe) => {
                 self.recovery.decoder_failed();
                 self.request_keyframe();
             }
-            Err(OutputError::Failed(detail)) => log::warn!("Frame {}: {detail}", frame.frame_index),
+            Err(OutputError::Failed(detail)) => log::warn!("Frame {frame_index}: {detail}"),
         }
     }
 
@@ -619,4 +632,49 @@ impl LossReport {
             *self = Self { started: now, video_shards, audio_packets, drops };
         }
     }
+}
+
+/// Logs each long wait between two sound packets with what tells where they were held: a packet
+/// captured long before it arrived while video kept arriving fresh was held by the host's sound
+/// path; both old means the whole stream was, and the receive loop's longest stall says whether
+/// the client was the one holding it.
+#[derive(Default)]
+struct AudioGaps {
+    last_arrival: Option<Instant>,
+    last_report: Option<Instant>,
+    longest_handling: Duration,
+    video_age_us: Option<i64>,
+}
+
+impl AudioGaps {
+    fn handled(&mut self, length: Duration) {
+        self.longest_handling = self.longest_handling.max(length);
+    }
+
+    fn video_arrived(&mut self, age_us: Option<i64>) {
+        self.video_age_us = age_us;
+    }
+
+    fn audio_arrived(&mut self, now: Instant, age_us: Option<i64>) {
+        let gap = self.last_arrival.replace(now).map(|last| now.duration_since(last));
+        let is_due = self.last_report.is_none_or(|last| now.duration_since(last) >= AUDIO_GAP_REPORT_INTERVAL);
+        if let Some(gap) = gap
+            && gap >= AUDIO_GAP_REPORTED
+            && is_due
+        {
+            self.last_report = Some(now);
+            log::info!(
+                "Sound packet arrived {:.1} ms after the previous one, {} after its capture (last video frame: {}); longest receive loop stall {:.1} ms",
+                gap.as_secs_f64() * 1000.0,
+                age_text(age_us),
+                age_text(self.video_age_us),
+                self.longest_handling.as_secs_f64() * 1000.0
+            );
+        }
+        self.longest_handling = Duration::ZERO;
+    }
+}
+
+fn age_text(age_us: Option<i64>) -> String {
+    age_us.map_or_else(|| "unknown".to_owned(), |age| format!("{:.1} ms", age as f64 / 1000.0))
 }

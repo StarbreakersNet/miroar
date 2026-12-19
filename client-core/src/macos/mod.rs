@@ -44,6 +44,15 @@ impl Platform for MacPlatform {
     }
 }
 
+/// The QoS class of the UI's own work: the system schedules it first, on performance cores.
+pub fn raise_thread_priority() {
+    // SAFETY: changes only the calling thread's QoS class; no pointer involved.
+    let status = unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INTERACTIVE, 0) };
+    if status != 0 {
+        log::warn!("Thread priority refused: error {status}");
+    }
+}
+
 /// What this Mac's decoder can do.
 ///
 /// Apple chips (M1 and later) decode 10-bit HEVC 4:4:4 (RExt profile) in hardware;

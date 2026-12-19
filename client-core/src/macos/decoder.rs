@@ -42,6 +42,17 @@ struct Shared {
     has_failed: AtomicBool,
 }
 
+pub struct DecodeCounts(Arc<Shared>);
+
+impl DecodeCounts {
+    /// Frames decoded since the last call, and average time between submission to the decoder and output.
+    pub fn take(&self) -> (u64, Option<f64>) {
+        let count = self.0.decoded.swap(0, Ordering::AcqRel);
+        let total = self.0.decode_us.swap(0, Ordering::AcqRel);
+        (count, (count > 0).then(|| total as f64 / count as f64 / 1000.0))
+    }
+}
+
 pub struct Decoder {
     shared: Arc<Shared>,
     pixel_format: u32,
@@ -94,11 +105,9 @@ impl Decoder {
         }
     }
 
-    /// Frames decoded since the last call, and average time between submission to the decoder and output.
-    pub fn take_counts(&self) -> (u64, Option<f64>) {
-        let count = self.shared.decoded.swap(0, Ordering::AcqRel);
-        let total = self.shared.decode_us.swap(0, Ordering::AcqRel);
-        (count, (count > 0).then(|| total as f64 / count as f64 / 1000.0))
+    /// What the decoder outputs, readable from another thread.
+    pub fn counts(&self) -> DecodeCounts {
+        DecodeCounts(self.shared.clone())
     }
 
     fn update_session(&mut self, data: &[u8]) -> Result<(), OutputError> {

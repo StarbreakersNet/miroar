@@ -68,8 +68,12 @@ pub fn install(program: Program, archive: &Path, work: &Path) -> Result<PathBuf,
 pub fn relaunch(target: &Path, args: &[std::ffi::OsString]) -> std::io::Result<()> {
     if target.extension().is_some_and(|ext| ext == "app") {
         // `open` only brings the app to the front while the old one is still running.
-        let script = "sleep 1; /usr/bin/open \"$0\"";
-        std::process::Command::new("/bin/sh").arg("-c").arg(script).arg(target).spawn().map(drop)
+        let script = if args.is_empty() {
+            "sleep 1; /usr/bin/open \"$0\""
+        } else {
+            "sleep 1; /usr/bin/open \"$0\" --args \"$@\""
+        };
+        std::process::Command::new("/bin/sh").arg("-c").arg(script).arg(target).args(args).spawn().map(drop)
     } else {
         std::process::Command::new(target).args(args).spawn().map(drop)
     }

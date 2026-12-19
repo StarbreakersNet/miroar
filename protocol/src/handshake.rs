@@ -79,6 +79,7 @@ pub fn client_handshake<S: Read + Write>(
         protocol_version: PROTOCOL_VERSION,
         client_id: me.id.clone(),
         client_name: me.name.clone(),
+        can_follow_host_update: true,
     })?;
     let (server, is_paired) = match channel.recv::<ServerMessage>()? {
         ServerMessage::Hello { protocol_version, server_id, server_name, is_paired } => {
@@ -160,6 +161,8 @@ pub trait PairingStore {
 pub struct ServerOutcome {
     pub client: Identity,
     pub keys: SessionKeys,
+    /// The client understands [`ServerMessage::HostUpdate`].
+    pub can_follow_host_update: bool,
 }
 
 /// Server side. `show_pin` shows the pairing code to the host's user.
@@ -170,12 +173,12 @@ pub fn server_handshake<S: Read + Write>(
     limiter: &PairingLimiter,
     show_pin: &mut dyn FnMut(&str),
 ) -> Result<ServerOutcome, HandshakeError> {
-    let client = match channel.recv::<ClientMessage>()? {
-        ClientMessage::Hello { protocol_version, client_id, client_name } => {
+    let (client, can_follow_host_update) = match channel.recv::<ClientMessage>()? {
+        ClientMessage::Hello { protocol_version, client_id, client_name, can_follow_host_update } => {
             if protocol_version != PROTOCOL_VERSION {
                 return Err(refuse(channel, ErrorKind::VersionMismatch));
             }
-            Identity { id: client_id, name: client_name }
+            (Identity { id: client_id, name: client_name }, can_follow_host_update)
         }
         _ => return Err(HandshakeError::Unexpected),
     };
@@ -214,7 +217,7 @@ pub fn server_handshake<S: Read + Write>(
     channel.send(&ServerMessage::AuthOk)?;
     let keys = crypto::derive_session_keys(&secret, &client_nonce, &server_nonce);
     channel.secure(&keys.server_to_client, &keys.client_to_server);
-    Ok(ServerOutcome { client, keys })
+    Ok(ServerOutcome { client, keys, can_follow_host_update })
 }
 
 fn pair_server<S: Read + Write>(

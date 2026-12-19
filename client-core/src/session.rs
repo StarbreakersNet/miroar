@@ -10,13 +10,14 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::{AudioFormat, decode_pcm};
 use miroar_protocol::control::{
-    Channel, ChannelReader, ChannelWriter, ClientMessage, ErrorKind, HostStats, ServerMessage, StreamRequest,
+    Channel, ChannelReader, ChannelWriter, ClientMessage, ErrorKind, HostStats, HostUpdate, HostUpdateState,
+    ServerMessage, StreamRequest,
 };
 use miroar_protocol::crypto::{Key, PacketCipher};
 use miroar_protocol::fec::{CompleteFrame, FrameAssembler};
@@ -84,13 +85,23 @@ pub enum EndReason {
     NetworkError {
         detail: String,
     },
+    /// The host restarts to install the update this client asked for.
+    HostUpdating,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SessionEvent {
-    Stats { stats: Box<StreamStats> },
-    Ended { end: EndReason },
+    Stats {
+        stats: Box<StreamStats>,
+    },
+    /// The host's own update changed; never sent by a host older than this message.
+    HostUpdate {
+        update: HostUpdate,
+    },
+    Ended {
+        end: EndReason,
+    },
 }
 
 pub type EventHandler = Arc<dyn Fn(SessionEvent) + Send + Sync>;
@@ -168,6 +179,10 @@ struct Shared {
     /// One host log read at a time: its reply comes through the control thread.
     log_query: Mutex<()>,
     log_reply: Mutex<Option<SyncSender<LogPage>>>,
+    /// `None` while the host has said nothing: it cannot update from here.
+    host_update: Mutex<Option<HostUpdate>>,
+    /// The host is installing the update asked for: its departure is expected.
+    is_host_updating: AtomicBool,
 }
 
 impl Shared {
@@ -178,8 +193,12 @@ impl Shared {
     /// Stops the session; only the first call is announced.
     fn end(&self, reason: EndReason) {
         self.stop.store(true, Ordering::Relaxed);
+        let is_lost =
+            matches!(reason, EndReason::ServerClosed | EndReason::NetworkError { .. } | EndReason::ServerError { .. });
+        let reason =
+            if is_lost && self.is_host_updating.load(Ordering::Acquire) { EndReason::HostUpdating } else { reason };
         if !self.has_ended.swap(true, Ordering::AcqRel) {
-            if reason != EndReason::ServerClosed {
+            if !matches!(reason, EndReason::ServerClosed | EndReason::HostUpdating) {
                 let _ = self.send(&ClientMessage::Stop);
             }
             let _ = self.control.shutdown(Shutdown::Both);
@@ -189,6 +208,28 @@ impl Shared {
 
     fn is_stopped(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
+    }
+
+    fn host_update(&self) -> MutexGuard<'_, Option<HostUpdate>> {
+        self.host_update.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn receive_host_update(&self, update: HostUpdate) {
+        match update.state {
+            HostUpdateState::Installing { .. } => self.is_host_updating.store(true, Ordering::Release),
+            HostUpdateState::Failed { .. } => self.is_host_updating.store(false, Ordering::Release),
+            _ => {}
+        }
+        *self.host_update() = Some(update.clone());
+        (self.on_event)(SessionEvent::HostUpdate { update });
+    }
+
+    /// Only to a host that told its update state: an older one would end the session.
+    fn send_update_request(&self, message: &ClientMessage) -> io::Result<()> {
+        if self.host_update().is_none() {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "this host cannot update from the client"));
+        }
+        self.send(message)
     }
 }
 
@@ -270,6 +311,8 @@ impl Session {
             host_stats: Mutex::new(None),
             log_query: Mutex::new(()),
             log_reply: Mutex::new(None),
+            host_update: Mutex::new(None),
+            is_host_updating: AtomicBool::new(false),
         });
         let receiver = MediaReceiver {
             shared: shared.clone(),
@@ -319,6 +362,27 @@ impl Session {
         *self.shared.log_reply.lock().unwrap_or_else(|e| e.into_inner()) = Some(reply);
         self.shared.send(&ClientMessage::ReadLogs { query })?;
         page.recv_timeout(LOG_REPLY_TIMEOUT).map_err(|_| io::Error::from(io::ErrorKind::TimedOut))
+    }
+
+    /// The host's last update state; `None` for a host that cannot update from the client.
+    pub fn host_update(&self) -> Option<HostUpdate> {
+        self.shared.host_update().clone()
+    }
+
+    /// The host looks for a new version; its state comes back as [`SessionEvent::HostUpdate`].
+    pub fn check_host_update(&self) -> io::Result<()> {
+        self.shared.send_update_request(&ClientMessage::CheckHostUpdate)
+    }
+
+    /// The host installs its ready version and restarts: the session then ends with
+    /// [`EndReason::HostUpdating`], unless the install fails ([`HostUpdateState::Failed`]).
+    pub fn install_host_update(&self) -> io::Result<()> {
+        self.shared.is_host_updating.store(true, Ordering::Release);
+        let sent = self.shared.send_update_request(&ClientMessage::InstallHostUpdate);
+        if sent.is_err() {
+            self.shared.is_host_updating.store(false, Ordering::Release);
+        }
+        sent
     }
 
     pub fn stop(self) {
@@ -398,6 +462,7 @@ fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream
                         let _ = reply.try_send(page);
                     }
                 }
+                Ok(ServerMessage::HostUpdate { update }) => shared.receive_host_update(update),
                 Ok(ServerMessage::Error { kind }) => return shared.end(EndReason::ServerError { kind }),
                 Ok(_) => {}
                 Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {

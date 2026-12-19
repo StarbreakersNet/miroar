@@ -6,9 +6,11 @@ import HCard from "@/components/c/hCard.vue";
 import HFlex from "@/components/c/hFlex.vue";
 import HTag from "@/components/c/hTag.vue";
 import HText from "@/components/c/hText.vue";
+import HostUpdateLine from "@/components/HostUpdateLine.vue";
 import { useLoader } from "@/composables/useLoader";
 import { useSessionStore } from "@/stores/session";
 import { formatEncoder, formatSummary, isExperimental, statsRows } from "@/utils/sessionStats";
+import { isHostUpdateNews } from "@/utils/updateStatus";
 
 const sessionStore = useSessionStore();
 const stopping = useLoader();
@@ -20,6 +22,9 @@ const summary = computed(() =>
 const rows = computed(() => (sessionStore.stats ? statsRows(sessionStore.stats) : []));
 const encoder = computed(() => sessionStore.connected?.encoder ?? null);
 const limits = computed(() => sessionStore.connected?.limits ?? []);
+const hasHostUpdateNews = computed(() =>
+  sessionStore.hostUpdate ? isHostUpdateNews(sessionStore.hostUpdate) : false
+);
 
 async function stopWatching() {
   await stopping.run(() => sessionStore.disconnect());
@@ -55,6 +60,11 @@ async function stopWatching() {
         </li>
       </ul>
     </div>
+    <transition name="fade">
+      <div v-if="hasHostUpdateNews" class="session-host-update">
+        <host-update-line />
+      </div>
+    </transition>
     <template #action>
       <h-flex justify="end">
         <h-button :loading="stopping.loading" type="primary" @click="stopWatching()">
@@ -80,6 +90,10 @@ async function stopWatching() {
 .session-encoder,
 .session-limits {
   margin-top: 12px;
+}
+
+.session-host-update {
+  padding-top: 12px;
 }
 
 .session-limits ul {

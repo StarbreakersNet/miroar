@@ -15,10 +15,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use miroar_client_core::protocol::control::HostStats;
+use miroar_client_core::protocol::control::{HostStats, HostUpdate};
 use miroar_client_core::protocol::logs::{LogPage, LogQuery};
 use miroar_server::config::{HostPaths, ServerConfig, computer_name};
-use miroar_server::control::HostEvents;
+use miroar_server::control::{HostEvents, HostUpdates};
 use miroar_server::network::{self, NetworkInterface};
 use miroar_server::service::{HostService, HostStatus};
 use miroar_server::store::ServerStore;
@@ -226,6 +226,8 @@ fn start_local(app: &App, events: Arc<WindowEvents>) -> Result<Arc<HostService>,
     let service = HostService::start(config, config_path, store, events)?;
     keep_start_at_login(is_first_run);
     let updater = app.state::<update::AppUpdater>().updater();
+    let updates = LocalUpdates { app: app.handle().clone(), updater: updater.clone() };
+    service.server().set_updates(Arc::new(updates));
     start_auto_install(app.handle().clone(), service.clone(), updater);
     Ok(service)
 }
@@ -269,17 +271,37 @@ fn start_auto_install(app: AppHandle, service: Arc<HostService>, updater: Arc<Up
 
 /// The host must already be reserved (`Server::reserve`): no client arrives during the install.
 pub fn install_update(app: &AppHandle, service: &HostService, updater: &Updater) -> Result<(), CommandError> {
-    match updater.install() {
-        Ok(target) => {
-            let is_visible = app.get_webview_window("main").and_then(|window| window.is_visible().ok());
-            let args = if is_visible == Some(true) { vec![] } else { vec![HIDDEN_ARG.into()] };
-            update::relaunch(app, target, args);
-            Ok(())
-        }
-        Err(error) => {
-            service.server().end_reservation();
-            Err(CommandError::new("updateFailed", error))
-        }
+    install_and_relaunch(app, updater).map_err(|error| {
+        service.server().end_reservation();
+        CommandError::new("updateFailed", error)
+    })
+}
+
+fn install_and_relaunch(app: &AppHandle, updater: &Updater) -> Result<(), miroar_update::Error> {
+    let target = updater.install()?;
+    let is_visible = app.get_webview_window("main").and_then(|window| window.is_visible().ok());
+    let args = if is_visible == Some(true) { vec![] } else { vec![HIDDEN_ARG.into()] };
+    update::relaunch(app, target, args);
+    Ok(())
+}
+
+/// The update asked by the watching client: its session keeps the host reserved until the restart.
+struct LocalUpdates {
+    app: AppHandle,
+    updater: Arc<Updater>,
+}
+
+impl HostUpdates for LocalUpdates {
+    fn state(&self) -> HostUpdate {
+        update::host_update(&self.updater.info())
+    }
+
+    fn check(&self) {
+        self.updater.check_in_background();
+    }
+
+    fn install(&self) -> Result<(), String> {
+        install_and_relaunch(&self.app, &self.updater).map_err(|error| error.to_string())
     }
 }
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { downloadPercent, isUpdateBusy, updateStatus } from "@/utils/updateStatus";
+import {
+  downloadPercent,
+  hostUpdateStatus,
+  isHostUpdateNews,
+  isUpdateBusy,
+  updateStatus,
+} from "@/utils/updateStatus";
 import type { UpdateInfo, UpdateState } from "@/types/Update";
 
 function info(state: UpdateState): UpdateInfo {
@@ -33,5 +39,26 @@ describe("update status", () => {
   it("blocks a new check while work is in progress", () => {
     expect(isUpdateBusy(info({ state: "checking" }))).toBe(true);
     expect(isUpdateBusy(info({ state: "upToDate" }))).toBe(false);
+  });
+});
+
+describe("host update status", () => {
+  it("gives the host's version and progress", () => {
+    const status = hostUpdateStatus({
+      current: "0.3.1",
+      state: { state: "downloading", version: "0.4.0", percent: 40 },
+    });
+    expect(status).toEqual({
+      key: "update.host.status.downloading",
+      params: { version: "0.4.0", percent: 40 },
+    });
+  });
+
+  it("shows beside the stream only what needs attention", () => {
+    expect(isHostUpdateNews({ current: "0.3.1", state: { state: "upToDate" } })).toBe(false);
+    expect(
+      isHostUpdateNews({ current: "0.3.1", state: { state: "ready", version: "0.4.0" } })
+    ).toBe(true);
+    expect(isHostUpdateNews({ current: "0.3.1", state: { state: "unknown" } })).toBe(false);
   });
 });

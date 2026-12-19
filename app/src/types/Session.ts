@@ -1,4 +1,5 @@
 import type { CommandError } from "@/types/App";
+import type { HostUpdate } from "@/types/Update";
 import type { VideoFormat } from "@/types/Video";
 
 export interface StreamStats {
@@ -44,7 +45,8 @@ export type EndReason =
   | { reason: "serverClosed" }
   | { reason: "serverError"; kind: string }
   | { reason: "windowClosed" }
-  | { reason: "networkError"; detail: string };
+  | { reason: "networkError"; detail: string }
+  | { reason: "hostUpdating" };
 
 export type SessionEvent =
   { type: "stats"; stats: StreamStats } | { type: "ended"; end: EndReason };
@@ -79,6 +81,12 @@ export interface ConnectedInfo {
   limits: FormatLimit[];
 }
 
+/** A host restarting after the update this client asked for: it is watched again once back. */
+export interface Reconnecting {
+  address: string;
+  hostName: string;
+}
+
 export interface PinRequest {
   address: string;
   hostName: string;
@@ -89,6 +97,9 @@ export interface SessionState {
   connecting: string | null;
   connected: ConnectedInfo | null;
   pinRequest: PinRequest | null;
+  /** Absent for a host that cannot update from the client. */
+  hostUpdate?: HostUpdate | null;
+  reconnecting?: Reconnecting | null;
 }
 
 export interface SessionFailure {

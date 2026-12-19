@@ -6,7 +6,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use miroar_update::{Program, State as UpdateState, Updater};
+use miroar_client_core::protocol::control::{HostUpdate, HostUpdateState};
+use miroar_update::{Info, Program, State as UpdateState, Updater};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -25,6 +26,7 @@ impl AppUpdater {
         let app = app.clone();
         updater.set_listener(Box::new(move |info| {
             let _ = app.emit(EVENT_STATE, info);
+            crate::host_update::ask_host_to_check(&app);
         }));
         updater.cleanup();
         if is_checking && !cfg!(debug_assertions) {
@@ -63,6 +65,31 @@ pub fn relaunch(app: &AppHandle, target: PathBuf, args: Vec<OsString>) {
     }
 }
 
+/// What a watching client shows of the host's update.
+pub fn host_update(info: &Info) -> HostUpdate {
+    let state = match &info.state {
+        UpdateState::Idle => HostUpdateState::Idle,
+        UpdateState::Checking => HostUpdateState::Checking,
+        UpdateState::UpToDate => HostUpdateState::UpToDate,
+        UpdateState::Available { version, .. } => HostUpdateState::Available { version: version.clone() },
+        UpdateState::Downloading { version, done, total, .. } => {
+            HostUpdateState::Downloading { version: version.clone(), percent: percent(*done, *total) }
+        }
+        UpdateState::Ready { version, .. } => HostUpdateState::Ready { version: version.clone() },
+        UpdateState::Installing { version } => HostUpdateState::Installing { version: version.clone() },
+        UpdateState::Failed { error } => HostUpdateState::Failed { kind: error_code(error.kind) },
+    };
+    HostUpdate { current: info.current.to_owned(), state }
+}
+
+fn percent(done: u64, total: u64) -> u8 {
+    (done.min(total) * 100).checked_div(total).map_or(0, |percent| percent as u8)
+}
+
+fn error_code(kind: miroar_update::ErrorKind) -> String {
+    serde_json::to_value(kind).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default()
+}
+
 /// The agent's answer, for the window of the host started with Windows.
 fn agent_update(app: &AppHandle, request: &Request) -> Option<Result<Value, CommandError>> {
     app.try_state::<HostState>()?.update_request(request)
@@ -77,6 +104,7 @@ pub fn update_info(app: AppHandle, updater: State<'_, AppUpdater>) -> Result<Val
 pub fn update_check(app: AppHandle, updater: State<'_, AppUpdater>) -> Result<Value, CommandError> {
     agent_update(&app, &Request::UpdateCheck).unwrap_or_else(|| {
         updater.0.check_in_background();
+        crate::host_update::check_with_host(&app);
         Ok(serde_json::to_value(updater.0.info())?)
     })
 }
@@ -96,4 +124,27 @@ pub fn update_install(app: AppHandle, updater: State<'_, AppUpdater>) -> Result<
     let target = updater.0.install().map_err(|error| CommandError::new("updateFailed", error))?;
     relaunch(&app, target, Vec::new());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use miroar_update::{Error, ErrorKind};
+
+    use super::*;
+
+    fn info(state: UpdateState) -> Info {
+        Info { state, current: "0.3.1", checked_at: None, can_install: true, releases_url: String::new() }
+    }
+
+    #[test]
+    fn the_client_sees_the_host_update_in_short() {
+        let downloading =
+            UpdateState::Downloading { version: "0.4.0".into(), notes: "x".repeat(9000), done: 50, total: 200 };
+        let update = host_update(&info(downloading));
+        assert_eq!(update.current, "0.3.1");
+        assert_eq!(update.state, HostUpdateState::Downloading { version: "0.4.0".into(), percent: 25 });
+        let failed = UpdateState::Failed { error: Error::new(ErrorKind::ChecksumMismatch, "detail") };
+        assert_eq!(host_update(&info(failed)).state, HostUpdateState::Failed { kind: "checksumMismatch".into() });
+        assert_eq!(percent(10, 0), 0);
+    }
 }

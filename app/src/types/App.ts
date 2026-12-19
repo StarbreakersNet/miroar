@@ -38,6 +38,8 @@ export type CommandErrorKind =
   | "bootFailed"
   | "elevationCancelled"
   | "serviceUnreachable"
+  | "notWatching"
+  | "hostUpdateUnavailable"
   | "unknown";
 
 export interface CommandError {

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use miroar_protocol::capabilities::{decoder_limits, negotiate};
 use miroar_protocol::control::{
-    Channel, ChannelWriter, ClientMessage, ErrorKind, HostStats, ServerMessage, StreamRequest,
+    Channel, ChannelWriter, ClientMessage, ErrorKind, HostStats, HostUpdate, ServerMessage, StreamRequest,
 };
 use miroar_protocol::crypto::{Key, PacketCipher, SessionKeys};
 use miroar_protocol::handshake::{self, Identity, PairingStore, ServerOutcome};
@@ -51,6 +51,17 @@ pub trait HostEvents: Send + Sync {
     fn host_stats(&self, _stats: &HostStats) {}
 }
 
+/// The host's own updates, which the watching client follows and can start.
+pub trait HostUpdates: Send + Sync {
+    fn state(&self) -> HostUpdate;
+
+    /// In the background: the new state reaches the client through `state`.
+    fn check(&self);
+
+    /// Installs the ready version while the client still watches, then restarts the host.
+    fn install(&self) -> Result<(), String>;
+}
+
 /// A closure only shows the pairing code (console server, tests).
 impl<F: Fn(&str) + Send + Sync> HostEvents for F {
     fn pin_shown(&self, pin: &str) {
@@ -77,6 +88,7 @@ pub struct Server {
     pairing: PairingLimiter,
     handshakes: AtomicUsize,
     session: Mutex<Option<ActiveSession>>,
+    updates: RwLock<Option<Arc<dyn HostUpdates>>>,
 }
 
 type Writer = Arc<Mutex<ChannelWriter<TcpStream>>>;
@@ -97,7 +109,17 @@ impl Server {
             pairing: PairingLimiter::default(),
             handshakes: AtomicUsize::new(0),
             session: Mutex::new(None),
+            updates: RwLock::new(None),
         }
+    }
+
+    /// Without it (console server, tests), clients see no host update.
+    pub fn set_updates(&self, updates: Arc<dyn HostUpdates>) {
+        *self.updates.write().unwrap_or_else(|e| e.into_inner()) = Some(updates);
+    }
+
+    fn updates(&self) -> Option<Arc<dyn HostUpdates>> {
+        self.updates.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Accepts clients until the listening socket fails.
@@ -177,10 +199,11 @@ impl Server {
         let Some(handshake) = HandshakeSlot::take(&self.handshakes) else {
             return log::warn!("Dropped connection from {peer:?}: too many handshakes in progress");
         };
-        let (mut channel, ServerOutcome { client, keys }) = match self.authenticate(stream, peer) {
-            Ok(authenticated) => authenticated,
-            Err(error) => return log::info!("Handshake with {peer:?} failed: {error}"),
-        };
+        let (mut channel, ServerOutcome { client, keys, can_follow_host_update }) =
+            match self.authenticate(stream, peer) {
+                Ok(authenticated) => authenticated,
+                Err(error) => return log::info!("Handshake with {peer:?} failed: {error}"),
+            };
         drop(handshake);
         self.store().update_name(&client);
         if !self.take_slot() {
@@ -194,7 +217,9 @@ impl Server {
             format: None,
             has_audio: false,
         }));
-        if let Err(error) = self.run_session(channel, &keys, peer, local) {
+        let updates = self.updates().filter(|_| can_follow_host_update);
+        let context = SessionContext { client_name: &client.name, peer, local, updates };
+        if let Err(error) = self.run_session(channel, &keys, &context) {
             log::info!("Session with {peer:?} ended: {error}");
         }
         self.set_session(None);
@@ -261,9 +286,9 @@ impl Server {
         &self,
         channel: Channel<TcpStream>,
         keys: &SessionKeys,
-        peer: Option<SocketAddr>,
-        local: IpAddr,
+        context: &SessionContext,
     ) -> Result<(), String> {
+        let (peer, local) = (context.peer, context.local);
         let (mut reader, writer) = channel.split();
         let writer: Writer = Arc::new(Mutex::new(writer));
         let cipher = PacketCipher::new(&keys.media);
@@ -271,6 +296,7 @@ impl Server {
         // Held until the session ends: dropping them stops the stream.
         let mut _workers: Vec<Worker> = Vec::new();
         let mut has_streamed = false;
+        let mut update_relay = UpdateRelay::default();
         loop {
             match reader.recv::<ClientMessage>().map_err(|error| error.to_string())? {
                 ClientMessage::StartStream { request } => {
@@ -292,6 +318,7 @@ impl Server {
                                 });
                             }
                             send(&writer, &reply);
+                            update_relay.relay(context, &writer);
                         }
                         Err(error) => {
                             log::error!("Cannot start stream: {error}");
@@ -303,11 +330,24 @@ impl Server {
                 ClientMessage::FramesLost { first, last } => recovery::lock(&planner).report_lost(first, last),
                 ClientMessage::Ping { client_time_us } => {
                     send(&writer, &ServerMessage::Pong { client_time_us, server_time_us: now_us() });
+                    if has_streamed {
+                        update_relay.relay(context, &writer);
+                    }
                 }
                 ClientMessage::ReadLogs { query } => {
                     send(&writer, &ServerMessage::Logs { page: miroar_logging::read(&query, LOG_PAGE_BYTES) });
                 }
+                ClientMessage::CheckHostUpdate => {
+                    if let Some(updates) = &context.updates {
+                        updates.check();
+                    }
+                }
+                ClientMessage::InstallHostUpdate => {
+                    install_for_client(context);
+                    update_relay.relay(context, &writer);
+                }
                 ClientMessage::Stop => return Ok(()),
+                ClientMessage::Unknown => log::debug!("Ignored a message of a newer client"),
                 _ => return Err("unexpected message".to_owned()),
             }
         }
@@ -380,6 +420,44 @@ impl Server {
             can_invalidate_frames,
         };
         Ok((reply, workers))
+    }
+}
+
+/// What a session needs to know about its client.
+struct SessionContext<'a> {
+    client_name: &'a str,
+    peer: Option<SocketAddr>,
+    local: IpAddr,
+    /// Only for a client that follows them.
+    updates: Option<Arc<dyn HostUpdates>>,
+}
+
+/// Sends the host's update state to the client when it changed since the last one sent.
+#[derive(Default)]
+struct UpdateRelay {
+    sent: Option<HostUpdate>,
+}
+
+impl UpdateRelay {
+    fn relay(&mut self, context: &SessionContext, writer: &Writer) {
+        let Some(updates) = &context.updates else {
+            return;
+        };
+        let update = updates.state();
+        if self.sent.as_ref() != Some(&update) {
+            send(writer, &ServerMessage::HostUpdate { update: update.clone() });
+            self.sent = Some(update);
+        }
+    }
+}
+
+fn install_for_client(context: &SessionContext) {
+    let Some(updates) = &context.updates else {
+        return log::warn!("Client {:?} asked for a host update, which this host cannot install", context.client_name);
+    };
+    log::info!("Client {:?} asked to install the host update", context.client_name);
+    if let Err(error) = updates.install() {
+        log::error!("Cannot install the host update asked by the client: {error}");
     }
 }
 

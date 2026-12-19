@@ -1,4 +1,4 @@
-import type { UpdateInfo } from "@/types/Update";
+import type { HostUpdate, UpdateInfo } from "@/types/Update";
 
 export interface UpdateStatus {
   key: string;
@@ -28,6 +28,31 @@ export function updateStatus(info: UpdateInfo): UpdateStatus {
     case "failed":
       return { key: `update.errors.${info.error.kind}`, params: {}, type: "error" };
   }
+}
+
+export function hostUpdateStatus({ state }: HostUpdate): UpdateStatus {
+  const key = `update.host.status.${state.state}`;
+  switch (state.state) {
+    case "upToDate":
+      return { key, params: {}, type: "success" };
+    case "available":
+      return { key, params: { version: state.version }, type: "warning" };
+    case "downloading":
+      return { key, params: { version: state.version, percent: state.percent } };
+    case "ready":
+      return { key, params: { version: state.version }, type: "success" };
+    case "installing":
+      return { key, params: { version: state.version } };
+    case "failed":
+      return { key, params: {}, type: "error" };
+    default:
+      return { key, params: {} };
+  }
+}
+
+/** Worth showing beside the stream: something to do or to wait for. */
+export function isHostUpdateNews({ state }: HostUpdate) {
+  return ["available", "downloading", "ready", "installing", "failed"].includes(state.state);
 }
 
 export function downloadPercent(done: number, total: number) {

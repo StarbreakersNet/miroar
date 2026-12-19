@@ -129,7 +129,8 @@
       "checkFailed": "Vérification impossible : {detail}",
       "bootFailed": "Démarrage avec Windows impossible à changer : {detail}",
       "elevationCancelled": "Changement annulé : démarrer avec Windows demande les droits administrateur.",
-      "serviceUnreachable": "Le service Miroar ne répond pas : {detail}"
+      "serviceUnreachable": "Le service Miroar ne répond pas : {detail}",
+      "hostUpdateFailed": "La mise à jour de l'hôte n'a pas démarré : {detail}"
     },
     "pairing": {
       "title": "Appairer ce client",
@@ -174,6 +175,11 @@
       "ended": {
         "serverClosed": "\"{name}\" a arrêté le flux",
         "networkError": "Connexion perdue avec \"{name}\""
+      },
+      "reconnecting": {
+        "title": "\"{name}\" se met à jour",
+        "text": "Miroar le regarde de nouveau dès qu'il revient. Cela prend quelques secondes, jusqu'à une minute pour un hôte démarré avec Windows.",
+        "cancel": "Ne plus attendre"
       }
     },
     "update": {
@@ -215,7 +221,26 @@
           "security": "Sécurité"
         }
       },
-      "hostHelp": "Sur l'hôte, une version prête s'installe d'elle-même dès qu'aucun client ne regarde, si l'installation automatique est activée dans les réglages ci-dessus."
+      "hostHelp": "Sur l'hôte, une version prête s'installe d'elle-même dès qu'aucun client ne regarde, si l'installation automatique est activée dans les réglages ci-dessus.",
+      "host": {
+        "current": "Hôte \"{name}\" : version {version}",
+        "readyShort": "Hôte : {version} prête",
+        "help": "Le flux s'arrête pendant le redémarrage de l'hôte, puis revient tout seul.",
+        "bothHelp": "L'hôte s'installe d'abord, puis ce client : le flux revient tout seul.",
+        "updateHost": "Mettre à jour l'hôte",
+        "updateBoth": "Tout mettre à jour",
+        "status": {
+          "idle": "L'hôte cherche les mises à jour tout seul.",
+          "checking": "L'hôte cherche une nouvelle version…",
+          "upToDate": "L'hôte est à jour.",
+          "available": "La version {version} est disponible pour l'hôte : installez-la à la main sur l'hôte.",
+          "downloading": "L'hôte télécharge la version {version} : {percent} %",
+          "ready": "La version {version} est prête sur l'hôte.",
+          "installing": "L'hôte installe la version {version}…",
+          "failed": "La mise à jour de l'hôte a échoué : voir les journaux de l'hôte.",
+          "unknown": "La mise à jour de l'hôte est dans un état que ce client ne connaît pas : mettez à jour le client."
+        }
+      }
     },
     "common": {
       "copied": "Copié",

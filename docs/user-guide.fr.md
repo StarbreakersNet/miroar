@@ -217,6 +217,15 @@ Les deux côtés cherchent une nouvelle version 30 secondes après leur démarra
 - **Client** : quand une version est prête, un bouton apparaît sous le menu, et la carte **Mises à jour** des réglages l'indique. Cliquez sur **Redémarrer pour installer**, sinon la mise à jour s'installe quand vous quittez Miroar. La carte montre aussi ce qui change : les nouveautés de la version à venir, sinon celles de la version installée. **Rechercher maintenant** cherche une version tout de suite.
 - **Hôte** : la mise à jour s'installe dès qu'aucun client ne regarde, et Miroar redémarre dans la zone de notification. Vos réglages et vos clients appairés sont conservés. Désactivez **Installer les mises à jour automatiquement** pour installer à la main, avec **Redémarrer pour installer** sur la carte Mises à jour de l'hôte (refusé pendant qu'un client regarde).
 
+### Mettre à jour l'hôte depuis le client
+
+Pendant que vous regardez un hôte, inutile d'arrêter pour le mettre à jour. Quand une nouvelle version est prête sur l'hôte, la carte du flux de la page **Hôtes** l'indique (le bouton sous le menu y mène aussi), tout comme la carte **Mises à jour** des réglages du client :
+
+- **Mettre à jour l'hôte** l'installe sur l'hôte. Le flux s'arrête pendant le redémarrage de l'hôte, le client affiche « … se met à jour », puis regarde de nouveau l'hôte tout seul, sur le même écran et dans le même mode de fenêtre. Cela prend quelques secondes, jusqu'à une minute pour un hôte démarré avec Windows. **Ne plus attendre** abandonne.
+- **Tout mettre à jour**, quand le client a la même version prête : l'hôte s'installe d'abord, puis le client, et le nouveau client regarde de nouveau l'hôte dès qu'il revient.
+
+Quand le client trouve une nouvelle version en premier, il demande à l'hôte regardé de la chercher aussi. Un hôte ou un client antérieur à 0.4.0 ne le propose pas : mettez-le à jour une fois à la main, ou laissez-le se mettre à jour quand personne ne regarde.
+
 Le client et l'hôte doivent avoir la même version. Si l'un s'est mis à jour avant l'autre, l'app indique que le serveur n'a pas la même version : attendez que l'hôte se mette à jour (il le fait dès que personne ne regarde), ou mettez-le à jour à la main depuis la page des versions publiées.
 
 ## Journaux

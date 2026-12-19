@@ -5,14 +5,17 @@ import HButton from "@/components/c/hButton.vue";
 import HCard from "@/components/c/hCard.vue";
 import HFlex from "@/components/c/hFlex.vue";
 import HText from "@/components/c/hText.vue";
+import HostUpdateLine from "@/components/HostUpdateLine.vue";
 import ReleaseNotes from "@/components/ReleaseNotes.vue";
 import { useLoader } from "@/composables/useLoader";
 import { useAppStore } from "@/stores/app";
+import { useSessionStore } from "@/stores/session";
 import { useUpdateStore } from "@/stores/update";
 import { isUpdateBusy, updateStatus } from "@/utils/updateStatus";
 
 const appStore = useAppStore();
 const updateStore = useUpdateStore();
+const sessionStore = useSessionStore();
 const installing = useLoader();
 const { t, locale } = useI18n();
 
@@ -43,6 +46,11 @@ async function install() {
         {{ t("update.checkedAt", { date: checkedAt }) }}
       </h-text>
       <h-text v-if="appStore.isHost" depth="3">{{ t("update.hostHelp") }}</h-text>
+      <transition name="fade">
+        <div v-if="!appStore.isHost && sessionStore.hostUpdate" class="update-host">
+          <host-update-line />
+        </div>
+      </transition>
       <transition mode="out-in" name="fade">
         <release-notes
           v-if="updateStore.releaseNotes"
@@ -75,5 +83,9 @@ async function install() {
 
 .update-notes {
   margin-top: 12px;
+}
+
+.update-host {
+  padding-top: 8px;
 }
 </style>

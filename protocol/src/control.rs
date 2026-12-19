@@ -37,6 +37,9 @@ pub enum ClientMessage {
         protocol_version: u8,
         client_id: String,
         client_name: String,
+        /// Understands [`ServerMessage::HostUpdate`]: older clients would end the session on it.
+        #[serde(default)]
+        can_follow_host_update: bool,
     },
     /// Asks the server to show a PIN code.
     PairRequest,
@@ -70,7 +73,14 @@ pub enum ClientMessage {
     ReadLogs {
         query: LogQuery,
     },
+    /// Sent only to a host that sent [`ServerMessage::HostUpdate`]: older hosts end the session on it.
+    CheckHostUpdate,
+    /// Installs the host's ready version: the host then restarts, and the session ends.
+    InstallHostUpdate,
     Stop,
+    /// A message of a newer client.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,9 +137,69 @@ pub enum ServerMessage {
     Logs {
         page: LogPage,
     },
+    /// The host's own update, after `StreamStarted` and at each change; only to a client whose
+    /// `Hello` has `can_follow_host_update`.
+    HostUpdate {
+        update: HostUpdate,
+    },
     Error {
         kind: ErrorKind,
     },
+    /// A message of a newer host.
+    #[serde(other)]
+    Unknown,
+}
+
+/// The host's update, as the client shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostUpdate {
+    /// The host's running version.
+    pub current: String,
+    pub state: HostUpdateState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum HostUpdateState {
+    Idle,
+    Checking,
+    UpToDate,
+    /// To install by hand on the host: no archive for it, or its download failed.
+    Available {
+        version: String,
+    },
+    Downloading {
+        version: String,
+        percent: u8,
+    },
+    /// Downloaded and verified: [`ClientMessage::InstallHostUpdate`] installs it.
+    Ready {
+        version: String,
+    },
+    Installing {
+        version: String,
+    },
+    /// `kind`: the host updater's error code, which the client translates.
+    Failed {
+        kind: String,
+    },
+    /// A state of a newer host.
+    #[serde(other)]
+    Unknown,
+}
+
+impl HostUpdateState {
+    /// The newer version this state is about.
+    pub fn version(&self) -> Option<&str> {
+        match self {
+            Self::Available { version }
+            | Self::Downloading { version, .. }
+            | Self::Ready { version }
+            | Self::Installing { version } => Some(version),
+            _ => None,
+        }
+    }
 }
 
 /// The host, step by step, over the last second: shows where the frame rate is lost.
@@ -325,6 +395,34 @@ mod tests {
         assert_eq!(json.as_object_mut().unwrap().remove("canInvalidateFrames"), Some(true.into()));
         let older = serde_json::from_value::<ServerMessage>(json).unwrap();
         assert!(matches!(older, ServerMessage::StreamStarted { can_invalidate_frames: false, .. }));
+    }
+
+    #[test]
+    fn an_older_client_follows_no_host_update() {
+        let json = r#"{"type":"hello","protocolVersion":5,"clientId":"a","clientName":"b"}"#;
+        let hello = serde_json::from_str::<ClientMessage>(json).unwrap();
+        assert!(matches!(hello, ClientMessage::Hello { can_follow_host_update: false, .. }));
+    }
+
+    #[test]
+    fn messages_of_a_newer_side_are_recognized_as_unknown() {
+        let message = serde_json::from_str::<ServerMessage>(r#"{"type":"somethingNew","value":1}"#).unwrap();
+        assert_eq!(message, ServerMessage::Unknown);
+        let message = serde_json::from_str::<ClientMessage>(r#"{"type":"somethingNew"}"#).unwrap();
+        assert_eq!(message, ClientMessage::Unknown);
+        let state = serde_json::from_str::<HostUpdateState>(r#"{"state":"paused","version":"9.0.0"}"#).unwrap();
+        assert_eq!(state, HostUpdateState::Unknown);
+    }
+
+    #[test]
+    fn host_update_is_tagged_json() {
+        let update = HostUpdate { current: "0.3.1".into(), state: HostUpdateState::Ready { version: "0.4.0".into() } };
+        let json = serde_json::to_string(&ServerMessage::HostUpdate { update: update.clone() }).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"hostUpdate","update":{"current":"0.3.1","state":{"state":"ready","version":"0.4.0"}}}"#
+        );
+        assert_eq!(serde_json::from_str::<ServerMessage>(&json).unwrap(), ServerMessage::HostUpdate { update });
     }
 
     #[test]

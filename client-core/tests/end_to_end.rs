@@ -11,10 +11,10 @@ use std::time::{Duration, Instant};
 use miroar_client_core::platform::{NullPlatform, WindowOptions};
 use miroar_client_core::session::{EndReason, Session, SessionConfig, SessionError, SessionEvent};
 use miroar_client_core::store::ClientStore;
-use miroar_protocol::control::ErrorKind;
+use miroar_protocol::control::{ErrorKind, HostUpdate, HostUpdateState};
 use miroar_protocol::video::VideoFormat;
 use miroar_server::config::ServerConfig;
-use miroar_server::control::Server;
+use miroar_server::control::{HostUpdates, Server};
 use miroar_server::store::ServerStore;
 use miroar_server::test_pattern::TestPatternBackend;
 
@@ -24,6 +24,10 @@ struct TestServer {
 }
 
 fn start_server() -> TestServer {
+    start_server_with(None)
+}
+
+fn start_server_with(updates: Option<Arc<dyn HostUpdates>>) -> TestServer {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let address = listener.local_addr().unwrap();
     let (pin_sender, pins) = mpsc::channel();
@@ -34,6 +38,9 @@ fn start_server() -> TestServer {
     let config = ServerConfig { test_pattern: true, ..ServerConfig::default() };
     let server =
         Arc::new(Server::new(config, Arc::new(TestPatternBackend::default()), ServerStore::open(None), show_pin));
+    if let Some(updates) = updates {
+        server.set_updates(updates);
+    }
     thread::spawn(move || server.serve(listener));
     TestServer { address, pins }
 }
@@ -164,4 +171,104 @@ fn streams_through_the_chosen_interface() {
     .expect("pairing and connection through the loopback interface");
     wait_for("frames through the chosen interface", || platform.frames.load(Ordering::Relaxed) >= 10);
     drop(session);
+}
+
+/// A host whose next version is ready; installing it fails once if asked.
+struct FakeUpdates {
+    state: Mutex<HostUpdateState>,
+    checks: Mutex<u32>,
+    is_failing: bool,
+}
+
+impl HostUpdates for FakeUpdates {
+    fn state(&self) -> HostUpdate {
+        HostUpdate { current: "0.3.1".into(), state: self.state.lock().unwrap().clone() }
+    }
+
+    fn check(&self) {
+        *self.checks.lock().unwrap() += 1;
+    }
+
+    fn install(&self) -> Result<(), String> {
+        let (state, result) = if self.is_failing {
+            (HostUpdateState::Failed { kind: "installFailed".into() }, Err("disk full".to_owned()))
+        } else {
+            (HostUpdateState::Installing { version: "0.4.0".into() }, Ok(()))
+        };
+        *self.state.lock().unwrap() = state;
+        result
+    }
+}
+
+fn host_updates(events: &Mutex<Vec<SessionEvent>>) -> Vec<HostUpdateState> {
+    let events = events.lock().unwrap();
+    events
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::HostUpdate { update } => Some(update.state.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn watch_updating_host(is_failing: bool) -> (Arc<FakeUpdates>, Session, Arc<Mutex<Vec<SessionEvent>>>) {
+    let updates = Arc::new(FakeUpdates {
+        state: Mutex::new(HostUpdateState::Ready { version: "0.4.0".into() }),
+        checks: Mutex::new(0),
+        is_failing,
+    });
+    let server = start_server_with(Some(updates.clone()));
+    let store = ClientStore::open(None);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = events.clone();
+    let (session, _) = Session::connect(
+        config(&store, server.address),
+        &NullPlatform::default(),
+        &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
+        Arc::new(move |event: SessionEvent| sink.lock().unwrap().push(event)),
+    )
+    .expect("pairing and connection");
+    (updates, session, events)
+}
+
+#[test]
+fn the_client_follows_and_installs_the_host_update() {
+    let (updates, session, events) = watch_updating_host(false);
+    wait_for("the host update state", || session.host_update().is_some());
+    assert_eq!(host_updates(&events), [HostUpdateState::Ready { version: "0.4.0".into() }]);
+
+    session.check_host_update().unwrap();
+    wait_for("the check on the host", || *updates.checks.lock().unwrap() == 1);
+    session.install_host_update().unwrap();
+    wait_for("the install", || {
+        host_updates(&events).contains(&HostUpdateState::Installing { version: "0.4.0".into() })
+    });
+}
+
+#[test]
+fn a_failed_host_install_keeps_the_stream() {
+    let (_updates, session, events) = watch_updating_host(true);
+    wait_for("the host update state", || session.host_update().is_some());
+    session.install_host_update().unwrap();
+    wait_for("the failure", || matches!(host_updates(&events).last(), Some(HostUpdateState::Failed { .. })));
+    thread::sleep(Duration::from_millis(1500));
+    assert!(!events.lock().unwrap().iter().any(|event| matches!(event, SessionEvent::Ended { .. })));
+    drop(session);
+    assert!(events.lock().unwrap().contains(&SessionEvent::Ended { end: EndReason::Stopped }));
+}
+
+#[test]
+fn a_host_without_updates_refuses_update_requests() {
+    let server = start_server();
+    let store = ClientStore::open(None);
+    let (session, _) = Session::connect(
+        config(&store, server.address),
+        &NullPlatform::default(),
+        &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
+        Arc::new(|_| {}),
+    )
+    .expect("pairing and connection");
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(session.host_update(), None);
+    assert_eq!(session.install_host_update().unwrap_err().kind(), std::io::ErrorKind::Unsupported);
 }

@@ -217,6 +217,15 @@ Both sides look for a new version 30 seconds after they start, then every six ho
 - **Client**: when a version is ready, a button appears under the menu, and the **Updates** card of the settings says so. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed: the notes of the coming version, otherwise those of the installed one. **Check now** looks for a version right away.
 - **Host**: the update installs as soon as no client is watching, and Miroar restarts in the notification area. Your settings and paired clients are kept. Turn off **Install updates automatically** to install by hand instead, with **Restart to install** on the host's Updates card (refused while a client is watching).
 
+### Update the host from the client
+
+While you watch a host, you don't need to stop to update it. When a new version is ready on the host, the stream's card on the **Hosts** page says so (the button under the menu leads there too), and so does the **Updates** card of the client's settings:
+
+- **Update the host** installs it on the host. The stream stops while the host restarts, the client shows "… is updating", then watches the host again on its own, on the same display and in the same window mode. This takes a few seconds, up to a minute for a host started with Windows. **Stop waiting** gives up.
+- **Update both**, when the client has the same version ready: the host installs first, then the client, and the new client watches the host again once it is back.
+
+When the client finds a new version first, it asks the watched host to look for it too. A host or a client older than 0.4.0 does not offer this: update it once by hand, or let it update when nobody watches.
+
 The client and the host should run the same version. If one updated before the other, the app says the server runs a different version: wait for the host to update (it does so as soon as nobody watches), or update it by hand from the releases page.
 
 ## Logs

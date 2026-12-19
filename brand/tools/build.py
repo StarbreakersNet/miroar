@@ -41,20 +41,22 @@ def appicon(small):
     else: body+=f'<g transform="translate(232 245) scale(8.75)">{mark5b()}</g>'
     return svg(body, DEFS_COLOR+M5B+BG, vb='0 0 1024 1024', title='Miroar')
 w('icon/app-icon.svg', appicon(False)); w('icon/app-icon-small.svg', appicon(True))
-# Windows draws icons edge to edge (taskbar, notification area, title bar): the macOS margin would shrink them
-def winicon(small):
-    body=(f'<rect x="16" y="16" width="992" height="992" rx="200" fill="url(#mr-bg)"/>'
-          f'<rect x="18" y="18" width="988" height="988" rx="198" fill="none" stroke="#fff" stroke-opacity="0.08" stroke-width="4"/>')
-    if small: body+=f'<g transform="translate(112 99) scale(12.5)">{mark5b_small(bars=BARS)}</g>'
-    else: body+=f'<g transform="translate(128 148) scale(12)">{mark5b()}</g>'
-    return svg(body, DEFS_COLOR+M5B+BG, vb='0 0 1024 1024', title='Miroar')
+# Windows draws icons edge to edge on a dark taskbar: the tile fills the square, its rim is drawn in brand
+# color at a whole number of pixels for each size, and the mark fills most of it, or the icon reads as small
+WBG='<linearGradient id="mr-wbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3D2335"/><stop offset="1" stop-color="#1C1118"/></linearGradient>'
+def winicon(small, size=256):
+    rim=max(1, round(size/32))*1024/size
+    body=(f'<rect x="0" y="0" width="1024" height="1024" rx="208" fill="url(#mr-wbg)"/>'
+          f'<rect x="{rim/2:g}" y="{rim/2:g}" width="{1024-rim:g}" height="{1024-rim:g}" rx="{208-rim/2:g}" fill="none" stroke="url(#mr-frame)" stroke-width="{rim:g}"/>')
+    if small: body+=f'<g transform="translate(64 49) scale(14)">{mark5b_small(bars=BARS)}</g>'
+    else: body+=f'<g transform="translate(0 26) scale(16)">{mark5b()}</g>'
+    return svg(body, DEFS_COLOR+M5B+WBG, vb='0 0 1024 1024', title='Miroar')
 w('icon/windows-icon.svg', winicon(False)); w('icon/windows-icon-small.svg', winicon(True))
 def png(svgs, size):
     return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svgs.encode(), output_width=size, output_height=size))).convert('RGBA')
 big, sm = appicon(False), appicon(True)
 def icon(size): return png(sm if size<=48 else big, size)
-wbig, wsm = winicon(False), winicon(True)
-def wicon(size): return png(wsm if size<=48 else wbig, size)
+def wicon(size): return png(winicon(size<=48, size), size)
 icon(1024).save(f'{OUT}/icon/app-icon.png')
 for name,size in [('32x32.png',32),('64x64.png',64),('128x128.png',128),('128x128@2x.png',256),('icon.png',512)]:
     icon(size).save(f'{OUT}/icon/{name}')

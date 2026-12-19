@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Miroar's icon on the host no longer looks smaller than other apps' icons in the taskbar, the Start menu and the notification area: it fills its square, with a pink rim that stands out on a dark taskbar
+
 ## [0.4.0] - 2026-12-20
 
 ### Added

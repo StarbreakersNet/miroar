@@ -27,6 +27,7 @@ mod nvenc;
 )]
 #[allow(clippy::undocumented_unsafe_blocks, reason = "liaisons produites par bindgen")]
 mod nvenc_sys;
+pub mod priority;
 mod qsv;
 mod video;
 #[allow(
@@ -52,6 +53,7 @@ pub struct WindowsBackend {
 
 impl WindowsBackend {
     pub fn new(default_display: u32) -> Self {
+        priority::disable_power_throttling();
         Self { default_display }
     }
 }

@@ -122,9 +122,10 @@ pub struct OutputCounts {
     pub display_hz: Option<u32>,
 }
 
-/// Decoding and display. Called from the receive thread: `submit` returns quickly.
+/// Decoding and display. Called from the receive thread, which also carries the sound: `submit`
+/// returns at once, and may report a decoder failure one frame late.
 pub trait VideoOutput: Send {
-    fn submit(&mut self, frame: &CompleteFrame) -> Result<(), OutputError>;
+    fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError>;
 
     /// `None` if the system counts nothing.
     fn take_counts(&mut self) -> Option<OutputCounts> {
@@ -161,6 +162,12 @@ pub trait Platform: Send + Sync {
     fn create_audio(&self, format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError>;
 }
 
+/// Asks the system to run the calling thread ahead of background work, for the stream's threads.
+pub fn raise_thread_priority() {
+    #[cfg(target_os = "macos")]
+    crate::macos::raise_thread_priority();
+}
+
 /// Platform without display or audio: counts what it receives. For tests, and wherever
 /// no native platform exists yet.
 #[derive(Default, Clone)]
@@ -175,7 +182,7 @@ pub struct NullPlatform {
 struct NullVideo(NullPlatform);
 
 impl VideoOutput for NullVideo {
-    fn submit(&mut self, frame: &CompleteFrame) -> Result<(), OutputError> {
+    fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError> {
         self.0.frames.fetch_add(1, Ordering::Relaxed);
         if frame.is_keyframe {
             self.0.keyframes.fetch_add(1, Ordering::Relaxed);

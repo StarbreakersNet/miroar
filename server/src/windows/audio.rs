@@ -28,11 +28,9 @@ use windows::Win32::Media::Audio::{
 use windows::Win32::Media::Multimedia::WAVE_FORMAT_IEEE_FLOAT;
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
-use windows::Win32::System::Threading::{
-    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, WaitForSingleObject,
-};
-use windows::core::w;
+use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
+use super::priority::ProAudioPriority;
 use crate::audio_packets::PacketSplitter;
 use crate::media::{AudioStream, MediaError};
 
@@ -48,6 +46,8 @@ const WAIT_MS: u32 = 10;
 /// Packets waiting on the server (160 ms): beyond that, the newest are dropped.
 const QUEUE_PACKETS: usize = 32;
 const REPORT_INTERVAL: Duration = Duration::from_secs(10);
+/// WASAPI hands over a block about 10 ms after it was played: beyond this, the thread woke late.
+const LATE_READ: Duration = Duration::from_millis(30);
 const REOPEN_DELAY: Duration = Duration::from_millis(500);
 
 enum Message {
@@ -145,7 +145,7 @@ fn run_capture_thread(stop: &AtomicBool, queue: &mut PacketQueue, ready: mpsc::S
         return;
     }
     let _com = ComGuard;
-    let _priority = ProAudioPriority::enter();
+    let _priority = ProAudioPriority::enter("capture");
     let mut ready = Some(ready);
     while !stop.load(Ordering::Relaxed) {
         let capture = match Capture::open_default() {
@@ -194,30 +194,6 @@ impl Drop for ComGuard {
     }
 }
 
-/// "Pro Audio" priority of the multimedia scheduler (MMCSS); capture also works without it.
-struct ProAudioPriority(Option<HANDLE>);
-
-impl ProAudioPriority {
-    fn enter() -> Self {
-        let mut task_index = 0u32;
-        // SAFETY: constant, null-terminated task name; `task_index` lives for the call.
-        let handle = unsafe { AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task_index) };
-        if let Err(error) = &handle {
-            log::debug!("Audio MMCSS priority refused: {error}");
-        }
-        Self(handle.ok())
-    }
-}
-
-impl Drop for ProAudioPriority {
-    fn drop(&mut self) {
-        if let Some(handle) = self.0 {
-            // SAFETY: `handle` comes from AvSetMmThreadCharacteristicsW on this same thread.
-            let _ = unsafe { AvRevertMmThreadCharacteristics(handle) };
-        }
-    }
-}
-
 struct Event(HANDLE);
 
 impl Drop for Event {
@@ -237,6 +213,8 @@ struct Capture {
     /// `Start` always carries the flag: it is not counted.
     discontinuities: Cell<u64>,
     has_read: Cell<bool>,
+    /// Longest wait between a block's capture and its reading, since the last report.
+    longest_read_delay_us: Cell<u64>,
 }
 
 impl Capture {
@@ -273,6 +251,7 @@ impl Capture {
                 keep_awake,
                 discontinuities: Cell::new(0),
                 has_read: Cell::new(false),
+                longest_read_delay_us: Cell::new(0),
             })
         }
     }
@@ -295,7 +274,9 @@ impl Capture {
     ) -> windows::core::Result<()> {
         let mut report = LossReport::new(self.discontinuities.get(), queue.dropped);
         while !stop.load(Ordering::Relaxed) {
-            report.log_if_due(self.discontinuities.get(), queue.dropped);
+            if report.is_due() {
+                report.log(self.discontinuities.get(), queue.dropped, self.longest_read_delay_us.take());
+            }
             // SAFETY: `self.event` stays open while `self` lives.
             if unsafe { WaitForSingleObject(self.event.0, WAIT_MS) } == WAIT_FAILED {
                 return Err(windows::core::Error::from_thread());
@@ -323,8 +304,8 @@ impl Capture {
         // until ReleaseBuffer, called before asking for another packet.
         unsafe { self.capture.GetBuffer(&mut data, &mut frames, &mut flags, None, Some(&mut qpc_position))? };
         let capture_time_us = self.clock.to_server_time(qpc_position);
-        if self.has_read.replace(true) && flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0 {
-            self.discontinuities.set(self.discontinuities.get() + 1);
+        if self.has_read.replace(true) {
+            self.record_read(flags, capture_time_us);
         }
         let sample_count = frames as usize * usize::from(FORMAT.channels);
         let mut emit = |packet: &[i16], time: u64| queue.send(packet, time);
@@ -339,9 +320,18 @@ impl Capture {
         // SAFETY: releases exactly the frames obtained by GetBuffer.
         unsafe { self.capture.ReleaseBuffer(frames) }
     }
+
+    fn record_read(&self, flags: u32, capture_time_us: u64) {
+        if flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0 {
+            self.discontinuities.set(self.discontinuities.get() + 1);
+        }
+        let delay_us = now_us().saturating_sub(capture_time_us);
+        self.longest_read_delay_us.set(self.longest_read_delay_us.get().max(delay_us));
+    }
 }
 
-/// Logs the audio lost on the host, at most once per [`REPORT_INTERVAL`], only when it grew.
+/// Logs the audio lost or read late on the host, at most once per [`REPORT_INTERVAL`], only when
+/// it happened.
 struct LossReport {
     last: Instant,
     discontinuities: u64,
@@ -353,14 +343,22 @@ impl LossReport {
         Self { last: Instant::now(), discontinuities, dropped }
     }
 
-    fn log_if_due(&mut self, discontinuities: u64, dropped: u64) {
-        if self.last.elapsed() < REPORT_INTERVAL {
-            return;
-        }
+    fn is_due(&self) -> bool {
+        self.last.elapsed() >= REPORT_INTERVAL
+    }
+
+    fn log(&mut self, discontinuities: u64, dropped: u64, longest_read_delay_us: u64) {
         let (new_gaps, new_drops) = (discontinuities - self.discontinuities, dropped - self.dropped);
         if new_gaps + new_drops > 0 {
             log::warn!(
                 "Audio capture lost sound over the last {}s: {new_gaps} WASAPI discontinuities, {new_drops} packets dropped (send queue full); total {discontinuities} / {dropped}",
+                REPORT_INTERVAL.as_secs()
+            );
+        }
+        if Duration::from_micros(longest_read_delay_us) >= LATE_READ {
+            log::warn!(
+                "Audio capture read sound up to {:.1} ms after it was played over the last {}s: the capture thread woke late",
+                longest_read_delay_us as f64 / 1000.0,
                 REPORT_INTERVAL.as_secs()
             );
         }

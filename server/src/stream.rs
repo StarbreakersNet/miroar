@@ -23,6 +23,8 @@ use crate::recovery::{self, RecoveryPlanner};
 /// Longest wait for a frame or an audio packet before checking for a stop again.
 const POLL: Duration = Duration::from_millis(100);
 const NETWORK_REPORT_INTERVAL: Duration = Duration::from_secs(10);
+/// An audio packet normally leaves 10 to 15 ms after capture: the system's block, then the send.
+const LATE_AUDIO: Duration = Duration::from_millis(30);
 
 pub struct PacketSender {
     cipher: PacketCipher,
@@ -410,8 +412,11 @@ pub fn spawn_network_report(peer: SocketAddr) -> Worker {
 
 pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, on_error: ErrorHandler) -> Worker {
     Worker::spawn("miroar-audio", move |stop| {
+        #[cfg(windows)]
+        let _priority = crate::windows::priority::ProAudioPriority::enter("send");
         let (mut samples, mut bytes) = (Vec::new(), Vec::new());
         let mut sequence = 0u32;
+        let mut delays = AudioDelayReport::new(Instant::now());
         while !stop.load(Ordering::Relaxed) {
             let capture_time_us = match stream.next_packet(&mut samples, POLL) {
                 Ok(Some(time)) => time,
@@ -429,9 +434,41 @@ pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, o
             if let Err(error) = sender.send_after_previous(info, &bytes) {
                 log::warn!("Cannot send audio: {error}");
             }
+            delays.record(Instant::now(), now_us().saturating_sub(capture_time_us));
             sequence = sequence.wrapping_add(1);
         }
     })
+}
+
+/// Logs, at most once per [`NETWORK_REPORT_INTERVAL`], the audio packets that left late.
+struct AudioDelayReport {
+    since: Instant,
+    late: u32,
+    longest_us: u64,
+}
+
+impl AudioDelayReport {
+    fn new(now: Instant) -> Self {
+        Self { since: now, late: 0, longest_us: 0 }
+    }
+
+    fn record(&mut self, now: Instant, delay_us: u64) {
+        if Duration::from_micros(delay_us) >= LATE_AUDIO {
+            self.late += 1;
+        }
+        self.longest_us = self.longest_us.max(delay_us);
+        if now.duration_since(self.since) >= NETWORK_REPORT_INTERVAL {
+            if self.late > 0 {
+                log::warn!(
+                    "{} audio packets left the host late over the last {}s, up to {:.1} ms after capture",
+                    self.late,
+                    NETWORK_REPORT_INTERVAL.as_secs(),
+                    self.longest_us as f64 / 1000.0
+                );
+            }
+            *self = Self::new(now);
+        }
+    }
 }
 
 #[cfg(test)]

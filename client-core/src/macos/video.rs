@@ -1,11 +1,14 @@
 //! macOS video output: VideoToolbox decoder, Metal render thread, stream window.
 //!
-//! `submit` comes from the receive thread and returns as soon as the frame is handed to the decoder; the
-//! renderer runs on its own thread, the window on the main thread.
+//! `submit` comes from the receive thread, which also carries the sound: it only queues the frame
+//! for the decode thread, since VideoToolbox can hold a call while its queue is full. The renderer
+//! runs on its own thread, the window on the main thread.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use dispatch2::run_on_main;
 use miroar_protocol::fec::CompleteFrame;
@@ -14,16 +17,23 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_quartz_core::CAMetalLayer;
 
-use super::decoder::Decoder;
+use super::decoder::{DecodeCounts, Decoder};
 use super::frame::FrameSlot;
 use super::main_thread::OnMain;
 use super::render::{self, Device, Output, Renderer};
 use super::window::StreamWindow;
-use crate::platform::{OutputCounts, OutputError, VideoOutput, WindowOptions};
+use crate::platform::{self, OutputCounts, OutputError, VideoOutput, WindowOptions};
 use crate::stats::{StreamStats, color_text, overlay_text};
 
+/// Frames waiting for the decoder (66 ms at 120 fps): beyond that, it is stuck and frames are dropped.
+const DECODE_QUEUE: usize = 8;
+/// A decoder call longer than this held the frames behind it.
+const SLOW_DECODE_CALL: Duration = Duration::from_millis(20);
+const SLOW_DECODE_REPORT_INTERVAL: Duration = Duration::from_secs(10);
+
 pub struct MacVideo {
-    decoder: Decoder,
+    decoding: DecodeThread,
+    counts: DecodeCounts,
     slot: Arc<FrameSlot>,
     renderer: Option<JoinHandle<()>>,
     window: Arc<OnMain<StreamWindow>>,
@@ -57,8 +67,11 @@ impl MacVideo {
             .spawn(move || renderer.run(&render_slot))
             .map_err(|error| OutputError::Failed(format!("render thread: {error}")))?;
         log::info!("Stream window opened: {options:?}, {output:?}");
+        let decoder = Decoder::new(format, slot.clone());
+        let counts = decoder.counts();
         Ok(Self {
-            decoder: Decoder::new(format, slot.clone()),
+            decoding: DecodeThread::spawn(decoder)?,
+            counts,
             slot,
             renderer: Some(renderer),
             window: Arc::new(opened.window),
@@ -72,12 +85,12 @@ impl MacVideo {
 }
 
 impl VideoOutput for MacVideo {
-    fn submit(&mut self, frame: &CompleteFrame) -> Result<(), OutputError> {
-        self.decoder.decode(frame)
+    fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError> {
+        self.decoding.submit(frame)
     }
 
     fn take_counts(&mut self) -> Option<OutputCounts> {
-        let (decoded, decode_ms) = self.decoder.take_counts();
+        let (decoded, decode_ms) = self.counts.take();
         let presented = self.presented.swap(0, Ordering::Relaxed);
         Some(OutputCounts { decoded, decode_ms, presented, display_hz: self.display_hz })
     }
@@ -101,6 +114,107 @@ impl Drop for MacVideo {
             let _ = renderer.join();
         }
         OnMain::run_later(&self.window, StreamWindow::close);
+    }
+}
+
+/// The decoder on its own thread. A failure it meets is reported by the next `submit`.
+struct DecodeThread {
+    frames: Option<SyncSender<CompleteFrame>>,
+    needs_keyframe: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl DecodeThread {
+    fn spawn(decoder: Decoder) -> Result<Self, OutputError> {
+        let (frames, queue) = mpsc::sync_channel(DECODE_QUEUE);
+        let needs_keyframe = Arc::new(AtomicBool::new(false));
+        let flag = needs_keyframe.clone();
+        let handle = thread::Builder::new()
+            .name("miroar-decode".to_owned())
+            .spawn(move || decode_loop(decoder, &queue, &flag))
+            .map_err(|error| OutputError::Failed(format!("decode thread: {error}")))?;
+        Ok(Self { frames: Some(frames), needs_keyframe, handle: Some(handle) })
+    }
+
+    fn submit(&self, frame: CompleteFrame) -> Result<(), OutputError> {
+        let is_keyframe = frame.is_keyframe;
+        let has_failed = self.needs_keyframe.swap(false, Ordering::AcqRel) && !is_keyframe;
+        let frames = self.frames.as_ref().ok_or_else(|| OutputError::Failed("decoder stopped".to_owned()))?;
+        match frames.try_send(frame) {
+            Ok(()) if has_failed => Err(OutputError::NeedKeyframe),
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(frame)) => {
+                log::warn!("Decoder {DECODE_QUEUE} frames behind: frame {} dropped", frame.frame_index);
+                Err(OutputError::NeedKeyframe)
+            }
+            Err(TrySendError::Disconnected(_)) => Err(OutputError::Failed("decoder stopped".to_owned())),
+        }
+    }
+}
+
+impl Drop for DecodeThread {
+    fn drop(&mut self) {
+        self.frames = None;
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// After a failure, frames wait for a keyframe here too: the receive thread hears of it one frame late.
+fn decode_loop(mut decoder: Decoder, queue: &Receiver<CompleteFrame>, needs_keyframe: &AtomicBool) {
+    platform::raise_thread_priority();
+    let mut is_waiting_keyframe = false;
+    let mut slow_calls = SlowCalls::new(Instant::now());
+    for frame in queue {
+        if is_waiting_keyframe && !frame.is_keyframe {
+            continue;
+        }
+        let start = Instant::now();
+        let result = decoder.decode(&frame);
+        slow_calls.record(start, Instant::now());
+        is_waiting_keyframe = false;
+        match result {
+            Ok(()) => {}
+            Err(OutputError::NeedKeyframe) => {
+                is_waiting_keyframe = true;
+                needs_keyframe.store(true, Ordering::Release);
+            }
+            Err(OutputError::Failed(detail)) => log::warn!("Frame {}: {detail}", frame.frame_index),
+        }
+    }
+}
+
+/// Logs, at most once per [`SLOW_DECODE_REPORT_INTERVAL`], the decoder calls that held the frames behind them.
+struct SlowCalls {
+    since: Instant,
+    count: u32,
+    longest: Duration,
+}
+
+impl SlowCalls {
+    fn new(now: Instant) -> Self {
+        Self { since: now, count: 0, longest: Duration::ZERO }
+    }
+
+    fn record(&mut self, start: Instant, end: Instant) {
+        let length = end.duration_since(start);
+        if length >= SLOW_DECODE_CALL {
+            self.count += 1;
+            self.longest = self.longest.max(length);
+        }
+        if end.duration_since(self.since) >= SLOW_DECODE_REPORT_INTERVAL {
+            if self.count > 0 {
+                log::info!(
+                    "VideoToolbox held {} frames for over {} ms before taking them over the last {}s, up to {:.1} ms",
+                    self.count,
+                    SLOW_DECODE_CALL.as_millis(),
+                    SLOW_DECODE_REPORT_INTERVAL.as_secs(),
+                    self.longest.as_secs_f64() * 1000.0
+                );
+            }
+            *self = Self::new(end);
+        }
     }
 }
 

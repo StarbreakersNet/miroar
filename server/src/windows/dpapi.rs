@@ -1,16 +1,24 @@
-//! Pairing secrets sealed with DPAPI: only this Windows user, on this computer, can open them.
+//! Pairing secrets sealed with DPAPI, on this computer only: for this Windows user, or, for the
+//! host started with Windows, for the computer, whose files only the system and administrators read.
 
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
 use windows::Win32::Security::Cryptography::{
-    CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
+    CRYPT_INTEGER_BLOB, CRYPTPROTECT_LOCAL_MACHINE, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
 };
 use windows::core::PCWSTR;
 
-pub fn protect(data: &[u8]) -> windows::core::Result<Vec<u8>> {
+use crate::store::Sealing;
+
+/// Opening needs no scope: the sealed data says which one it was sealed for.
+pub fn protect(data: &[u8], sealing: Sealing) -> windows::core::Result<Vec<u8>> {
     let input = blob(data);
     let mut output = CRYPT_INTEGER_BLOB::default();
+    let flags = match sealing {
+        Sealing::User => CRYPTPROTECT_UI_FORBIDDEN,
+        Sealing::Machine => CRYPTPROTECT_UI_FORBIDDEN | CRYPTPROTECT_LOCAL_MACHINE,
+    };
     // SAFETY: `input` points to `data`, alive during the call; `output` receives a LocalAlloc buffer.
-    unsafe { CryptProtectData(&input, PCWSTR::null(), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)? };
+    unsafe { CryptProtectData(&input, PCWSTR::null(), None, None, None, flags, &mut output)? };
     Ok(take(output))
 }
 
@@ -44,8 +52,10 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let sealed = protect(&[7; 32]).unwrap();
-        assert_ne!(sealed, [7; 32]);
-        assert_eq!(unprotect(&sealed).unwrap(), [7; 32]);
+        for sealing in [Sealing::User, Sealing::Machine] {
+            let sealed = protect(&[7; 32], sealing).unwrap();
+            assert_ne!(sealed, [7; 32]);
+            assert_eq!(unprotect(&sealed).unwrap(), [7; 32]);
+        }
     }
 }

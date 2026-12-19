@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The host can start with Windows, before anyone signs in: **Start automatically** > **With Windows** in its settings. A client then sees the sign-in screen, the lock screen and the administrator prompts, and the host keeps running through sign-outs and user switches. Turning it on asks for administrator rights once and installs Miroar in `C:\Program Files\Miroar`
+
+### Changed
+
+- **Start at sign-in** in the host's settings becomes **Start automatically**: Off, At sign-in (as before) or With Windows
+
 ## [0.2.1] - 2026-12-19
 
 ### Added

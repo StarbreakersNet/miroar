@@ -126,7 +126,10 @@
       "hostBusy": "A client is watching this host: try again once it is done.",
       "saveFailed": "Settings not saved: {detail}",
       "startAtLoginFailed": "Cannot change the start at sign-in: {detail}",
-      "checkFailed": "Check failed to run: {detail}"
+      "checkFailed": "Check failed to run: {detail}",
+      "bootFailed": "Cannot change the start with Windows: {detail}",
+      "elevationCancelled": "Cancelled: starting with Windows needs administrator rights.",
+      "serviceUnreachable": "The Miroar service does not answer: {detail}"
     },
     "pairing": {
       "title": "Pair this client",
@@ -258,10 +261,13 @@
       "listening": "Ready",
       "notListening": "Not listening",
       "starting": "Starting…",
+      "serviceUnreachable": "Service stopped",
+      "serviceUnreachableHelp": "The Miroar service (start with Windows) does not answer. It starts again on its own within seconds; if it stays stopped, restart the computer.",
       "testPattern": "Test pattern",
       "listenError": "Cannot listen on port {port}: another program may be using it (the old Miroar server?).",
       "retry": "Try again",
       "trayHelp": "Miroar stays in the notification area when this window is closed: clients can still watch this host. To stop it, use Quit in its icon's menu.",
+      "trayHelpBoot": "Miroar starts with Windows: clients can watch this host from the sign-in screen on, with this window closed or Miroar quit. To stop it, change Start automatically in the settings.",
       "sessionTitle": "Stream",
       "noSession": "No client is watching this host.",
       "watchedBy": "Watched by {name}",
@@ -299,7 +305,13 @@
       "maxBitrateHelp": "The highest bitrate a client may ask for. Applies to the next stream.",
       "audio": "Computer sound",
       "audioHelp": "What plays on the default output. Applies to the next stream.",
-      "startAtLogin": "Start at sign-in",
+      "startMode": "Start automatically",
+      "startModeHelp": "With Windows: the host runs from the sign-in screen on, before anyone signs in, and follows user switches. Asks for administrator rights once, installs Miroar in Program Files, then Miroar restarts.",
+      "startModes": {
+        "off": "Off",
+        "signIn": "At sign-in",
+        "boot": "With Windows"
+      },
       "autoUpdate": "Install updates automatically",
       "testPattern": "Test pattern (no capture)",
       "testPatternHelp": "A moving picture instead of the screen, to try the network and pairing.",

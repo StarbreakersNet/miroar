@@ -20,8 +20,10 @@ fn main() {
     let mode = AppMode::detect();
     let is_hidden = match cli::start(mode) {
         cli::Start::App { is_hidden } => is_hidden,
+        cli::Start::Host(command) => std::process::exit(host::boot::run(&command)),
         cli::Start::Exit(code) => std::process::exit(code),
     };
+    let is_agent_window = mode == AppMode::Host && host::boot::is_installed();
     let side = if mode == AppMode::Host { Side::Host } else { Side::Client };
     miroar_logging::init(side, miroar_logging::default_dir());
     log::info!("Miroar {} started in {mode:?} mode", env!("CARGO_PKG_VERSION"));
@@ -40,7 +42,7 @@ fn main() {
         )
         .manage(mode)
         .setup(move |app| {
-            app.manage(update::AppUpdater::start(app.handle()));
+            app.manage(update::AppUpdater::start(app.handle(), !is_agent_window));
             match mode {
                 AppMode::Host => host::setup(app)?,
                 AppMode::Client => {

@@ -3,6 +3,7 @@ import { computed, ref, toRaw, watch } from "vue";
 import { useAppMessage } from "@/composables/useAppMessage";
 import { clientCore, isCommandError } from "@/utils/clientCore";
 import { i18n } from "@/utils/locale";
+import type { CommandErrorKind } from "@/types/App";
 import type { CheckReport, HostSettings, HostStats, HostStatus } from "@/types/Hosting";
 import type { NetworkInterface } from "@/types/Network";
 
@@ -24,10 +25,19 @@ export const useHostingStore = defineStore("hosting", () => {
     () => JSON.stringify(settings.value) !== JSON.stringify(savedSettings.value)
   );
 
+  // These say more than the action's own message
+  const OWN_MESSAGES: CommandErrorKind[] = [
+    "hostBusy",
+    "startAtLoginFailed",
+    "bootFailed",
+    "elevationCancelled",
+    "serviceUnreachable",
+  ];
+
   function showError(error: unknown, key: string) {
     const kind = isCommandError(error) ? error.kind : "unknown";
     const detail = isCommandError(error) ? error.message : String(error);
-    message.error(i18n.global.t(kind === "hostBusy" ? "errors.hostBusy" : key, { detail }));
+    message.error(i18n.global.t(OWN_MESSAGES.includes(kind) ? `errors.${kind}` : key, { detail }));
   }
 
   async function loadStatus() {
@@ -61,7 +71,11 @@ export const useHostingStore = defineStore("hosting", () => {
   }
 
   async function loadSettings() {
-    setSaved(await clientCore.hostSettings());
+    try {
+      setSaved(await clientCore.hostSettings());
+    } catch (error) {
+      showError(error, "errors.serviceUnreachable");
+    }
   }
 
   // structuredClone refuses Vue's proxies

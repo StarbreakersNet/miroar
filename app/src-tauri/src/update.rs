@@ -6,23 +6,28 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use miroar_update::{Info, Program, State as UpdateState, Updater};
+use miroar_update::{Program, State as UpdateState, Updater};
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::CommandError;
+use crate::host::agent_api::Request;
 use crate::host::{self, HostState};
+
+pub const EVENT_STATE: &str = "update-state";
 
 pub struct AppUpdater(Arc<Updater>);
 
 impl AppUpdater {
-    pub fn start(app: &AppHandle) -> Self {
+    /// `is_checking`: off for the window of the host started with Windows, whose agent updates.
+    pub fn start(app: &AppHandle, is_checking: bool) -> Self {
         let updater = Updater::new(Program::app(), env!("CARGO_PKG_VERSION"));
         let app = app.clone();
         updater.set_listener(Box::new(move |info| {
-            let _ = app.emit("update-state", info);
+            let _ = app.emit(EVENT_STATE, info);
         }));
         updater.cleanup();
-        if !cfg!(debug_assertions) {
+        if is_checking && !cfg!(debug_assertions) {
             updater.start_auto_check();
         }
         Self(updater)
@@ -58,22 +63,31 @@ pub fn relaunch(app: &AppHandle, target: PathBuf, args: Vec<OsString>) {
     }
 }
 
-#[tauri::command]
-pub fn update_info(updater: State<'_, AppUpdater>) -> Info {
-    updater.0.info()
+/// The agent's answer, for the window of the host started with Windows.
+fn agent_update(app: &AppHandle, request: &Request) -> Option<Result<Value, CommandError>> {
+    app.try_state::<HostState>()?.update_request(request)
 }
 
 #[tauri::command]
-pub fn update_check(updater: State<'_, AppUpdater>) -> Info {
-    updater.0.check_in_background();
-    updater.0.info()
+pub fn update_info(app: AppHandle, updater: State<'_, AppUpdater>) -> Result<Value, CommandError> {
+    agent_update(&app, &Request::UpdateInfo).unwrap_or_else(|| Ok(serde_json::to_value(updater.0.info())?))
+}
+
+#[tauri::command]
+pub fn update_check(app: AppHandle, updater: State<'_, AppUpdater>) -> Result<Value, CommandError> {
+    agent_update(&app, &Request::UpdateCheck).unwrap_or_else(|| {
+        updater.0.check_in_background();
+        Ok(serde_json::to_value(updater.0.info())?)
+    })
 }
 
 /// On the host, refused while a client is watching.
 #[tauri::command]
 pub fn update_install(app: AppHandle, updater: State<'_, AppUpdater>) -> Result<(), CommandError> {
-    if let Some(host) = app.try_state::<HostState>() {
-        let service = host.service();
+    if let Some(reply) = agent_update(&app, &Request::UpdateInstall) {
+        return reply.map(drop);
+    }
+    if let Some(service) = app.try_state::<HostState>().as_deref().and_then(HostState::service) {
         if !service.server().reserve() {
             return Err(CommandError::new("hostBusy", "a client is watching"));
         }

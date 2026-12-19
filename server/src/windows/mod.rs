@@ -2,12 +2,14 @@
 
 mod amf;
 mod audio;
+pub mod boot;
 mod capture;
 mod color;
 mod convert;
 mod cuda;
 mod cursor;
 mod d3d;
+pub mod desktop;
 mod display;
 mod displays;
 mod dll;

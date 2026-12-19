@@ -59,7 +59,16 @@ Sous Windows, Miroar est une app qui tourne dans la **zone de notification** (le
 2. Extrayez `miroar.exe` dans un dossier à vous, par exemple `%LOCALAPPDATA%\Programs\Miroar` (à taper dans la barre d'adresse de l'Explorateur de fichiers, en créant le dossier `Miroar`). Évitez `C:\Program Files` : Miroar se met à jour tout seul et doit pouvoir écrire dans son dossier.
 3. Lancez `miroar.exe`. La fenêtre de Miroar s'ouvre sur sa page **État**, et son icône apparaît dans la zone de notification.
 
-Miroar démarre tout seul à l'ouverture de votre session Windows, caché dans la zone de notification (**Démarrer à l'ouverture de session** dans les réglages). Fermer la fenêtre laisse l'hôte en marche : les clients peuvent toujours le regarder. Pour rouvrir la fenêtre, cliquez sur l'icône (ou relancez `miroar.exe`) ; pour arrêter l'hôte, choisissez **Quitter** dans le menu de l'icône. Le menu indique aussi si l'hôte est prêt ou qui le regarde.
+Miroar démarre tout seul à l'ouverture de votre session Windows, caché dans la zone de notification (**Démarrage automatique** > **À l'ouverture de session** dans les réglages). Fermer la fenêtre laisse l'hôte en marche : les clients peuvent toujours le regarder. Pour rouvrir la fenêtre, cliquez sur l'icône (ou relancez `miroar.exe`) ; pour arrêter l'hôte, choisissez **Quitter** dans le menu de l'icône. Le menu indique aussi si l'hôte est prêt ou qui le regarde.
+
+### Démarrer avec Windows, avant l'ouverture de session
+
+Avec **Démarrage automatique** > **Avec Windows** dans les réglages, l'hôte tourne dès le démarrage de Windows : un client peut regarder l'écran de connexion, la connexion elle-même, l'écran de verrouillage et les demandes d'administrateur (UAC), et l'hôte reste en marche quand vous fermez votre session ou changez d'utilisateur. Miroar ne fait que montrer l'écran : pour taper votre mot de passe depuis le client, utilisez à côté une app de partage du clavier et de la souris.
+
+- Windows demande une fois les **droits administrateur** (fenêtre UAC). Miroar s'installe alors comme service, copie `miroar.exe` dans `C:\Program Files\Miroar`, s'autorise dans le pare-feu sur les réseaux privés, y déplace vos réglages et vos clients appairés, puis redémarre. Ensuite, l'icône de la zone de notification n'est plus qu'une fenêtre sur l'hôte : **Quitter** ferme la fenêtre, pas l'hôte.
+- **Appairer** un nouveau client demande une session ouverte : le code s'affiche dans la fenêtre, qui s'ouvre une fois connecté. Les clients déjà appairés regardent sans elle.
+- Le service installe les mises à jour, dès qu'aucun client ne regarde, et la fenêtre suit.
+- Pour revenir en arrière, choisissez **À l'ouverture de session** ou **Non** : Windows redemande les droits administrateur, le service est retiré, et vos réglages et clients appairés reviennent dans votre session.
 
 ### Premier lancement sous Windows
 
@@ -195,7 +204,7 @@ Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour l
 | **Interface réseau** | Automatique | **Automatique** : les clients se connectent par n'importe quelle interface. Choisissez-en une (un câble direct vers le client, un VPN…) pour n'accepter que les clients arrivés par elle et n'annoncer l'hôte que là ; le flux repart par elle. Si cette interface disparaît (câble débranché, VPN coupé), la page État le signale et aucun client ne peut se connecter avant son retour ou le choix d'**Automatique**. |
 | **Débit maximum** | 1000 Mbit/s | Débit le plus haut qu'un client peut demander. |
 | **Son de l'ordinateur** | activé | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
-| **Démarrer à l'ouverture de session** | activé | Lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. |
+| **Démarrage automatique** | À l'ouverture de session | **À l'ouverture de session** : lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. **Avec Windows** : l'hôte tourne dès l'écran de connexion, comme service (voir [Démarrer avec Windows, avant l'ouverture de session](#démarrer-avec-windows-avant-louverture-de-session)). **Non** : Miroar ne tourne que quand vous le lancez. |
 | **Installer les mises à jour automatiquement** | activé | Installe les nouvelles versions toutes seules (voir [Mises à jour](#mises-à-jour)). |
 | **Mire de test (sans capture)** | désactivé | Envoie une mire à la place de l'écran (voir [Dépannage](#dépannage)). |
 
@@ -222,7 +231,7 @@ Filtrez par niveau (erreurs, avertissements, infos, débogage), cherchez un mot,
 Les fichiers de journaux sont gardés, un par jour :
 
 - Client : `~/Library/Logs/Miroar` (dans le Finder : Aller > Aller au dossier…).
-- Hôte : `%LOCALAPPDATA%\Miroar\logs` (à taper dans la barre d'adresse de l'Explorateur de fichiers).
+- Hôte : `%LOCALAPPDATA%\Miroar\logs` (à taper dans la barre d'adresse de l'Explorateur de fichiers) ; `%ProgramData%\Miroar\logs` quand l'hôte démarre avec Windows, avec les fichiers `service-…` du service lui-même.
 
 ## Dépannage
 
@@ -273,5 +282,5 @@ Ouvrez une [issue](https://github.com/StarbreakersNet/miroar/issues) avec la ver
 ## Désinstaller Miroar
 
 - **Client** : quittez Miroar et mettez `Miroar.app` à la corbeille. Ses réglages et ses hôtes appairés sont dans `~/Library/Application Support/Miroar`, ses journaux dans `~/Library/Logs/Miroar`.
-- **Hôte** : désactivez **Démarrer à l'ouverture de session** dans les réglages, choisissez **Quitter** dans le menu de l'icône, puis supprimez `miroar.exe` et son dossier. Ses réglages et ses clients appairés sont dans `%APPDATA%\Miroar`, ses journaux dans `%LOCALAPPDATA%\Miroar\logs`.
+- **Hôte** : mettez **Démarrage automatique** sur **Non** dans les réglages (cela retire aussi le service du démarrage avec Windows), choisissez **Quitter** dans le menu de l'icône, puis supprimez `miroar.exe` et son dossier (`C:\Program Files\Miroar` si l'hôte démarrait avec Windows). Ses réglages et ses clients appairés sont dans `%APPDATA%\Miroar`, ses journaux dans `%LOCALAPPDATA%\Miroar\logs` (et dans `%ProgramData%\Miroar\logs` après un démarrage avec Windows).
 - Pour empêcher un client de regarder sans rien désinstaller : sur l'hôte, **Oubliez**-le sur la page État. Sur le client, **Retirer** enlève l'hôte de la liste.

@@ -30,6 +30,8 @@ const LEVEL_VAR: &str = "MIROAR_LOG";
 pub enum Side {
     Host,
     Client,
+    /// The Windows service that starts the host before any sign-in, next to the host's files.
+    Service,
 }
 
 impl Side {
@@ -37,6 +39,7 @@ impl Side {
         match self {
             Self::Host => "host",
             Self::Client => "client",
+            Self::Service => "service",
         }
     }
 }

@@ -10,9 +10,10 @@ use miroar_client_core::network::{self, NetworkInterface};
 use miroar_client_core::protocol::capabilities::DecoderCapabilities;
 use miroar_client_core::store::{ClientStore, HostEntry, StreamSettings};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::discovery::LocalNetwork;
+use crate::host::HostState;
 use crate::mode::AppMode;
 
 #[derive(Serialize)]
@@ -31,6 +32,12 @@ pub struct AppInfo {
 pub struct CommandError {
     kind: String,
     message: String,
+}
+
+impl From<serde_json::Error> for CommandError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::new("unknown", error)
+    }
 }
 
 impl CommandError {
@@ -60,14 +67,15 @@ impl Store {
 }
 
 #[tauri::command]
-pub fn app_info(mode: State<'_, AppMode>) -> AppInfo {
+pub fn app_info(mode: State<'_, AppMode>, app: AppHandle) -> AppInfo {
+    let host = app.try_state::<HostState>();
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         mode: *mode,
         os: std::env::consts::OS,
         capabilities: capabilities::detect(),
         default_settings: StreamSettings::default(),
-        log_dir: miroar_logging::dir(),
+        log_dir: host.map_or_else(miroar_logging::dir, |host| host.log_dir()),
     }
 }
 

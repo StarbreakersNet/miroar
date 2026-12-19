@@ -35,6 +35,9 @@ export type CommandErrorKind =
   | "hostBusy"
   | "saveFailed"
   | "startAtLoginFailed"
+  | "bootFailed"
+  | "elevationCancelled"
+  | "serviceUnreachable"
   | "unknown";
 
 export interface CommandError {

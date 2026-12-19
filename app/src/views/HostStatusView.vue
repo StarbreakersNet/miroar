@@ -29,6 +29,9 @@ const address = computed(() => {
   return port === DEFAULT_PORT ? ip : `${ip}:${port}`;
 });
 const listenTag = computed(() => {
+  if (status.value?.isServiceUnreachable) {
+    return { type: "error" as const, label: t("hostStatus.serviceUnreachable") };
+  }
   if (status.value?.isListening) {
     return { type: "success" as const, label: t("hostStatus.listening") };
   }
@@ -79,10 +82,12 @@ async function forgetClient(id: string) {
           <h-tag :bordered="false" size="small" :type="listenTag.type">{{ listenTag.label }}</h-tag>
         </h-flex>
       </template>
-      <dl class="host-status-grid">
-        <dt>{{ t("hostStatus.address") }}</dt>
-        <dd class="mono">{{ address }}</dd>
-      </dl>
+      <transition name="fade">
+        <dl v-if="!status.isServiceUnreachable" class="host-status-grid">
+          <dt>{{ t("hostStatus.address") }}</dt>
+          <dd class="mono">{{ address }}</dd>
+        </dl>
+      </transition>
       <transition name="fade">
         <h-text v-if="status.isInterfaceMissing" class="host-status-error" tag="p" type="warning">
           {{ t("hostStatus.interfaceMissing") }}
@@ -106,7 +111,14 @@ async function forgetClient(id: string) {
           </h-button>
         </div>
       </transition>
-      <p class="help-text">{{ t("hostStatus.trayHelp") }}</p>
+      <transition name="fade">
+        <h-text v-if="status.isServiceUnreachable" class="host-status-error" tag="p" type="error">
+          {{ t("hostStatus.serviceUnreachableHelp") }}
+        </h-text>
+      </transition>
+      <p class="help-text">
+        {{ t(status.isStartedWithWindows ? "hostStatus.trayHelpBoot" : "hostStatus.trayHelp") }}
+      </p>
     </h-card>
 
     <h-card size="small" :title="t('hostStatus.sessionTitle')">

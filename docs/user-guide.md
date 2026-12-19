@@ -59,7 +59,16 @@ On Windows, Miroar is an app that runs in the **notification area** (the icons n
 2. Extract `miroar.exe` to a folder of your own, for example `%LOCALAPPDATA%\Programs\Miroar` (type it in the File Explorer address bar, and create the `Miroar` folder). Avoid `C:\Program Files`: Miroar updates itself and needs to write to its folder.
 3. Start `miroar.exe`. The Miroar window opens on its **Status** page, and its icon appears in the notification area.
 
-Miroar starts by itself when you sign in to Windows, hidden in the notification area (**Start at sign-in** in the settings). Closing the window keeps the host running: clients can still watch it. To open the window again, click the icon (or start `miroar.exe` again); to stop the host, choose **Quit** in the icon's menu. The menu also says whether the host is ready or who is watching it.
+Miroar starts by itself when you sign in to Windows, hidden in the notification area (**Start automatically** > **At sign-in** in the settings). Closing the window keeps the host running: clients can still watch it. To open the window again, click the icon (or start `miroar.exe` again); to stop the host, choose **Quit** in the icon's menu. The menu also says whether the host is ready or who is watching it.
+
+### Start with Windows, before sign-in
+
+With **Start automatically** > **With Windows** in the settings, the host runs from the moment Windows starts: a client can watch the sign-in screen, sign-in itself, the lock screen and the administrator prompts (UAC), and the host keeps running when you sign out or switch users. Miroar only shows the screen: to type your password from the client, use a keyboard and mouse sharing app alongside it.
+
+- Windows asks once for **administrator rights** (UAC prompt). Miroar then installs itself as a service, copies `miroar.exe` to `C:\Program Files\Miroar`, allows itself in the firewall on private networks, moves your settings and paired clients there, and restarts. From then on, the icon in the notification area is only a window for the host: **Quit** closes the window, not the host.
+- **Pairing** a new client needs a signed-in session: the code shows in the window, which opens once you sign in. Clients already paired watch without it.
+- The service installs the updates, as soon as no client is watching, and the window follows.
+- To go back, choose **At sign-in** or **Off**: Windows asks for administrator rights again, the service is removed, and your settings and paired clients come back to your session.
 
 ### First launch on Windows
 
@@ -195,7 +204,7 @@ On the host, the **Settings** page of Miroar. Click **Save** to apply them: the 
 | **Network interface** | Automatic | **Automatic**: clients connect through any interface. Pick one (a direct cable to the client, a VPN…) to accept only the clients that come through it and announce the host only there; the stream leaves by it. If that interface disappears (cable unplugged, VPN off), the Status page says so and no client can connect until it is back or you pick **Automatic**. |
 | **Maximum bitrate** | 1000 Mbit/s | Highest bitrate a client may ask for. |
 | **Computer sound** | on | Sends the computer's sound (what plays on the default output). |
-| **Start at sign-in** | on | Starts Miroar, hidden in the notification area, when you sign in to Windows. |
+| **Start automatically** | At sign-in | **At sign-in**: starts Miroar, hidden in the notification area, when you sign in to Windows. **With Windows**: the host runs from the sign-in screen on, as a service (see [Start with Windows, before sign-in](#start-with-windows-before-sign-in)). **Off**: Miroar only runs when you start it. |
 | **Install updates automatically** | on | Installs new versions on their own (see [Updates](#updates)). |
 | **Test pattern (no capture)** | off | Sends a test pattern instead of the display (see [Troubleshooting](#troubleshooting)). |
 
@@ -222,7 +231,7 @@ Filter by level (errors, warnings, info, debug), search for a word, **Follow** n
 The log files are kept one per day:
 
 - Client: `~/Library/Logs/Miroar` (in Finder: Go > Go to Folder…).
-- Host: `%LOCALAPPDATA%\Miroar\logs` (type it in the File Explorer address bar).
+- Host: `%LOCALAPPDATA%\Miroar\logs` (type it in the File Explorer address bar); `%ProgramData%\Miroar\logs` when the host starts with Windows, with the service's own `service-…` files.
 
 ## Troubleshooting
 
@@ -273,5 +282,5 @@ Open an [issue](https://github.com/StarbreakersNet/miroar/issues) with the versi
 ## Remove Miroar
 
 - **Client**: quit Miroar and move `Miroar.app` to the Trash. Its settings and paired hosts are in `~/Library/Application Support/Miroar`, its logs in `~/Library/Logs/Miroar`.
-- **Host**: turn off **Start at sign-in** in the settings, choose **Quit** in the icon's menu, then delete `miroar.exe` and its folder. Its settings and paired clients are in `%APPDATA%\Miroar`, its logs in `%LOCALAPPDATA%\Miroar\logs`.
+- **Host**: set **Start automatically** to **Off** in the settings (this also removes the service of the start with Windows), choose **Quit** in the icon's menu, then delete `miroar.exe` and its folder (`C:\Program Files\Miroar` if the host started with Windows). Its settings and paired clients are in `%APPDATA%\Miroar`, its logs in `%LOCALAPPDATA%\Miroar\logs` (and in `%ProgramData%\Miroar\logs` after a start with Windows).
 - To stop a client from watching without uninstalling anything: on the host, **Forget** it on the Status page. On the client, **Remove** takes the host off the list.

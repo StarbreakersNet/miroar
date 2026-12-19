@@ -2,8 +2,9 @@
 //!
 //! The duplicated image is released to DXGI as soon as it is copied, so as not to hold back Windows
 //! composition. Access is lost on every mode change, when switching to the secure desktop
-//! (UAC, lock screen) or in exclusive fullscreen: the duplication is then recreated, and while
-//! that is impossible the stream waits without an error. Only a resolution change or
+//! (UAC, lock screen) or in exclusive fullscreen: the duplication is then recreated, on the desktop
+//! shown for the host started with Windows (see `desktop`), and while that is impossible the
+//! stream waits without an error. Only a resolution change or
 //! HDR being turned on (or off) in Windows stops the stream.
 //!
 //! With the display in HDR, the desktop is requested as Windows composes it, in linear scRGB FP16:
@@ -29,7 +30,7 @@ use windows::core::Interface;
 
 use super::cursor::{self, CursorImage, RawShape, ShapeKind};
 use super::d3d::{Gpu, capture_error};
-use super::display;
+use super::{desktop, display};
 use crate::media::MediaError;
 
 #[derive(Debug, Default)]
@@ -280,6 +281,7 @@ fn duplicate(
     device: &ID3D11Device,
     is_hdr_display: bool,
 ) -> Result<(IDXGIOutputDuplication, bool), MediaError> {
+    desktop::attach_to_input_desktop();
     if is_hdr_display {
         match duplicate_fp16(output, device) {
             Ok(duplication) => return Ok((check_rotation(duplication), true)),

@@ -1,7 +1,7 @@
 //! Start at sign-in: the `Run` entry of the current user, read the way Windows reads it.
 
 #[cfg(windows)]
-pub use windows::{is_enabled, set_enabled};
+pub use windows::{enable, is_enabled, set_enabled};
 
 #[cfg(not(windows))]
 pub fn is_enabled() -> Result<bool, String> {
@@ -11,6 +11,11 @@ pub fn is_enabled() -> Result<bool, String> {
 #[cfg(not(windows))]
 pub fn set_enabled(_is_enabled: bool) -> Result<(), String> {
     Err("start at sign-in is only available on Windows".to_owned())
+}
+
+#[cfg(not(windows))]
+pub fn enable(_exe: &std::path::Path) -> Result<(), String> {
+    set_enabled(true)
 }
 
 /// Task Manager and the Startup apps settings keep their switch apart from the `Run` entry, in
@@ -28,6 +33,8 @@ fn command_line(exe: &str, args: &[&str]) -> String {
 
 #[cfg(windows)]
 mod windows {
+    use std::path::Path;
+
     use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE, Type};
 
     use super::{command_line, is_approved};
@@ -48,7 +55,7 @@ mod windows {
 
     /// On: the entry starts this executable, hidden, and Windows' own switch is turned back on.
     pub fn set_enabled(is_enabled: bool) -> Result<(), String> {
-        if is_enabled { enable() } else { disable() }
+        if is_enabled { enable(&std::env::current_exe().map_err(|error| error.to_string())?) } else { disable() }
     }
 
     fn is_active(root: &Key) -> Result<bool, String> {
@@ -67,8 +74,8 @@ mod windows {
         }
     }
 
-    fn enable() -> Result<(), String> {
-        let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    /// The entry starts `exe`, hidden.
+    pub fn enable(exe: &Path) -> Result<(), String> {
         let line = command_line(&exe.display().to_string(), &[HIDDEN_ARG]);
         CURRENT_USER
             .create(RUN)

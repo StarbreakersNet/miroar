@@ -30,7 +30,14 @@ export interface HostStatus {
   session: HostSession | null;
   pairedClients: PairedClient[];
   isTestPattern: boolean;
+  /** The host runs in the Windows service, before any sign-in; this window only drives it */
+  isStartedWithWindows: boolean;
+  /** That service does not answer: stopped, starting or updating */
+  isServiceUnreachable: boolean;
 }
+
+/** `boot`: with Windows, before any sign-in */
+export type StartMode = "off" | "signIn" | "boot";
 
 export interface HostSettings {
   /** Empty: the computer's name */
@@ -43,7 +50,7 @@ export interface HostSettings {
   interface: string | null;
   autoUpdate: boolean;
   testPattern: boolean;
-  startAtLogin: boolean;
+  startMode: StartMode;
   /** Read only: what an empty name stands for */
   computerName: string;
 }

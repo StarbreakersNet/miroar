@@ -13,6 +13,7 @@ use miroar_client_core::platform::WindowMode;
 use miroar_client_core::store::ClientStore;
 
 use crate::host::HIDDEN_ARG;
+use crate::host::boot::{self, AGENT_ARG, INSTALL_ARG, SERVICE_ARG, UNINSTALL_ARG};
 use crate::mode::AppMode;
 
 const START_TIMEOUT: Duration = Duration::from_secs(20);
@@ -40,7 +41,11 @@ Usage: miroar [--hidden]
 
 #[derive(Debug, PartialEq)]
 pub enum Start {
-    App { is_hidden: bool },
+    App {
+        is_hidden: bool,
+    },
+    /// Started by Windows or by the UAC prompt, for the start with Windows (see `host::boot`).
+    Host(boot::Command),
     Exit(i32),
 }
 
@@ -48,6 +53,7 @@ pub enum Start {
 enum Parsed {
     App { is_hidden: bool },
     Command(Request),
+    Host(boot::Command),
     Help,
     Version,
 }
@@ -62,6 +68,8 @@ pub fn start(mode: AppMode) -> Start {
             Start::Exit(fail("commands are for the client app; this one runs the host"))
         }
         Ok(Parsed::Command(request)) => Start::Exit(run(&request)),
+        Ok(Parsed::Host(command)) if mode == AppMode::Host => Start::Host(command),
+        Ok(Parsed::Host(_)) => Start::Exit(fail("the start with Windows is for the host app")),
         Err(message) => Start::Exit(fail(&format!("{message} (see miroar --help)"))),
     }
 }
@@ -90,6 +98,17 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
                 has_watch_options = true;
             }
             HIDDEN_ARG => is_hidden = true,
+            SERVICE_ARG => return Ok(Parsed::Host(boot::Command::Service)),
+            AGENT_ARG => return Ok(Parsed::Host(boot::Command::Agent)),
+            INSTALL_ARG | UNINSTALL_ARG => {
+                let staging = args.next().ok_or_else(|| format!("{arg} needs a folder"))?.into();
+                let is_install = arg == INSTALL_ARG;
+                return Ok(Parsed::Host(if is_install {
+                    boot::Command::Install(staging)
+                } else {
+                    boot::Command::Uninstall(staging)
+                }));
+            }
             "--help" | "-h" => return Ok(Parsed::Help),
             "--version" | "-V" => return Ok(Parsed::Version),
             // Added by macOS to apps opened from the Finder.
@@ -236,6 +255,17 @@ mod tests {
     fn without_a_command_the_app_starts() {
         assert_eq!(parse_line(""), Ok(Parsed::App { is_hidden: false }));
         assert_eq!(parse_line("--hidden -psn_0_12345"), Ok(Parsed::App { is_hidden: true }));
+    }
+
+    #[test]
+    fn windows_starts_the_host_service() {
+        assert_eq!(parse_line("--service"), Ok(Parsed::Host(boot::Command::Service)));
+        assert_eq!(parse_line("--agent"), Ok(Parsed::Host(boot::Command::Agent)));
+        assert_eq!(
+            parse_line(r"--install-service C:\Temp\miroar-boot-1"),
+            Ok(Parsed::Host(boot::Command::Install(r"C:\Temp\miroar-boot-1".into())))
+        );
+        assert!(parse_line("--uninstall-service").is_err());
     }
 
     #[test]

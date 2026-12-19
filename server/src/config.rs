@@ -1,10 +1,55 @@
-//! Host settings: `%APPDATA%\Miroar\host.toml`, written by the app, otherwise the defaults.
+//! Host settings: `host.toml` (see [`HostPaths`]), written by the app, otherwise the defaults.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use miroar_protocol::DEFAULT_PORT;
 use serde::{Deserialize, Serialize};
+
+use crate::store::Sealing;
+
+/// The host's files: in the user's folders (`%APPDATA%\Miroar`), or in the computer's
+/// (`%ProgramData%\Miroar`) when the host starts with Windows, as the system, before any sign-in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostPaths {
+    pub config: PathBuf,
+    pub store: PathBuf,
+    pub logs: Option<PathBuf>,
+    /// How the app's window reaches the host started with Windows (see the app's `agent_api`).
+    pub api: PathBuf,
+    pub sealing: Sealing,
+}
+
+impl HostPaths {
+    pub fn user() -> Option<Self> {
+        let dir = dirs::config_dir()?.join("Miroar");
+        Some(Self::in_dir(&dir, miroar_logging::default_dir(), Sealing::User))
+    }
+
+    pub fn machine() -> Self {
+        let dir = machine_dir();
+        Self::in_dir(&dir, Some(dir.join("logs")), Sealing::Machine)
+    }
+
+    fn in_dir(dir: &Path, logs: Option<PathBuf>, sealing: Sealing) -> Self {
+        Self {
+            config: dir.join("host.toml"),
+            store: dir.join("server.json"),
+            logs,
+            api: dir.join("agent.json"),
+            sealing,
+        }
+    }
+}
+
+/// `%ProgramData%\Miroar`; elsewhere than on Windows (development), a folder of the user's.
+pub fn machine_dir() -> PathBuf {
+    if cfg!(windows) {
+        std::env::var_os("ProgramData").map_or_else(|| PathBuf::from(r"C:\ProgramData"), PathBuf::from).join("Miroar")
+    } else {
+        dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Miroar").join("machine")
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case", deny_unknown_fields)]
@@ -77,7 +122,7 @@ impl ServerConfig {
     }
 
     pub fn default_path() -> Option<PathBuf> {
-        dirs::config_dir().map(|dir| dir.join("Miroar").join("host.toml"))
+        HostPaths::user().map(|paths| paths.config)
     }
 
     pub fn display_name(&self) -> String {

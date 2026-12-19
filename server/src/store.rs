@@ -1,8 +1,8 @@
-//! Paired clients and server identity, in `%APPDATA%\Miroar\server.json`.
+//! Paired clients and server identity, in `server.json` (see `HostPaths`).
 //!
 //! On Windows, each pairing secret is sealed with DPAPI (`dpapi:` prefix): a copy of
-//! the file (backup, roaming profile, another account) does not give it away. Elsewhere
-//! (tests, test pattern), it is plain hex in a file readable by its owner only.
+//! the file (backup, roaming profile, another account or computer) does not give it away.
+//! Elsewhere (tests, test pattern), it is plain hex in a file readable by its owner only.
 
 use std::fs;
 use std::io::{self, Write};
@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use miroar_protocol::crypto::{self, KEY_LEN, Key};
 use miroar_protocol::handshake::{Identity, PairingStore};
 use serde::{Deserialize, Serialize};
+
+use crate::config::HostPaths;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,16 +29,29 @@ struct StoredState {
     clients: Vec<PairedClient>,
 }
 
+/// Who can open the sealed secrets: this Windows user, or the computer (the host started with
+/// Windows runs as the system, and its files are only readable by the system and administrators).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sealing {
+    User,
+    Machine,
+}
+
 pub struct ServerStore {
     path: Option<PathBuf>,
+    sealing: Sealing,
     state: StoredState,
 }
 
 impl ServerStore {
     /// Reads the file if it exists; otherwise, a new identity. `None`: in memory only (tests).
     pub fn open(path: Option<PathBuf>) -> Self {
+        Self::open_sealed(path, Sealing::User)
+    }
+
+    pub fn open_sealed(path: Option<PathBuf>, sealing: Sealing) -> Self {
         let state = path.as_deref().and_then(read_state).unwrap_or_default();
-        let mut store = Self { path, state };
+        let mut store = Self { path, sealing, state };
         let mut is_changed = store.seal_plain_secrets();
         if store.state.server_id.is_empty() {
             store.state.server_id = hex(&crypto::random_bytes::<16>());
@@ -49,7 +64,22 @@ impl ServerStore {
     }
 
     pub fn default_path() -> Option<PathBuf> {
-        dirs::config_dir().map(|dir| dir.join("Miroar").join("server.json"))
+        HostPaths::user().map(|paths| paths.store)
+    }
+
+    /// Copies the identity and the pairings to `to`, their secrets sealed again for `sealing`, when
+    /// the host moves between the user's files and the computer's. Without `from`, nothing is copied.
+    pub fn copy(from: &Path, to: &Path, sealing: Sealing) -> Result<(), String> {
+        let Some(mut state) = read_state(from) else {
+            return Ok(());
+        };
+        for client in &mut state.clients {
+            if let Some(secret) = open_secret(&client.secret) {
+                client.secret = seal(&secret, sealing).unwrap_or_else(|| hex(&secret));
+            }
+        }
+        let bytes = serde_json::to_vec_pretty(&state).map_err(|error| error.to_string())?;
+        write_private(to, &bytes).map_err(|error| format!("{}: {error}", to.display()))
     }
 
     pub fn server_id(&self) -> &str {
@@ -82,7 +112,7 @@ impl ServerStore {
             if client.secret.starts_with(SEALED_PREFIX) {
                 continue;
             }
-            if let Some(sealed) = parse_hex::<KEY_LEN>(&client.secret).and_then(|secret| seal(&secret)) {
+            if let Some(sealed) = parse_hex::<KEY_LEN>(&client.secret).and_then(|secret| seal(&secret, self.sealing)) {
                 client.secret = sealed;
                 is_changed = true;
             }
@@ -115,7 +145,7 @@ impl PairingStore for ServerStore {
         self.state.clients.push(PairedClient {
             id: client.id.clone(),
             name: client.name.clone(),
-            secret: seal(&secret).unwrap_or_else(|| hex(&secret)),
+            secret: seal(&secret, self.sealing).unwrap_or_else(|| hex(&secret)),
         });
         self.persist();
     }
@@ -147,16 +177,16 @@ fn read_state(path: &Path) -> Option<StoredState> {
 const SEALED_PREFIX: &str = "dpapi:";
 
 /// `None`: sealing is unavailable (not Windows) or failed; the secret then stays in hex.
-fn seal(secret: &Key) -> Option<String> {
+fn seal(secret: &Key, sealing: Sealing) -> Option<String> {
     #[cfg(windows)]
     {
-        match crate::windows::dpapi::protect(secret) {
+        match crate::windows::dpapi::protect(secret, sealing) {
             Ok(sealed) => return Some(format!("{SEALED_PREFIX}{}", hex(&sealed))),
             Err(error) => log::warn!("Cannot seal a pairing secret with DPAPI, kept in plain text: {error}"),
         }
     }
     #[cfg(not(windows))]
-    let _ = secret;
+    let _ = (secret, sealing);
     None
 }
 
@@ -224,6 +254,20 @@ mod tests {
         store.remove("mac");
         assert_eq!(ServerStore::open(Some(path.clone())).secret("mac"), None);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn copies_keep_the_pairings() {
+        let dir = std::env::temp_dir().join(format!("miroar-store-copy-{}", hex(&crypto::random_bytes::<4>())));
+        let (from, to) = (dir.join("user.json"), dir.join("machine").join("server.json"));
+        let mut store = ServerStore::open(Some(from.clone()));
+        store.save(&Identity { id: "mac".into(), name: "Mac mini".into() }, [9; 32]);
+        ServerStore::copy(&from, &to, Sealing::Machine).unwrap();
+        let copied = ServerStore::open_sealed(Some(to), Sealing::Machine);
+        assert_eq!((copied.server_id(), copied.secret("mac")), (store.server_id(), Some([9; 32])));
+        assert_eq!(ServerStore::copy(&dir.join("none.json"), &dir.join("other.json"), Sealing::User), Ok(()));
+        assert!(!dir.join("other.json").exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

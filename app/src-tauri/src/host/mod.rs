@@ -1,27 +1,42 @@
 //! Host mode: the app runs the Miroar server (miroar-server's `HostService`) and keeps it
-//! running from the tray; the window shows its state, the pairing code and its settings.
+//! running from the tray; the window shows its state, the pairing code and its settings. When the
+//! host starts with Windows, the server runs in the service's agent instead (`agent`, `boot`), and
+//! the window drives it through `link`.
 
+mod agent;
+pub mod agent_api;
 mod autostart;
+pub mod boot;
+mod link;
+mod start_mode;
 mod tray;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use miroar_client_core::protocol::control::HostStats;
-use miroar_server::check::CheckReport;
-use miroar_server::config::{ServerConfig, computer_name};
+use miroar_client_core::protocol::logs::{LogPage, LogQuery};
+use miroar_server::config::{HostPaths, ServerConfig, computer_name};
 use miroar_server::control::HostEvents;
 use miroar_server::network::{self, NetworkInterface};
 use miroar_server::service::{HostService, HostStatus};
 use miroar_server::store::ServerStore;
 use miroar_update::{State as UpdateState, Updater};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::{App, AppHandle, Emitter, Manager, State, UserAttentionType};
 
+use self::agent_api::{Event, Reply, Request};
+use self::link::AgentLink;
+use self::start_mode::StartMode;
 use crate::commands::CommandError;
 use crate::{show_main_window, update};
 
 pub use tray::TrayTexts;
+
+/// Own files: larger pages than those going over the network.
+pub const LOCAL_LOG_PAGE: usize = 128 * 1024;
 
 /// Passed by the sign-in entry: the app starts in the tray, without its window.
 pub const HIDDEN_ARG: &str = "--hidden";
@@ -32,16 +47,89 @@ const EVENT_STATUS: &str = "host-status-changed";
 const EVENT_STATS: &str = "host-stats";
 const INSTALL_POLL: Duration = Duration::from_secs(30);
 
+/// Where the server runs: in this app, or in the agent of the start with Windows.
+enum Control {
+    Local(Arc<HostService>),
+    Agent(AgentLink),
+}
+
 pub struct HostState {
-    service: Arc<HostService>,
+    control: Control,
     events: Arc<WindowEvents>,
     tray: tray::Tray,
 }
 
 impl HostState {
-    pub fn service(&self) -> &Arc<HostService> {
-        &self.service
+    /// `None` when the host started with Windows: the server is in the agent.
+    pub fn service(&self) -> Option<&Arc<HostService>> {
+        match &self.control {
+            Control::Local(service) => Some(service),
+            Control::Agent(_) => None,
+        }
     }
+
+    fn agent(&self) -> Option<&AgentLink> {
+        match &self.control {
+            Control::Local(_) => None,
+            Control::Agent(link) => Some(link),
+        }
+    }
+
+    fn config(&self) -> Result<ServerConfig, CommandError> {
+        match &self.control {
+            Control::Local(service) => Ok(service.settings()),
+            Control::Agent(link) => match link.call(&Request::Settings) {
+                Ok(Reply::Settings { settings }) => Ok(settings),
+                Ok(other) => Err(unexpected(&other)),
+                Err(error) => Err(CommandError::new("serviceUnreachable", error)),
+            },
+        }
+    }
+
+    fn apply(&self, config: ServerConfig) -> Result<(), CommandError> {
+        match &self.control {
+            Control::Local(service) => {
+                service.apply_settings(config).map_err(|error| CommandError::new("saveFailed", error))
+            }
+            Control::Agent(link) => link.run(&Request::ApplySettings { settings: config }),
+        }
+    }
+
+    /// The host's log, for the Logs page.
+    pub fn read_logs(&self, query: LogQuery) -> Result<LogPage, CommandError> {
+        match &self.control {
+            Control::Local(_) => Ok(miroar_logging::read(&query, LOCAL_LOG_PAGE)),
+            Control::Agent(link) => match link.call(&Request::ReadLogs { query }) {
+                Ok(Reply::Logs { page }) => Ok(page),
+                Ok(other) => Err(unexpected(&other)),
+                Err(error) => Err(CommandError::new("serviceUnreachable", error)),
+            },
+        }
+    }
+
+    /// The agent's update state replaces the window's: the agent installs updates.
+    pub fn update_request(&self, request: &Request) -> Option<Result<Value, CommandError>> {
+        let link = self.agent()?;
+        Some(match link.call(request) {
+            Ok(Reply::Value { value }) => Ok(value),
+            Ok(Reply::Done) => Ok(Value::Null),
+            Ok(Reply::Failed { kind, message }) => Err(CommandError::new(kind, message)),
+            Ok(other) => Err(unexpected(&other)),
+            Err(error) => Err(CommandError::new("serviceUnreachable", error)),
+        })
+    }
+
+    /// Where the Logs page says the files are.
+    pub fn log_dir(&self) -> Option<PathBuf> {
+        match &self.control {
+            Control::Local(_) => miroar_logging::dir(),
+            Control::Agent(_) => HostPaths::machine().logs,
+        }
+    }
+}
+
+fn unexpected(reply: &Reply) -> CommandError {
+    CommandError::new("unknown", format!("unexpected reply {reply:?}"))
 }
 
 /// Relays the server's events to the window, which may be hidden.
@@ -59,6 +147,17 @@ impl WindowEvents {
     fn emit<S: Serialize + Clone>(&self, event: &str, payload: S) {
         if let Err(error) = self.app.emit(event, payload) {
             log::warn!("Host event {event} lost: {error}");
+        }
+    }
+
+    /// An event of the agent, as if this app's own server had sent it.
+    fn deliver(&self, event: Event) {
+        match event {
+            Event::Pin { pin } => self.pin_shown(&pin),
+            Event::PairingEnded => self.pairing_ended(),
+            Event::StatusChanged => self.status_changed(),
+            Event::Stats { stats } => self.host_stats(&stats),
+            Event::Update { info } => self.emit(update::EVENT_STATE, info),
         }
     }
 }
@@ -90,6 +189,22 @@ impl HostEvents for WindowEvents {
 }
 
 pub fn setup(app: &mut App) -> Result<(), String> {
+    let events = Arc::new(WindowEvents { app: app.handle().clone(), pin: Mutex::default() });
+    let control = if boot::is_installed() {
+        let link = AgentLink::new();
+        link.start_events(app.handle().clone(), events.clone());
+        Control::Agent(link)
+    } else {
+        Control::Local(start_local(app, events.clone())?)
+    };
+    let tray = tray::Tray::create(app.handle()).map_err(|error| error.to_string())?;
+    let is_started_with_windows = matches!(control, Control::Agent(_));
+    app.manage(HostState { control, events, tray });
+    log::info!("Miroar host {} started (started with Windows: {is_started_with_windows})", env!("CARGO_PKG_VERSION"));
+    Ok(())
+}
+
+fn start_local(app: &App, events: Arc<WindowEvents>) -> Result<Arc<HostService>, String> {
     let config_path = ServerConfig::default_path();
     let is_first_run = config_path.as_deref().is_none_or(|path| !path.exists());
     let mut config = match config_path.as_deref() {
@@ -107,16 +222,12 @@ pub fn setup(app: &mut App) -> Result<(), String> {
         log::warn!("Cannot save the host settings: {error}");
     }
     config.test_pattern |= !cfg!(windows);
-    let events = Arc::new(WindowEvents { app: app.handle().clone(), pin: Mutex::default() });
     let store = ServerStore::open(ServerStore::default_path());
-    let service = HostService::start(config, config_path, store, events.clone())?;
-    let tray = tray::Tray::create(app.handle()).map_err(|error| error.to_string())?;
+    let service = HostService::start(config, config_path, store, events)?;
     keep_start_at_login(is_first_run);
-    app.manage(HostState { service: service.clone(), events, tray });
     let updater = app.state::<update::AppUpdater>().updater();
-    start_auto_install(app.handle().clone(), service, updater);
-    log::info!("Miroar host {} started", env!("CARGO_PKG_VERSION"));
-    Ok(())
+    start_auto_install(app.handle().clone(), service.clone(), updater);
+    Ok(service)
 }
 
 /// On by default from the first run: the host is there for clients without anyone opening it.
@@ -186,7 +297,7 @@ pub struct HostSettings {
     interface: Option<String>,
     auto_update: bool,
     test_pattern: bool,
-    start_at_login: bool,
+    start_mode: StartMode,
     /// Read only: what an empty `name` stands for.
     #[serde(default)]
     computer_name: String,
@@ -210,8 +321,8 @@ impl HostSettings {
     }
 }
 
-fn settings_of(host: &HostState) -> HostSettings {
-    HostSettings { start_at_login: is_start_at_login(), ..settings_from(host.service.settings()) }
+fn settings_of(host: &HostState) -> Result<HostSettings, CommandError> {
+    Ok(HostSettings { start_mode: start_mode::current(), ..settings_from(host.config()?) })
 }
 
 fn settings_from(config: ServerConfig) -> HostSettings {
@@ -224,7 +335,7 @@ fn settings_from(config: ServerConfig) -> HostSettings {
         interface: config.interface,
         auto_update: config.auto_update,
         test_pattern: config.test_pattern,
-        start_at_login: true,
+        start_mode: StartMode::SignIn,
         computer_name: computer_name(),
     }
 }
@@ -234,57 +345,132 @@ pub fn host_network_interfaces() -> Vec<NetworkInterface> {
     network::interfaces()
 }
 
+/// The host's status, and what only the window knows: whether the agent holds the server, and answers.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowStatus<S: Serialize> {
+    #[serde(flatten)]
+    status: S,
+    is_started_with_windows: bool,
+    is_service_unreachable: bool,
+}
+
+fn unreachable_status() -> Value {
+    let status = HostStatus {
+        name: computer_name(),
+        port: 0,
+        local_address: None,
+        is_interface_missing: false,
+        public_networks: Vec::new(),
+        is_listening: false,
+        listen_error: None,
+        session: None,
+        paired_clients: Vec::new(),
+        is_test_pattern: false,
+    };
+    window_status(status, true, true)
+}
+
+fn window_status(status: impl Serialize, is_started_with_windows: bool, is_service_unreachable: bool) -> Value {
+    serde_json::to_value(WindowStatus { status, is_started_with_windows, is_service_unreachable }).unwrap_or_default()
+}
+
 #[tauri::command]
-pub fn host_status(host: State<'_, HostState>) -> HostStatus {
-    host.service.status()
+pub fn host_status(host: State<'_, HostState>) -> Value {
+    match &host.control {
+        Control::Local(service) => window_status(service.status(), false, false),
+        Control::Agent(link) => match link.call(&Request::Status) {
+            Ok(Reply::Value { value }) => window_status(value, true, false),
+            _ => unreachable_status(),
+        },
+    }
 }
 
 /// The pairing code a client waits for, if any.
 #[tauri::command]
 pub fn host_pin(host: State<'_, HostState>) -> Option<String> {
+    if let Some(Ok(Reply::Pin { pin })) = host.agent().map(|link| link.call(&Request::Pin)) {
+        return pin;
+    }
     host.events.pin().clone()
 }
 
 #[tauri::command]
-pub fn host_settings(host: State<'_, HostState>) -> HostSettings {
+pub fn host_settings(host: State<'_, HostState>) -> Result<HostSettings, CommandError> {
     settings_of(&host)
 }
 
-/// What the settings page shows after "Default values", before it is saved.
+/// What the settings page shows after "Default values", before it is saved. The start with Windows
+/// stays: leaving it asks for administrator rights.
 #[tauri::command]
 pub fn host_default_settings() -> HostSettings {
-    settings_from(ServerConfig::default())
+    let start_mode = match start_mode::current() {
+        StartMode::Boot => StartMode::Boot,
+        StartMode::Off | StartMode::SignIn => StartMode::SignIn,
+    };
+    HostSettings { start_mode, ..settings_from(ServerConfig::default()) }
 }
 
+/// Moving to or from the start with Windows waits for the UAC prompt, then starts the app again.
 #[tauri::command]
-pub fn save_host_settings(settings: HostSettings, host: State<'_, HostState>) -> Result<HostSettings, CommandError> {
-    let start_at_login = settings.start_at_login;
-    host.service
-        .apply_settings(settings.into_config(host.service.settings()))
-        .map_err(|error| CommandError::new("saveFailed", error))?;
-    if is_start_at_login() != start_at_login {
-        autostart::set_enabled(start_at_login).map_err(|error| CommandError::new("startAtLoginFailed", error))?;
-    }
-    Ok(settings_of(&host))
-}
-
-#[tauri::command]
-pub fn host_retry_listening(host: State<'_, HostState>) {
-    host.service.retry_listening();
-}
-
-#[tauri::command]
-pub fn host_forget_client(id: String, host: State<'_, HostState>) {
-    host.service.forget_client(&id);
-}
-
-#[tauri::command]
-pub async fn host_check(app: AppHandle) -> Result<CheckReport, CommandError> {
-    let service = app.state::<HostState>().service.clone();
-    tauri::async_runtime::spawn_blocking(move || service.check())
+pub async fn save_host_settings(settings: HostSettings, app: AppHandle) -> Result<HostSettings, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || save_settings(&app, settings))
         .await
         .map_err(|error| CommandError::new("unknown", error))?
-        .ok_or_else(|| CommandError::new("hostBusy", "a client is watching"))
+}
+
+fn save_settings(app: &AppHandle, settings: HostSettings) -> Result<HostSettings, CommandError> {
+    let host = app.state::<HostState>();
+    let start_mode = settings.start_mode;
+    host.apply(settings.into_config(host.config()?))?;
+    if let Some(exe) = start_mode::change(start_mode::current(), start_mode)? {
+        update::relaunch(app, exe, Vec::new());
+    }
+    settings_of(&host)
+}
+
+#[tauri::command]
+pub fn host_retry_listening(host: State<'_, HostState>) -> Result<(), CommandError> {
+    match &host.control {
+        Control::Local(service) => {
+            service.retry_listening();
+            Ok(())
+        }
+        Control::Agent(link) => link.run(&Request::RetryListening),
+    }
+}
+
+#[tauri::command]
+pub fn host_forget_client(id: String, host: State<'_, HostState>) -> Result<(), CommandError> {
+    match &host.control {
+        Control::Local(service) => {
+            service.forget_client(&id);
+            Ok(())
+        }
+        Control::Agent(link) => link.run(&Request::ForgetClient { id }),
+    }
+}
+
+#[tauri::command]
+pub async fn host_check(app: AppHandle) -> Result<Value, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || check(&app.state::<HostState>()))
+        .await
+        .map_err(|error| CommandError::new("unknown", error))?
+}
+
+fn check(host: &HostState) -> Result<Value, CommandError> {
+    match &host.control {
+        Control::Local(service) => service
+            .check()
+            .map(|report| serde_json::to_value(report).unwrap_or_default())
+            .ok_or_else(|| CommandError::new("hostBusy", "a client is watching")),
+        Control::Agent(link) => match link.call(&Request::Check) {
+            Ok(Reply::Value { value }) => Ok(value),
+            Ok(Reply::Failed { kind, message }) => Err(CommandError::new(kind, message)),
+            Ok(other) => Err(unexpected(&other)),
+            Err(error) => Err(CommandError::new("serviceUnreachable", error)),
+        },
+    }
 }
 
 #[tauri::command]

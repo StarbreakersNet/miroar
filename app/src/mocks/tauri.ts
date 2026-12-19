@@ -354,7 +354,7 @@ const HOST_DEFAULT_SETTINGS: HostSettings = {
   interface: null,
   autoUpdate: true,
   testPattern: false,
-  startAtLogin: true,
+  startMode: "signIn",
   computerName: "LIVING-ROOM",
 };
 
@@ -367,7 +367,7 @@ let hostSettings: HostSettings = {
   interface: null,
   autoUpdate: true,
   testPattern: false,
-  startAtLogin: true,
+  startMode: "signIn",
   computerName: "LIVING-ROOM",
 };
 
@@ -382,6 +382,8 @@ let hostStatus: HostStatus = {
   session: null,
   pairedClients: [{ id: "a1", name: "Mac mini" }],
   isTestPattern: false,
+  isStartedWithWindows: false,
+  isServiceUnreachable: false,
 };
 
 let hostStatsTimer: ReturnType<typeof setInterval> | undefined;
@@ -442,6 +444,7 @@ function saveHostSettings(settings: HostSettings) {
     name: settings.name || settings.computerName,
     port: settings.port,
     isTestPattern: settings.testPattern,
+    isStartedWithWindows: settings.startMode === "boot",
   });
   return hostSettings;
 }

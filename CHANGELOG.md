@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
 ### Added
 
 - **Watch** opens the stream window at once: until the host's picture and sound arrive, it shows each step of the connection (host connection, pairing, video stream, audio) with **Cancel**, and if the connection fails, why, with **Try again** and **Close**. The app's window steps aside while you watch and comes back when the stream ends

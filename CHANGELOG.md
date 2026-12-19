@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-19
+
 ### Fixed
 
 - Fewer sound dropouts while the host is busy (a game in front, the host started with Windows): the host's sound threads run at Windows' audio priority and the host is never put in efficiency mode, and on the client the picture's decoding can no longer hold the sound back

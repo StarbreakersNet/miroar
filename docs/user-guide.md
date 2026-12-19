@@ -119,19 +119,19 @@ A host added from the local network that later changes address (a new address fr
 
 Pairing happens once per client: it proves to the host that this client is yours, and gives both a shared key that encrypts everything that follows (control, picture and sound).
 
-1. On the client, click **Pair** on the host (a host not paired yet shows **Pair** instead of **Watch**). The client asks for a **6-digit code**.
+1. On the client, click **Pair** on the host (a host not paired yet shows **Pair** instead of **Watch**). The stream window opens on its **Pairing** step, and the app's window comes back to ask for a **6-digit code**.
 2. On the host, a **Pair a client** window opens by itself, even if Miroar was hidden, and shows the code. If another app keeps the focus, Miroar's taskbar button flashes; the code is also in the menu of its notification area icon. Type it on the client and click **Pair**.
 
 If the client says the host does not answer, no code is shown: the client never reached the host. See [The client can't reach the host](#the-client-cant-reach-the-host).
 
-The host is then marked **Paired** on the client and listed under **Paired clients** on the host; the next connections go straight to the picture. A code is only valid for one request: after a wrong code, click **Watch** again for a new one. After 5 wrong codes in a row, the host refuses pairing for 10 minutes.
+The host is then marked **Paired** on the client and listed under **Paired clients** on the host; the next connections go straight to the picture. A code is only valid for one request: after a wrong code, click **Try again** in the stream window, or **Watch** in the app, for a new one. After 5 wrong codes in a row, the host refuses pairing for 10 minutes.
 
 ## Watch the host
 
-Click **Watch** on a paired host. A separate stream window opens with the host's picture and sound; the app shows **Watching** next to the host.
+Click **Watch** on a paired host. The stream window opens at once, where you left it, and the app's window steps aside. Until the host's picture and sound arrive, the stream window shows the connection's steps: **Host connection**, **Pairing**, **Video stream** and **Audio**. **Cancel**, at the bottom right, stops the connection. If it fails, the stream window says why: **Try again** connects again, **Close** goes back to the app.
 
-- **Stop** in the app, or close the stream window, ends the stream.
-- Closing the app's window does not stop the stream: Miroar keeps running as long as the stream window is open (on macOS, click Miroar's icon in the Dock to bring the app's window back). Once the stream ends, Miroar quits if its window is closed. **Quit Miroar** (⌘Q) ends everything.
+- **Stop** in the app, or close the stream window, ends the stream. The app's window then comes back, as it does when the host stops the stream.
+- While you watch, click Miroar's icon in the Dock to bring the app's window back: the host shows **Watching**, and the page shows the stream's statistics with **Stop**. Closing it again does not stop the stream. When the stream was started from a command (`miroar watch`) with the app's window closed, Miroar quits once the stream ends. **Quit Miroar** (⌘Q) ends everything.
 - In fullscreen, **Esc** leaves fullscreen. No other key does anything: keys are not sent to the host.
 - **Display**: when the host has several displays, a **Display** menu shows on the host's card (after a first connection). Pick the display to watch; while watching, the stream switches to it right away. The choice is remembered for each host.
 - While watching, a card on the Hosts page shows the format received, the statistics and the **Host encoder**. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.

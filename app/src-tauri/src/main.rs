@@ -86,6 +86,7 @@ fn main() {
             session::submit_pin,
             session::disconnect,
             session::session_state,
+            session::set_stream_texts,
             logs::read_logs,
             update::update_info,
             update::update_check,
@@ -132,6 +133,16 @@ pub fn quit_if_idle(app: &AppHandle) {
             app.exit(0);
         }
     });
+}
+
+pub fn hide_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+}
+
+pub fn is_main_window_shown(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|window| window.is_visible().unwrap_or(true))
 }
 
 pub fn show_main_window(app: &AppHandle) {

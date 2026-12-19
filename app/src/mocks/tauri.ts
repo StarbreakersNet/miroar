@@ -555,6 +555,8 @@ function handle(command: string, args: InvokeArgs | undefined) {
       return NETWORK_INTERFACES;
     case "connect":
       return connect(params.address);
+    case "set_stream_texts":
+      return null;
     case "session_state":
       return { connecting: connectingAddress, connected, pinRequest, hostUpdate, reconnecting };
     case "submit_pin":

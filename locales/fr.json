@@ -182,6 +182,19 @@
         "cancel": "Ne plus attendre"
       }
     },
+    "streamWindow": {
+      "title": "Connexion à \"{name}\"",
+      "failed": "Impossible de regarder \"{name}\"",
+      "steps": {
+        "host": "Connexion à l'hôte",
+        "pairing": "Appairage",
+        "video": "Flux vidéo",
+        "audio": "Audio"
+      },
+      "cancel": "Annuler",
+      "close": "Fermer",
+      "retry": "Réessayer"
+    },
     "update": {
       "title": "Mises à jour",
       "current": "Version installée : {version}",

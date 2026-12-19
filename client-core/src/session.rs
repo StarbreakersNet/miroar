@@ -31,7 +31,7 @@ use serde::Serialize;
 use crate::capabilities;
 use crate::clock::ClockSync;
 use crate::network::{self, Binding};
-use crate::platform::{self, AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
+use crate::platform::{self, AudioOutput, ConnectStep, OutputError, Platform, StreamView, VideoOutput};
 use crate::receive_drops::{self, ReceiveDrops};
 use crate::recovery::{FrameRecovery, Request};
 use crate::stats::{AudioStats, StatsWindow, StreamStats};
@@ -63,7 +63,6 @@ pub struct SessionConfig {
     pub format: VideoFormat,
     pub parity_percent: u8,
     pub audio: bool,
-    pub window: WindowOptions,
     /// [`HostDisplay::id`] of the display to watch; the host's default one otherwise.
     pub display: Option<String>,
     /// [`NetworkInterface::name`](crate::network::NetworkInterface) to connect and receive through;
@@ -239,20 +238,32 @@ pub struct Session {
 }
 
 impl Session {
-    /// Connects, authenticates (or pairs: `ask_pin` is then called), starts the stream.
+    /// Connects, authenticates (or pairs: `ask_pin` is then called), starts the stream in `view`,
+    /// which shows each step until then. Closing `view` meanwhile cancels the connection once its
+    /// current step is over.
     pub fn connect(
         config: SessionConfig,
+        view: &dyn StreamView,
         platform: &dyn Platform,
         ask_pin: &mut dyn FnMut() -> Option<String>,
         on_event: EventHandler,
     ) -> Result<(Self, Connected), SessionError> {
+        view.show_step(ConnectStep::Host);
         let binding = interface_binding(&config)?;
         let stream = connect_control(config.address, binding).map_err(SessionError::Connect)?;
         stream.set_read_timeout(Some(CONTROL_TIMEOUT)).map_err(SessionError::Connect)?;
         let control = stream.try_clone().map_err(SessionError::Connect)?;
         let mut channel = Channel::from_tcp(stream).map_err(SessionError::Connect)?;
-        let outcome = handshake::client_handshake(&mut channel, &config.me, config.secret, &mut *ask_pin)
+        let mut pair = || {
+            view.show_step(ConnectStep::Pairing);
+            ask_pin()
+        };
+        let outcome = handshake::client_handshake(&mut channel, &config.me, config.secret, &mut pair)
             .map_err(SessionError::Handshake)?;
+        if view.is_closed() {
+            return Err(SessionError::Handshake(HandshakeError::Cancelled));
+        }
+        view.show_step(ConnectStep::Video);
 
         let socket = bind_udp(config.address.ip(), binding).map_err(SessionError::Connect)?;
         let udp_port = socket.local_addr().map_err(SessionError::Connect)?.port();
@@ -290,7 +301,7 @@ impl Session {
             log::warn!("Format lowered: {}", limit.describe());
         }
 
-        let video = platform.create_video(&format, color.as_ref(), &config.window).map_err(SessionError::Output)?;
+        let mut video = view.start_video(&format, color.as_ref()).map_err(SessionError::Output)?;
         let audio_output = match audio.map(|format| platform.create_audio(&format)) {
             Some(Ok(output)) => Some(output),
             Some(Err(error)) => {
@@ -299,6 +310,9 @@ impl Session {
             }
             None => None,
         };
+        if audio_output.is_none() {
+            video.audio_started();
+        }
 
         let (reader, writer) = channel.split();
         let shared = Arc::new(Shared {
@@ -558,6 +572,9 @@ impl MediaReceiver {
                 if let Some(frame) = self.audio_assembler.push(&header, payload) {
                     let age = self.capture_age_us(frame.capture_time_us);
                     self.audio_gaps.audio_arrived(Instant::now(), age);
+                    if self.last_audio_index.is_none() {
+                        self.video.audio_started();
+                    }
                     self.play(&frame);
                 }
             }

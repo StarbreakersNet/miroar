@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useAppMessage } from "@/composables/useAppMessage";
 import { useHostsStore } from "@/stores/hosts";
 import { clientCore, isCommandError } from "@/utils/clientCore";
@@ -14,6 +14,7 @@ import type {
   SessionFailure,
   SessionState,
   StreamStats,
+  StreamTexts,
 } from "@/types/Session";
 
 // One session at a time: the server accepts a single viewer. The app's core holds it, whether the
@@ -59,6 +60,41 @@ export const useSessionStore = defineStore("session", () => {
       }),
     ]);
     restore(await clientCore.sessionState());
+    watch(
+      () => i18n.global.locale.value,
+      () => void clientCore.setStreamTexts(streamTexts()),
+      {
+        immediate: true,
+      }
+    );
+  }
+
+  // The stream window is native: it shows these texts; `{name}` and `{address}` stay for the host's name
+  function streamTexts(): StreamTexts {
+    const t = i18n.global.t;
+    const messages = i18n.global.getLocaleMessage(i18n.global.locale.value) as {
+      errors: Record<string, string>;
+    };
+    const errors = Object.fromEntries(
+      Object.keys(messages.errors).map(kind => [
+        kind,
+        t(`errors.${kind}`, { address: "{address}" }),
+      ])
+    );
+    return {
+      title: t("streamWindow.title", { name: "{name}" }),
+      failed: t("streamWindow.failed", { name: "{name}" }),
+      steps: [
+        t("streamWindow.steps.host"),
+        t("streamWindow.steps.pairing"),
+        t("streamWindow.steps.video"),
+        t("streamWindow.steps.audio"),
+      ],
+      cancel: t("streamWindow.cancel"),
+      close: t("streamWindow.close"),
+      retry: t("streamWindow.retry"),
+      errors,
+    };
   }
 
   function restore(state: SessionState) {
@@ -82,10 +118,10 @@ export const useSessionStore = defineStore("session", () => {
     await hostsStore.load();
   }
 
-  async function failed({ address, error }: SessionFailure) {
+  async function failed({ address, error, isShownInWindow }: SessionFailure) {
     connectingAddress.value = undefined;
     pinRequest.value = undefined;
-    if (error.kind !== "cancelled") {
+    if (error.kind !== "cancelled" && !isShownInWindow) {
       message.error(i18n.global.t(`errors.${error.kind}`, { address }));
     }
     await hostsStore.load();

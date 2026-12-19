@@ -2,7 +2,8 @@
 //!
 //! `submit` comes from the receive thread, which also carries the sound: it only queues the frame
 //! for the decode thread, since VideoToolbox can hold a call while its queue is full. The renderer
-//! runs on its own thread, the window on the main thread.
+//! runs on its own thread, the window on the main thread. The window's progress stays over the
+//! stream until its first image is shown and its first sound has arrived.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -13,16 +14,15 @@ use std::time::{Duration, Instant};
 use dispatch2::run_on_main;
 use miroar_protocol::fec::CompleteFrame;
 use miroar_protocol::video::{SourceColor, VideoFormat};
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_quartz_core::CAMetalLayer;
 
 use super::decoder::{DecodeCounts, Decoder};
 use super::frame::FrameSlot;
 use super::main_thread::OnMain;
-use super::render::{self, Device, Output, Renderer};
+use super::render::{Device, Output, Renderer};
 use super::window::StreamWindow;
-use crate::platform::{self, OutputCounts, OutputError, VideoOutput, WindowOptions};
+use crate::platform::{self, ConnectStep, OutputCounts, OutputError, VideoOutput, WindowOptions};
 use crate::stats::{StreamStats, color_text, overlay_text};
 
 /// Frames waiting for the decoder (66 ms at 120 fps): beyond that, it is stuck and frames are dropped.
@@ -30,6 +30,10 @@ const DECODE_QUEUE: usize = 8;
 /// A decoder call longer than this held the frames behind it.
 const SLOW_DECODE_CALL: Duration = Duration::from_millis(20);
 const SLOW_DECODE_REPORT_INTERVAL: Duration = Duration::from_secs(10);
+/// A host may send no sound for a while: the stream shows without it after this wait.
+const AUDIO_WAIT: Duration = Duration::from_secs(2);
+/// Frames arrive but none can be shown (the host's test pattern): the window shows its statistics after this wait.
+const IMAGE_WAIT: Duration = Duration::from_secs(5);
 
 pub struct MacVideo {
     decoding: DecodeThread,
@@ -42,24 +46,39 @@ pub struct MacVideo {
     color_line: String,
     presented: Arc<AtomicU64>,
     display_hz: Option<u32>,
+    progress: Progress,
+}
+
+/// What the window waits for before leaving its progress for the stream.
+#[derive(Default)]
+struct Progress {
+    is_shown: bool,
+    has_audio: bool,
+    first_frame: Option<Instant>,
+    first_image: Option<Instant>,
 }
 
 impl MacVideo {
+    /// Shows the stream in `window`, opened by [`MacView`](super::view::MacView).
     pub fn open(
+        window: Arc<OnMain<StreamWindow>>,
+        device: &Device,
         format: &VideoFormat,
         color: Option<&SourceColor>,
         options: &WindowOptions,
+        is_closed: Arc<AtomicBool>,
     ) -> Result<Self, OutputError> {
         let output = Output::of(format, options.hdr_peak_nits());
-        let device = render::default_device()?;
-        let is_closed = Arc::new(AtomicBool::new(false));
-        let opened = {
-            let (options, device, is_closed) = (*options, device.clone(), is_closed.clone());
-            run_on_main(move |mtm| open_window(mtm, &options, output, &device, is_closed))?
+        let attached = {
+            let (window, device) = (window.clone(), device.clone());
+            run_on_main(move |mtm| {
+                let window = window.get(mtm);
+                Attached { layer: window.attach(output, &device), display_hz: window.display_hz }
+            })
         };
         let presented = Arc::new(AtomicU64::new(0));
-        let display_hz = opened.display_hz;
-        let renderer = Renderer::new(&device, opened.layer, output, presented.clone())?;
+        let display_hz = attached.display_hz;
+        let renderer = Renderer::new(device, attached.layer, output, presented.clone())?;
         let slot = Arc::new(FrameSlot::default());
         let render_slot = slot.clone();
         let renderer = thread::Builder::new()
@@ -74,22 +93,58 @@ impl MacVideo {
             counts,
             slot,
             renderer: Some(renderer),
-            window: Arc::new(opened.window),
+            window,
             is_closed,
             show_stats: options.show_stats,
             color_line: color_text(format, color, options.hdr_peak_nits()),
             presented,
             display_hz,
+            progress: Progress { is_shown: true, ..Progress::default() },
         })
+    }
+
+    /// Called with each frame, sound and statistics: the progress leaves once the stream plays.
+    fn follow_progress(&mut self, has_frame: bool) {
+        if !self.progress.is_shown {
+            return;
+        }
+        if has_frame && self.progress.first_frame.is_none() {
+            self.progress.first_frame = Some(Instant::now());
+        }
+        let has_waited_image = self.progress.first_frame.is_some_and(|first_frame| first_frame.elapsed() >= IMAGE_WAIT);
+        if has_waited_image && self.presented.load(Ordering::Relaxed) == 0 && self.progress.first_image.is_none() {
+            log::info!("No image shown after {} s of frames: leaving the progress", IMAGE_WAIT.as_secs());
+            self.progress.is_shown = false;
+            return OnMain::run_later(&self.window, StreamWindow::hide_loader);
+        }
+        if self.progress.first_image.is_none() && self.presented.load(Ordering::Relaxed) > 0 {
+            self.progress.first_image = Some(Instant::now());
+            if !self.progress.has_audio {
+                OnMain::run_later(&self.window, |window| window.show_step(ConnectStep::Audio));
+            }
+        }
+        let Some(first_image) = self.progress.first_image else {
+            return;
+        };
+        let has_waited = first_image.elapsed() >= AUDIO_WAIT;
+        if self.progress.has_audio || has_waited {
+            if !self.progress.has_audio {
+                log::info!("No sound after {} s of images: showing the stream without it", AUDIO_WAIT.as_secs());
+            }
+            self.progress.is_shown = false;
+            OnMain::run_later(&self.window, StreamWindow::hide_loader);
+        }
     }
 }
 
 impl VideoOutput for MacVideo {
     fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError> {
+        self.follow_progress(true);
         self.decoding.submit(frame)
     }
 
     fn take_counts(&mut self) -> Option<OutputCounts> {
+        self.follow_progress(false);
         let (decoded, decode_ms) = self.counts.take();
         let presented = self.presented.swap(0, Ordering::Relaxed);
         Some(OutputCounts { decoded, decode_ms, presented, display_hz: self.display_hz })
@@ -104,6 +159,11 @@ impl VideoOutput for MacVideo {
 
     fn is_closed(&self) -> bool {
         self.is_closed.load(Ordering::Acquire)
+    }
+
+    fn audio_started(&mut self) {
+        self.progress.has_audio = true;
+        self.follow_progress(false);
     }
 }
 
@@ -218,24 +278,11 @@ impl SlowCalls {
     }
 }
 
-struct Opened {
-    window: OnMain<StreamWindow>,
+struct Attached {
     layer: Retained<CAMetalLayer>,
     display_hz: Option<u32>,
 }
 
-// SAFETY: the window stays confined to the main thread by `OnMain`; the layer, configured on
-// the main thread, is then only used by the render thread (see `Renderer`).
-unsafe impl Send for Opened {}
-
-fn open_window(
-    mtm: MainThreadMarker,
-    options: &WindowOptions,
-    output: Output,
-    device: &Device,
-    is_closed: Arc<AtomicBool>,
-) -> Result<Opened, OutputError> {
-    let (window, layer) = StreamWindow::open(mtm, options, output, device, is_closed)?;
-    let display_hz = window.display_hz;
-    Ok(Opened { window: OnMain::new(window, mtm), layer, display_hz })
-}
+// SAFETY: the layer, configured on the main thread, is then only used by the render thread (see
+// `Renderer`).
+unsafe impl Send for Attached {}

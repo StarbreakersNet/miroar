@@ -182,6 +182,19 @@
         "cancel": "Stop waiting"
       }
     },
+    "streamWindow": {
+      "title": "Connecting to \"{name}\"",
+      "failed": "Cannot watch \"{name}\"",
+      "steps": {
+        "host": "Host connection",
+        "pairing": "Pairing",
+        "video": "Video stream",
+        "audio": "Audio"
+      },
+      "cancel": "Cancel",
+      "close": "Close",
+      "retry": "Try again"
+    },
     "update": {
       "title": "Updates",
       "current": "Installed version: {version}",

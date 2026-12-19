@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Update the host from the client while you watch it: the stream's card shows the host's new version, and **Update the host** installs it. The stream stops while the host restarts, then comes back on its own. When the client has the same version ready, **Update both** installs the host, then the client, and the new client watches the host again
+- The client asks the watched host to look for the version it just found, so that both get it together
+
 ## [0.3.1] - 2026-12-19
 
 ### Fixed

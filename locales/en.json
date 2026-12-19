@@ -129,7 +129,8 @@
       "checkFailed": "Check failed to run: {detail}",
       "bootFailed": "Cannot change the start with Windows: {detail}",
       "elevationCancelled": "Cancelled: starting with Windows needs administrator rights.",
-      "serviceUnreachable": "The Miroar service does not answer: {detail}"
+      "serviceUnreachable": "The Miroar service does not answer: {detail}",
+      "hostUpdateFailed": "The host update did not start: {detail}"
     },
     "pairing": {
       "title": "Pair this client",
@@ -174,6 +175,11 @@
       "ended": {
         "serverClosed": "\"{name}\" stopped the stream",
         "networkError": "Lost connection to \"{name}\""
+      },
+      "reconnecting": {
+        "title": "\"{name}\" is updating",
+        "text": "Miroar watches it again as soon as it is back. This takes a few seconds, up to a minute for a host started with Windows.",
+        "cancel": "Stop waiting"
       }
     },
     "update": {
@@ -215,7 +221,26 @@
           "security": "Security"
         }
       },
-      "hostHelp": "On the host, a ready version installs on its own as soon as no client is watching, if automatic installation is on in the settings above."
+      "hostHelp": "On the host, a ready version installs on its own as soon as no client is watching, if automatic installation is on in the settings above.",
+      "host": {
+        "current": "Host \"{name}\": version {version}",
+        "readyShort": "Host: {version} ready",
+        "help": "The stream stops while the host restarts, then comes back on its own.",
+        "bothHelp": "The host installs first, then this client: the stream comes back on its own.",
+        "updateHost": "Update the host",
+        "updateBoth": "Update both",
+        "status": {
+          "idle": "The host looks for updates on its own.",
+          "checking": "The host is looking for a new version…",
+          "upToDate": "The host is up to date.",
+          "available": "Version {version} is available for the host: install it on the host by hand.",
+          "downloading": "The host is downloading version {version}: {percent}%",
+          "ready": "Version {version} is ready on the host.",
+          "installing": "The host is installing version {version}…",
+          "failed": "The host's update failed: see the host's logs.",
+          "unknown": "The host's update is in a state this client does not know: update the client."
+        }
+      }
     },
     "common": {
       "copied": "Copied",

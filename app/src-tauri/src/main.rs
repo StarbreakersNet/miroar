@@ -4,6 +4,7 @@ mod cli;
 mod commands;
 mod discovery;
 mod host;
+mod host_update;
 mod local_api;
 mod logs;
 mod mode;
@@ -18,8 +19,8 @@ use crate::mode::AppMode;
 
 fn main() {
     let mode = AppMode::detect();
-    let is_hidden = match cli::start(mode) {
-        cli::Start::App { is_hidden } => is_hidden,
+    let (is_hidden, resume) = match cli::start(mode) {
+        cli::Start::App { is_hidden, resume } => (is_hidden, resume),
         cli::Start::Host(command) => std::process::exit(host::boot::run(&command)),
         cli::Start::Exit(code) => std::process::exit(code),
     };
@@ -50,6 +51,9 @@ fn main() {
                     app.manage(session::ActiveSession::default());
                     app.manage(discovery::LocalNetwork::start(app.handle()));
                     local_api::start(app.handle());
+                    if let Some(resume) = &resume {
+                        host_update::resume(app.handle(), resume, is_hidden);
+                    }
                 }
             }
             if !is_hidden {
@@ -86,6 +90,7 @@ fn main() {
             update::update_info,
             update::update_check,
             update::update_install,
+            host_update::update_host,
             host::host_status,
             host::host_pin,
             host::host_network_interfaces,

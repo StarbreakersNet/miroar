@@ -83,6 +83,7 @@ Like Baskul: the app looks for a new version among the repository's [Releases](h
 
 - **Client**: the ready version installs with "Restart to install" (Settings, or the button under the menu), otherwise when Miroar closes. On macOS, `Miroar.app` is replaced in place. The Updates card shows the release notes of the coming version, otherwise those of the installed one (from the `CHANGELOG.md` built into the app).
 - **Host**: the ready version installs on its own as soon as no client is watching (unless "Install updates automatically" is off in the settings), and Miroar restarts in the notification area. A client that arrives during the install is refused as if the host were busy. Only `miroar.exe` is replaced; the settings are in `%APPDATA%\Miroar`.
+- **From the client**: a client that watches the host sees the host's update state (control message `hostUpdate`, sent only to a client whose `hello` says it follows it) and can ask the host to look for a version or install the ready one (`checkHostUpdate`, `installHostUpdate`, only to a host that sent `hostUpdate`). The host installs while still watched and restarts; the client waits for it and watches it again. "Update both" installs the client once the host is gone, and the new client (`--resume ADDRESS`) does the waiting. Older hosts and clients never see these messages, and both sides now ignore message types they do not know.
 - **Development builds** (`cargo run`, `yarn tauri dev`): never updated.
 
 ## Releases

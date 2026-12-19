@@ -1,6 +1,7 @@
 // Fake Rust core for `yarn dev:mock` (client mode) and `yarn dev:mock-host` (host mode): the
 // front end runs alone in a browser, without Tauri.
 // Client mode: pairing code of hosts not paired yet: 123456.
+// Client mode: a watched host has version 0.2.0 ready; updating it restarts it for 4 s.
 // Host mode: a client pairs 3 s after "Check", then watches until "Forget".
 // Loaded by main.ts in this mode only, never in the build.
 import { emit } from "@tauri-apps/api/event";
@@ -11,8 +12,8 @@ import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStatus } from "@/types/Hosting";
 import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
 import type { NetworkInterface } from "@/types/Network";
-import type { ConnectedInfo, PinRequest, SessionEvent } from "@/types/Session";
-import type { UpdateInfo, UpdateState } from "@/types/Update";
+import type { ConnectedInfo, PinRequest, Reconnecting, SessionEvent } from "@/types/Session";
+import type { HostUpdate, UpdateInfo, UpdateState } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
 
 const DEFAULT_PORT = 47300;
@@ -132,6 +133,8 @@ let pinRequest: PinRequest | null = null;
 let connectingAddress: string | null = null;
 let connected: ConnectedInfo | null = null;
 let statsTimer: ReturnType<typeof setInterval> | undefined;
+let hostUpdate: HostUpdate | null = null;
+let reconnecting: Reconnecting | null = null;
 
 function withPort(address: string) {
   return address.includes(":") ? address : `${address}:${DEFAULT_PORT}`;
@@ -167,8 +170,47 @@ function sendSessionEvent(event: SessionEvent) {
   void emit("session-event", event);
 }
 
+function setHostUpdate(next: HostUpdate | null) {
+  hostUpdate = next;
+  if (next) {
+    void emit("session-host-update", next);
+  }
+}
+
+function setReconnecting(next: Reconnecting | null) {
+  reconnecting = next;
+  void emit("session-reconnecting", next);
+}
+
+// The host leaves, then comes back with the new version and is watched again
+function updateHost() {
+  const watched = connected;
+  if (!watched || hostUpdate?.state.state !== "ready") {
+    const error: CommandError = { kind: "hostUpdateUnavailable", message: "nothing ready" };
+    throw error;
+  }
+  const version = hostUpdate.state.version;
+  setHostUpdate({ ...hostUpdate, state: { state: "installing", version } });
+  setTimeout(() => {
+    clearInterval(statsTimer);
+    statsTimer = undefined;
+    connected = null;
+    hostUpdate = null;
+    sendSessionEvent({ type: "ended", end: { reason: "hostUpdating" } });
+    setReconnecting({ address: watched.address, hostName: watched.serverName });
+    setTimeout(() => {
+      if (reconnecting) {
+        setReconnecting(null);
+        void connect(watched.address, version);
+      }
+    }, 4000);
+  }, 800);
+  return null;
+}
+
 function stopSession() {
   connected = null;
+  hostUpdate = null;
   if (statsTimer) {
     clearInterval(statsTimer);
     statsTimer = undefined;
@@ -176,13 +218,18 @@ function stopSession() {
   }
 }
 
-async function connect(address: string) {
+async function connect(address: string, hostVersion = "0.1.0") {
   connectingAddress = address;
   void emit("session-connecting", address);
   stopSession();
   try {
     connected = await openSession(address);
     void emit("session-connected", connected);
+    const state =
+      hostVersion === "0.1.0"
+        ? { state: "ready" as const, version: "0.2.0" }
+        : { state: "upToDate" as const };
+    setHostUpdate({ current: hostVersion, state });
   } catch (error) {
     void emit("session-failed", { address, error });
   } finally {
@@ -509,14 +556,17 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "connect":
       return connect(params.address);
     case "session_state":
-      return { connecting: connectingAddress, connected, pinRequest };
+      return { connecting: connectingAddress, connected, pinRequest, hostUpdate, reconnecting };
     case "submit_pin":
       pendingPin?.((args as { pin: string | null }).pin);
       pendingPin = undefined;
       return null;
     case "disconnect":
+      setReconnecting(null);
       stopSession();
       return null;
+    case "update_host":
+      return updateHost();
     case "read_logs":
       return readLogs(args as { side: LogSide; query: LogQuery });
     case "update_info":

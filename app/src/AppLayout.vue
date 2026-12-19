@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, type Component } from "vue";
+import { computed, h, onMounted, watch, type Component } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import { useMessage, type MenuOption } from "naive-ui";
 import { IconDeviceDesktop, IconLogs, IconScreenShare, IconSettings } from "@tabler/icons-vue";
@@ -27,6 +27,7 @@ registerMessageApi(useMessage());
 
 const appStore = useAppStore();
 const updateStore = useUpdateStore();
+const sessionStore = useSessionStore();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
@@ -38,6 +39,31 @@ const menuOptions = computed<MenuOption[]>(() => [
   { key: "settings", label: t("nav.settings"), icon: renderIcon(IconSettings) },
   { key: "logs", label: t("nav.logs"), icon: renderIcon(IconLogs) },
 ]);
+
+// The watched host's ready version first: its button is beside the stream
+const updateShortcut = computed(() => {
+  const hostState = sessionStore.hostUpdate?.state;
+  if (hostState?.state === "ready") {
+    return { page: "hosts", label: t("update.host.readyShort", { version: hostState.version }) };
+  }
+  if (updateStore.readyVersion) {
+    return {
+      page: "settings",
+      label: t("update.readyShort", { version: updateStore.readyVersion }),
+    };
+  }
+  return undefined;
+});
+
+// The page where the wait for the restarting host is shown
+watch(
+  () => sessionStore.reconnecting,
+  reconnecting => {
+    if (reconnecting) {
+      navigate("hosts");
+    }
+  }
+);
 
 // Empty until the router has resolved the first page
 const title = computed(() => (route.meta.title ? t(route.meta.title) : ""));
@@ -59,7 +85,7 @@ function startMode() {
     useStreamStore().load(),
     useHostsStore().load(),
     useHostsStore().listen(),
-    useSessionStore().listen(),
+    sessionStore.listen(),
   ];
 }
 
@@ -78,13 +104,13 @@ onMounted(async () => {
       <h-menu :options="menuOptions" :value="String(route.name)" @update:value="navigate($event)" />
       <transition name="fade">
         <h-button
-          v-if="updateStore.readyVersion"
+          v-if="updateShortcut"
           class="layout-update"
           secondary
           size="small"
           type="primary"
-          @click="navigate('settings')">
-          {{ t("update.readyShort", { version: updateStore.readyVersion }) }}
+          @click="navigate(updateShortcut.page)">
+          {{ updateShortcut.label }}
         </h-button>
       </transition>
     </h-layout-sider>

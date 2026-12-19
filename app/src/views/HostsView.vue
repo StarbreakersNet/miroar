@@ -6,6 +6,7 @@ import HFlex from "@/components/c/hFlex.vue";
 import AddHostForm from "@/components/AddHostForm.vue";
 import DiscoveredHostList from "@/components/DiscoveredHostList.vue";
 import HostCard from "@/components/HostCard.vue";
+import HostRestartPanel from "@/components/HostRestartPanel.vue";
 import SessionPanel from "@/components/SessionPanel.vue";
 import { useHostsStore } from "@/stores/hosts";
 import { useSessionStore } from "@/stores/session";
@@ -17,8 +18,9 @@ const { t } = useI18n();
 
 <template>
   <h-flex vertical :size="16">
-    <transition name="fade">
-      <session-panel v-if="sessionStore.connected" />
+    <transition mode="out-in" name="fade">
+      <host-restart-panel v-if="sessionStore.reconnecting" />
+      <session-panel v-else-if="sessionStore.connected" />
     </transition>
     <transition mode="out-in" name="fade">
       <h-empty v-if="hostsStore.hosts.length === 0" :description="t('hosts.empty')" />

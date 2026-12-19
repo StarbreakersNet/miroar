@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use miroar_client_core::protocol::control::HostStats;
+use miroar_client_core::protocol::control::{HostStats, HostUpdate};
 use miroar_logging::Side;
 use miroar_server::config::{HostPaths, ServerConfig};
-use miroar_server::control::HostEvents;
+use miroar_server::control::{HostEvents, HostUpdates};
 use miroar_server::service::HostService;
 use miroar_server::store::ServerStore;
 use miroar_update::{Program, State as UpdateState, Updater};
@@ -106,6 +106,7 @@ fn start(paths: HostPaths) -> Result<(), String> {
     let store = ServerStore::open_sealed(Some(paths.store.clone()), paths.sealing);
     let service = HostService::start(config, Some(paths.config.clone()), store, events.clone())?;
     let updater = start_updater(&subscribers);
+    service.server().set_updates(Arc::new(AgentUpdates(updater.clone())));
     let api = paths.api.clone();
     let agent = Arc::new(Agent { service, updater, events });
     let handler: Handler = {
@@ -201,21 +202,41 @@ impl Agent {
 
     /// The host must already be reserved (`Server::reserve`): no client arrives during the install.
     fn install_update(&self) -> Reply {
-        match self.updater.install() {
-            Ok(_) => {
-                log::info!("Update installed: the service starts the new version");
-                let _ = thread::Builder::new().name("miroar-update-exit".into()).spawn(|| {
-                    thread::sleep(EXIT_DELAY);
-                    miroar_logging::flush();
-                    std::process::exit(super::boot::AGENT_UPDATED);
-                });
-                Reply::Done
-            }
+        match install_and_exit(&self.updater) {
+            Ok(()) => Reply::Done,
             Err(error) => {
                 self.service.server().end_reservation();
                 Reply::failed("updateFailed", error)
             }
         }
+    }
+}
+
+fn install_and_exit(updater: &Updater) -> Result<(), miroar_update::Error> {
+    updater.install()?;
+    log::info!("Update installed: the service starts the new version");
+    let _ = thread::Builder::new().name("miroar-update-exit".into()).spawn(|| {
+        thread::sleep(EXIT_DELAY);
+        miroar_logging::flush();
+        std::process::exit(super::boot::AGENT_UPDATED);
+    });
+    Ok(())
+}
+
+/// The update asked by the watching client: its session keeps the host reserved until the exit.
+struct AgentUpdates(Arc<Updater>);
+
+impl HostUpdates for AgentUpdates {
+    fn state(&self) -> HostUpdate {
+        crate::update::host_update(&self.0.info())
+    }
+
+    fn check(&self) {
+        self.0.check_in_background();
+    }
+
+    fn install(&self) -> Result<(), String> {
+        install_and_exit(&self.0).map_err(|error| error.to_string())
     }
 }
 

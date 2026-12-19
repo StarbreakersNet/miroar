@@ -8,11 +8,12 @@ import type { NetworkInterface } from "@/types/Network";
 import type {
   ConnectedInfo,
   PinRequest,
+  Reconnecting,
   SessionEvent,
   SessionFailure,
   SessionState,
 } from "@/types/Session";
-import type { UpdateInfo } from "@/types/Update";
+import type { HostUpdate, UpdateInfo } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
 
 export const clientCore = {
@@ -53,6 +54,11 @@ export const clientCore = {
   installUpdate: () => invoke<void>("update_install"),
   listenUpdates: (handler: (info: UpdateInfo) => void) =>
     listen<UpdateInfo>("update-state", event => handler(event.payload)),
+  updateHost: (withClient: boolean) => invoke<void>("update_host", { withClient }),
+  listenHostUpdate: (handler: (update: HostUpdate) => void) =>
+    listen<HostUpdate>("session-host-update", event => handler(event.payload)),
+  listenReconnecting: (handler: (reconnecting: Reconnecting | null) => void) =>
+    listen<Reconnecting | null>("session-reconnecting", event => handler(event.payload)),
   // Host mode
   hostStatus: () => invoke<HostStatus>("host_status"),
   hostSettings: () => invoke<HostSettings>("host_settings"),

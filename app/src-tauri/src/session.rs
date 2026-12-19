@@ -12,13 +12,15 @@ use std::time::Duration;
 use miroar_client_core::hosts;
 use miroar_client_core::network;
 use miroar_client_core::platform::{Platform, WindowMode};
+use miroar_client_core::protocol::control::HostUpdate;
 use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, VideoFormat};
-use miroar_client_core::session::{EventHandler, Session, SessionConfig, SessionError, SessionEvent};
+use miroar_client_core::session::{EndReason, EventHandler, Session, SessionConfig, SessionError, SessionEvent};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::{CommandError, Store};
 use crate::discovery::{self, LocalNetwork};
+use crate::host_update::{self, Reconnecting};
 
 /// Without an answer within this delay, pairing is abandoned (the server forgets its code too).
 const PIN_TIMEOUT: Duration = Duration::from_secs(120);
@@ -28,6 +30,7 @@ const EVENT_SESSION: &str = "session-event";
 const EVENT_CONNECTING: &str = "session-connecting";
 const EVENT_CONNECTED: &str = "session-connected";
 const EVENT_FAILED: &str = "session-failed";
+const EVENT_HOST_UPDATE: &str = "session-host-update";
 
 #[derive(Default)]
 pub struct ActiveSession {
@@ -38,6 +41,7 @@ pub struct ActiveSession {
     pin: Mutex<Option<Sender<Option<String>>>>,
     pin_request: Mutex<Option<PinRequest>>,
     next_id: AtomicU64,
+    pub(crate) host_updates: host_update::HostUpdates,
 }
 
 struct Current {
@@ -72,6 +76,9 @@ pub struct SessionState {
     connecting: Option<SocketAddr>,
     connected: Option<ConnectedInfo>,
     pin_request: Option<PinRequest>,
+    /// `None` for a host that cannot update from the client.
+    host_update: Option<HostUpdate>,
+    reconnecting: Option<Reconnecting>,
 }
 
 #[derive(Clone, Serialize)]
@@ -112,23 +119,42 @@ pub fn submit_pin(pin: Option<String>, active: State<'_, ActiveSession>) {
     }
 }
 
+/// Also gives up waiting for a host that restarts after its update.
 #[tauri::command]
 pub async fn disconnect(app: AppHandle) {
-    let _ = tauri::async_runtime::spawn_blocking(move || stop(&app)).await;
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        host_update::cancel_reconnect(&app);
+        stop(&app);
+    })
+    .await;
 }
 
 /// What the window shows when it opens: a command may have started a session before it.
 #[tauri::command]
 pub fn session_state(active: State<'_, ActiveSession>) -> SessionState {
+    let current = lock(&active.current);
     SessionState {
         connecting: *lock(&active.connecting),
-        connected: lock(&active.current).as_ref().map(|current| current.info.clone()),
+        connected: current.as_ref().map(|current| current.info.clone()),
         pin_request: lock(&active.pin_request).clone(),
+        host_update: current.as_ref().and_then(|current| current.session.host_update()),
+        reconnecting: active.host_updates.reconnecting(),
     }
 }
 
 /// Stops the current session, if any, then watches `address`. Blocks: never on the main thread.
 pub fn watch(app: &AppHandle, address: SocketAddr, options: &WatchOptions) -> Result<ConnectedInfo, CommandError> {
+    host_update::cancel_reconnect(app);
+    let result = try_watch(app, address, options);
+    if let Err(error) = &result {
+        emit_failure(app, address.to_string(), error.clone());
+        crate::quit_if_idle(app);
+    }
+    result
+}
+
+/// `watch` without announcing a failure: the caller decides whether to try again.
+pub fn try_watch(app: &AppHandle, address: SocketAddr, options: &WatchOptions) -> Result<ConnectedInfo, CommandError> {
     let active = app.state::<ActiveSession>();
     let _turn = lock(&active.turn);
     *lock(&active.connecting) = Some(address);
@@ -136,12 +162,8 @@ pub fn watch(app: &AppHandle, address: SocketAddr, options: &WatchOptions) -> Re
     stop(app);
     let result = connect_blocking(address, options, app);
     *lock(&active.connecting) = None;
-    match &result {
-        Ok(info) => emit(app, EVENT_CONNECTED, info),
-        Err(error) => emit_failure(app, address.to_string(), error.clone()),
-    }
-    if result.is_err() {
-        crate::quit_if_idle(app);
+    if let Ok(info) = &result {
+        emit(app, EVENT_CONNECTED, info);
     }
     result
 }
@@ -153,10 +175,11 @@ pub fn stop(app: &AppHandle) {
     drop(current);
 }
 
-/// No session, none starting: the app has nothing left to show once its window is closed.
+/// No session, none starting or awaited: the app has nothing left to show once its window is closed.
 pub fn is_idle(app: &AppHandle) -> bool {
-    app.try_state::<ActiveSession>()
-        .is_none_or(|active| lock(&active.current).is_none() && lock(&active.connecting).is_none())
+    app.try_state::<ActiveSession>().is_none_or(|active| {
+        lock(&active.current).is_none() && lock(&active.connecting).is_none() && !active.host_updates.is_busy()
+    })
 }
 
 /// The window was closed while a PIN was asked: pairing is abandoned.
@@ -179,6 +202,15 @@ pub fn connecting(app: &AppHandle) -> Option<SocketAddr> {
 /// The current session, to read its host's logs.
 pub fn current(app: &AppHandle) -> Option<Arc<Session>> {
     lock(&app.state::<ActiveSession>().current).as_ref().map(|current| current.session.clone())
+}
+
+/// The current session with its id, which tells sessions apart.
+pub fn current_with_id(app: &AppHandle) -> Option<(u64, Arc<Session>)> {
+    lock(&app.state::<ActiveSession>().current).as_ref().map(|current| (current.id, current.session.clone()))
+}
+
+pub fn emit_failure_of(app: &AppHandle, address: SocketAddr, error: CommandError) {
+    emit_failure(app, address.to_string(), error);
 }
 
 /// A session ended by itself (stream window closed, host gone): it is released, unless another
@@ -299,7 +331,7 @@ fn connect_to(
     };
     let id = active.next_id.fetch_add(1, Ordering::Relaxed);
     let has_ended = Arc::new(AtomicBool::new(false));
-    let on_event = session_events(app, id, has_ended.clone());
+    let on_event = session_events(app, id, has_ended.clone(), (target, options.clone()));
 
     let platform = native_platform().map_err(|error| CommandError::new("output", error))?;
     let result = Session::connect(config, platform.as_ref(), &mut ask_pin, on_event);
@@ -336,18 +368,33 @@ fn connect_to(
     if has_ended.load(Ordering::Acquire) {
         release(app.clone(), id);
     }
+    host_update::ask_host_to_check(app);
     Ok(info)
 }
 
 /// Relays the session's events to the window; at its end, releases it (even if it ends before it
-/// is kept: `has_ended`).
-fn session_events(app: &AppHandle, id: u64, has_ended: Arc<AtomicBool>) -> EventHandler {
+/// is kept: `has_ended`). `watched`: where and how, to come back after a host update.
+fn session_events(
+    app: &AppHandle,
+    id: u64,
+    has_ended: Arc<AtomicBool>,
+    watched: (SocketAddr, WatchOptions),
+) -> EventHandler {
     let app = app.clone();
     Arc::new(move |event: SessionEvent| {
+        if let SessionEvent::HostUpdate { update } = &event {
+            emit(&app, EVENT_HOST_UPDATE, update);
+            host_update::host_update_changed(&app, id, update);
+            return;
+        }
         if let Err(error) = app.emit(EVENT_SESSION, &event) {
             log::warn!("Session event lost: {error}");
         }
-        if matches!(event, SessionEvent::Ended { .. }) {
+        if let SessionEvent::Ended { end } = &event {
+            if *end == EndReason::HostUpdating {
+                let (address, options) = watched.clone();
+                host_update::host_restarting(&app, id, address, options);
+            }
             has_ended.store(true, Ordering::Release);
             release(app.clone(), id);
         }

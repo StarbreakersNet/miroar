@@ -2,7 +2,9 @@
 //! `status` and `hosts` go to the running app through `local_api`; `watch` starts the app first if
 //! needed. Exit code 0 on success, 1 otherwise, with the reason on the error output.
 
+use std::ffi::OsString;
 use std::io::{self, Write};
+use std::net::SocketAddr;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
@@ -15,6 +17,10 @@ use miroar_client_core::store::ClientStore;
 use crate::host::HIDDEN_ARG;
 use crate::host::boot::{self, AGENT_ARG, INSTALL_ARG, SERVICE_ARG, UNINSTALL_ARG};
 use crate::mode::AppMode;
+
+/// Passed by the client to its new version after an update with its host: it watches that host
+/// again as soon as the host is back. With `--display` and `--window`, like `watch`.
+pub const RESUME_ARG: &str = "--resume";
 
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const START_POLL: Duration = Duration::from_millis(250);
@@ -43,6 +49,8 @@ Usage: miroar [--hidden]
 pub enum Start {
     App {
         is_hidden: bool,
+        /// The host to watch again, an address: see [`RESUME_ARG`].
+        resume: Option<WatchRequest>,
     },
     /// Started by Windows or by the UAC prompt, for the start with Windows (see `host::boot`).
     Host(boot::Command),
@@ -51,7 +59,7 @@ pub enum Start {
 
 #[derive(Debug, PartialEq)]
 enum Parsed {
-    App { is_hidden: bool },
+    App { is_hidden: bool, resume: Option<WatchRequest> },
     Command(Request),
     Host(boot::Command),
     Help,
@@ -61,7 +69,7 @@ enum Parsed {
 /// Runs a command and says to exit, or says how to start the app.
 pub fn start(mode: AppMode) -> Start {
     match parse(std::env::args().skip(1)) {
-        Ok(Parsed::App { is_hidden }) => Start::App { is_hidden },
+        Ok(Parsed::App { is_hidden, resume }) => Start::App { is_hidden, resume },
         Ok(Parsed::Help) => Start::Exit(print(&format!("Miroar {}\n\n{HELP}", env!("CARGO_PKG_VERSION")))),
         Ok(Parsed::Version) => Start::Exit(print(&format!("miroar {}\n", env!("CARGO_PKG_VERSION")))),
         Ok(Parsed::Command(_)) if mode == AppMode::Host => {
@@ -79,6 +87,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
     let mut command = None;
     let mut watch = WatchRequest::default();
     let (mut is_hidden, mut has_watch_options) = (false, false);
+    let mut resume = None;
     let mut unknown = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -98,6 +107,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
                 has_watch_options = true;
             }
             HIDDEN_ARG => is_hidden = true,
+            RESUME_ARG => resume = Some(args.next().ok_or("--resume needs a host address")?),
             SERVICE_ARG => return Ok(Parsed::Host(boot::Command::Service)),
             AGENT_ARG => return Ok(Parsed::Host(boot::Command::Agent)),
             INSTALL_ARG | UNINSTALL_ARG => {
@@ -122,9 +132,33 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
     }
     match command {
         Some(Request::Watch(_)) => Ok(Parsed::Command(Request::Watch(watch))),
+        None if resume.is_some() => {
+            let resume = resume.map(|host| WatchRequest { host, ..watch });
+            Ok(Parsed::App { is_hidden, resume })
+        }
         _ if has_watch_options => Err("--display and --window go with watch".to_owned()),
         Some(request) => Ok(Parsed::Command(request)),
-        None => Ok(Parsed::App { is_hidden }),
+        None => Ok(Parsed::App { is_hidden, resume: None }),
+    }
+}
+
+/// The arguments that make the next version resume watching, after the update.
+pub fn resume_args(address: SocketAddr, display: Option<&str>, window: Option<WindowMode>) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![RESUME_ARG.into(), address.to_string().into()];
+    if let Some(display) = display {
+        args.extend(["--display".into(), display.into()]);
+    }
+    if let Some(window) = window {
+        args.extend(["--window".into(), window_name(window).into()]);
+    }
+    args
+}
+
+fn window_name(mode: WindowMode) -> &'static str {
+    match mode {
+        WindowMode::Windowed => "windowed",
+        WindowMode::Borderless => "borderless",
+        WindowMode::Fullscreen => "fullscreen",
     }
 }
 
@@ -253,8 +287,23 @@ mod tests {
 
     #[test]
     fn without_a_command_the_app_starts() {
-        assert_eq!(parse_line(""), Ok(Parsed::App { is_hidden: false }));
-        assert_eq!(parse_line("--hidden -psn_0_12345"), Ok(Parsed::App { is_hidden: true }));
+        assert_eq!(parse_line(""), Ok(Parsed::App { is_hidden: false, resume: None }));
+        assert_eq!(parse_line("--hidden -psn_0_12345"), Ok(Parsed::App { is_hidden: true, resume: None }));
+    }
+
+    #[test]
+    fn the_new_version_resumes_what_the_old_one_watched() {
+        let address = "192.168.1.20:47300".parse().unwrap();
+        let args = resume_args(address, Some("\\\\.\\DISPLAY2"), Some(WindowMode::Fullscreen));
+        let mut line: Vec<String> = args.into_iter().map(|arg| arg.into_string().unwrap()).collect();
+        line.push(HIDDEN_ARG.into());
+        let resume = WatchRequest {
+            host: "192.168.1.20:47300".into(),
+            display: Some("\\\\.\\DISPLAY2".into()),
+            window: Some(WindowMode::Fullscreen),
+        };
+        assert_eq!(parse(line), Ok(Parsed::App { is_hidden: true, resume: Some(resume) }));
+        assert!(parse_line("--resume").is_err());
     }
 
     #[test]
@@ -290,7 +339,7 @@ mod tests {
         assert!(parse_line("watch Tower --window huge").is_err());
         assert!(parse_line("stop --display 2").is_err());
         assert!(parse_line("watch Tower --fast").is_err());
-        assert_eq!(parse_line("--updated"), Ok(Parsed::App { is_hidden: false }));
+        assert_eq!(parse_line("--updated"), Ok(Parsed::App { is_hidden: false, resume: None }));
         assert_eq!(parse_line("status"), Ok(Parsed::Command(Request::Status)));
     }
 

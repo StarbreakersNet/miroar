@@ -121,9 +121,12 @@ impl Subscribers {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
     }
 
-    fn add(&self, stream: TcpStream) {
-        if stream.set_write_timeout(Some(EVENT_TIMEOUT)).is_ok() {
-            self.0.lock().unwrap_or_else(|e| e.into_inner()).push(stream);
+    /// Accepts the subscription under the lock that [`Self::send`] takes: no event slips in
+    /// between the window reading the answer and the window being on the list.
+    fn add(&self, mut stream: TcpStream) {
+        let mut streams = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if stream.set_write_timeout(Some(EVENT_TIMEOUT)).is_ok() && write_line(&mut stream, &Reply::Done).is_ok() {
+            streams.push(stream);
         }
     }
 }
@@ -160,12 +163,7 @@ fn answer(
 ) {
     let _ = stream.set_read_timeout(Some(REQUEST_TIMEOUT));
     let reply = match read_line(&stream).and_then(|line| parse_request(&line, token)) {
-        Ok(Request::Subscribe) => {
-            if write_line(&mut stream, &Reply::Done).is_ok() {
-                subscribers.add(stream);
-            }
-            return;
-        }
+        Ok(Request::Subscribe) => return subscribers.add(stream),
         Ok(request) => handler(request),
         Err(message) => {
             log::warn!("Request from the window refused: {message}");

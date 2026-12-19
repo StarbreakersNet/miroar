@@ -171,7 +171,7 @@ pub fn host_restarting(app: &AppHandle, session_id: u64, address: SocketAddr, op
         return;
     };
     log::info!("The host restarts to install its update");
-    let is_window_hidden = !is_main_window_shown(app);
+    let is_window_hidden = !crate::is_main_window_shown(app);
     if lock(&updates.with_client).take() == Some(session_id) {
         updates.is_relaunching.store(true, Ordering::Release);
         match install_and_resume(app, address, &options, is_window_hidden) {
@@ -292,8 +292,4 @@ fn emit_reconnecting(app: &AppHandle, reconnecting: Option<Reconnecting>) {
     if let Err(error) = app.emit(EVENT_RECONNECTING, reconnecting) {
         log::warn!("Event {EVENT_RECONNECTING:?} not relayed: {error}");
     }
-}
-
-fn is_main_window_shown(app: &AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|window| window.is_visible().unwrap_or(true))
 }

@@ -1,12 +1,13 @@
 //! What a system provides to the client: showing frames, playing audio.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::fec::CompleteFrame;
-use miroar_protocol::video::{SourceColor, VideoFormat};
+use miroar_protocol::video::{Resolution, SourceColor, VideoFormat};
 use serde::{Deserialize, Serialize};
 
 use crate::stats::{AudioStats, StreamStats};
@@ -138,6 +139,9 @@ pub trait VideoOutput: Send {
     fn is_closed(&self) -> bool {
         false
     }
+
+    /// The first sound arrived, or the stream has none: the window can leave its progress for the stream.
+    fn audio_started(&mut self) {}
 }
 
 pub trait AudioOutput: Send {
@@ -150,14 +154,121 @@ pub trait AudioOutput: Send {
     }
 }
 
-pub trait Platform: Send + Sync {
-    /// `color`: the state of the host's display, if known.
-    fn create_video(
+/// Where a connection stands, shown in the stream window until the stream plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ConnectStep {
+    Host,
+    /// Only for a host not paired yet; shown as done otherwise.
+    Pairing,
+    Video,
+    Audio,
+}
+
+impl ConnectStep {
+    pub const ALL: [Self; 4] = [Self::Host, Self::Pairing, Self::Video, Self::Audio];
+}
+
+/// The stream window's texts until the stream plays. The front end translates them; English until it has.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoaderTexts {
+    /// `{name}` stands for the host's name.
+    pub title: String,
+    /// `{name}` stands for the host's name.
+    pub failed: String,
+    /// In the order of [`ConnectStep::ALL`].
+    pub steps: [String; 4],
+    pub cancel: String,
+    pub close: String,
+    pub retry: String,
+    /// By error code ([`SessionError::code`](crate::session::SessionError::code)); `{address}` stands for the host's name.
+    #[serde(default)]
+    pub errors: HashMap<String, String>,
+}
+
+impl Default for LoaderTexts {
+    fn default() -> Self {
+        Self {
+            title: "Connecting to \"{name}\"".to_owned(),
+            failed: "Cannot watch \"{name}\"".to_owned(),
+            steps: ["Host connection", "Pairing", "Video stream", "Audio"].map(str::to_owned),
+            cancel: "Cancel".to_owned(),
+            close: "Close".to_owned(),
+            retry: "Try again".to_owned(),
+            errors: HashMap::new(),
+        }
+    }
+}
+
+impl LoaderTexts {
+    pub fn title(&self, host_name: &str) -> String {
+        self.title.replace("{name}", host_name)
+    }
+
+    /// The failure's title and its explanation: the translated one, else `fallback`.
+    pub fn failure(&self, host_name: &str, code: &str, fallback: &str) -> (String, String) {
+        let detail =
+            self.errors.get(code).map_or_else(|| fallback.to_owned(), |text| text.replace("{address}", host_name));
+        (self.failed.replace("{name}", host_name), detail)
+    }
+}
+
+/// What the stream window shows until the stream plays.
+#[derive(Debug, Clone)]
+pub struct LoaderInfo {
+    pub host_name: String,
+    /// Shown under the host's name, in a corner.
+    pub address: String,
+    pub texts: LoaderTexts,
+}
+
+/// What the user did in the stream window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewAction {
+    /// Closed it: with its button, its close button or ⌘W. Not sent when the app closes it.
+    Closed,
+    /// Asked to connect again after a failure.
+    Retry,
+}
+
+/// Called on the main thread: hand any long work to another thread.
+pub type ViewHandler = Arc<dyn Fn(ViewAction) + Send + Sync>;
+
+/// The stream window, opened as soon as a connection starts: it shows its progress, then the stream.
+/// It closes once dropped along with the video output it started.
+pub trait StreamView: Send + Sync {
+    fn show_step(&self, step: ConnectStep);
+
+    /// Replaces the progress until the user closes the window or retries.
+    fn show_failure(&self, title: &str, detail: &str);
+
+    /// The progress stays over the stream until its first image and sound.
+    fn start_video(
         &self,
         format: &VideoFormat,
         color: Option<&SourceColor>,
-        window: &WindowOptions,
     ) -> Result<Box<dyn VideoOutput>, OutputError>;
+
+    fn is_closed(&self) -> bool;
+
+    fn close(&self);
+
+    /// Whether a window is on screen: not on systems without native display yet.
+    fn is_shown(&self) -> bool {
+        true
+    }
+}
+
+pub trait Platform: Send + Sync {
+    /// `expected`: the stream's likely size, to open the window at its final size; corrected when
+    /// the stream starts.
+    fn open_view(
+        &self,
+        window: &WindowOptions,
+        expected: Option<Resolution>,
+        loader: LoaderInfo,
+        on_action: ViewHandler,
+    ) -> Result<Arc<dyn StreamView>, OutputError>;
 
     fn create_audio(&self, format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError>;
 }
@@ -202,14 +313,53 @@ impl AudioOutput for NullAudio {
     }
 }
 
-impl Platform for NullPlatform {
-    fn create_video(
+impl NullPlatform {
+    pub fn view(&self) -> NullView {
+        NullView { platform: self.clone(), is_closed: AtomicBool::new(false) }
+    }
+}
+
+/// No window: the stream is only counted.
+pub struct NullView {
+    platform: NullPlatform,
+    is_closed: AtomicBool,
+}
+
+impl StreamView for NullView {
+    fn show_step(&self, _step: ConnectStep) {}
+
+    fn show_failure(&self, _title: &str, _detail: &str) {}
+
+    fn start_video(
         &self,
         _format: &VideoFormat,
         _color: Option<&SourceColor>,
-        _window: &WindowOptions,
     ) -> Result<Box<dyn VideoOutput>, OutputError> {
-        Ok(Box::new(NullVideo(self.clone())))
+        Ok(Box::new(NullVideo(self.platform.clone())))
+    }
+
+    fn is_closed(&self) -> bool {
+        self.is_closed.load(Ordering::Acquire)
+    }
+
+    fn close(&self) {
+        self.is_closed.store(true, Ordering::Release);
+    }
+
+    fn is_shown(&self) -> bool {
+        false
+    }
+}
+
+impl Platform for NullPlatform {
+    fn open_view(
+        &self,
+        _window: &WindowOptions,
+        _expected: Option<Resolution>,
+        _loader: LoaderInfo,
+        _on_action: ViewHandler,
+    ) -> Result<Arc<dyn StreamView>, OutputError> {
+        Ok(Arc::new(self.view()))
     }
 
     fn create_audio(&self, _format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError> {

@@ -3,19 +3,31 @@
 pub mod audio;
 mod decoder;
 mod frame;
+mod loader;
 mod main_thread;
 pub mod net;
 mod render;
 mod video;
+mod view;
 mod window;
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use dispatch2::run_on_main;
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::capabilities::DecoderCapabilities;
-use miroar_protocol::video::{BitDepth, ChromaSampling, Resolution, SourceColor, VideoFormat};
+use miroar_protocol::video::{BitDepth, ChromaSampling, Resolution};
 use objc2_core_media::kCMVideoCodecType_HEVC;
 use objc2_video_toolbox::VTIsHardwareDecodeSupported;
 
-use crate::platform::{AudioOutput, OutputError, Platform, VideoOutput, WindowOptions};
+use self::main_thread::OnMain;
+use self::view::MacView;
+use self::window::StreamWindow;
+use crate::platform::{AudioOutput, LoaderInfo, OutputError, Platform, StreamView, ViewHandler, WindowOptions};
+
+/// The window's size when the stream's is not known yet.
+const DEFAULT_SIZE: Resolution = Resolution { width: 1920, height: 1080 };
 
 pub struct MacPlatform {
     _private: (),
@@ -30,13 +42,24 @@ impl MacPlatform {
 }
 
 impl Platform for MacPlatform {
-    fn create_video(
+    fn open_view(
         &self,
-        format: &VideoFormat,
-        color: Option<&SourceColor>,
         window: &WindowOptions,
-    ) -> Result<Box<dyn VideoOutput>, OutputError> {
-        Ok(Box::new(video::MacVideo::open(format, color, window)?))
+        expected: Option<Resolution>,
+        loader: LoaderInfo,
+        on_action: ViewHandler,
+    ) -> Result<Arc<dyn StreamView>, OutputError> {
+        let device = render::default_device()?;
+        let is_closed = Arc::new(AtomicBool::new(false));
+        let size = expected.filter(|size| size.width > 0 && size.height > 0).unwrap_or(DEFAULT_SIZE);
+        let opened = {
+            let (options, is_closed) = (*window, is_closed.clone());
+            run_on_main(move |mtm| {
+                StreamWindow::open(mtm, &options, size, &loader, on_action, is_closed)
+                    .map(|window| OnMain::new(window, mtm))
+            })?
+        };
+        Ok(Arc::new(MacView::new(opened, device, *window, is_closed)))
     }
 
     fn create_audio(&self, format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError> {

@@ -2,18 +2,25 @@
 //! window follows it through events, so both stay in step. Connecting blocks (network, PIN entry,
 //! opening the stream window): it never runs on the main thread, which runs the window loop the
 //! stream window needs.
+//!
+//! The stream window opens as the connection starts and shows its progress, then its failure if
+//! any. The main window hides meanwhile, and comes back once the stream window is gone if it was
+//! shown when watching started.
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use miroar_client_core::hosts;
 use miroar_client_core::network;
-use miroar_client_core::platform::{Platform, WindowMode};
+use miroar_client_core::platform::{
+    ConnectStep, LoaderInfo, LoaderTexts, OutputError, Platform, StreamView, VideoOutput, ViewAction, ViewHandler,
+    WindowMode, WindowOptions,
+};
 use miroar_client_core::protocol::control::HostUpdate;
-use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, VideoFormat};
+use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
 use miroar_client_core::session::{EndReason, EventHandler, Session, SessionConfig, SessionError, SessionEvent};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -42,6 +49,11 @@ pub struct ActiveSession {
     pin_request: Mutex<Option<PinRequest>>,
     next_id: AtomicU64,
     pub(crate) host_updates: host_update::HostUpdates,
+    /// The stream window of a failed connection, until the user closes it or tries again.
+    failed: Mutex<Option<Arc<dyn StreamView>>>,
+    /// The main window was shown when watching started: it comes back once the stream window is gone.
+    restores_main: AtomicBool,
+    texts: Mutex<LoaderTexts>,
 }
 
 struct Current {
@@ -86,6 +98,8 @@ pub struct SessionState {
 struct Failure {
     address: String,
     error: CommandError,
+    /// The stream window shows it: the main window does not.
+    is_shown_in_window: bool,
 }
 
 /// Choices for one session only, the saved ones stay.
@@ -129,6 +143,12 @@ pub async fn disconnect(app: AppHandle) {
     .await;
 }
 
+/// The stream window's texts, in the language of the main window.
+#[tauri::command]
+pub fn set_stream_texts(texts: LoaderTexts, active: State<'_, ActiveSession>) {
+    *lock(&active.texts) = texts;
+}
+
 /// What the window shows when it opens: a command may have started a session before it.
 #[tauri::command]
 pub fn session_state(active: State<'_, ActiveSession>) -> SessionState {
@@ -142,30 +162,202 @@ pub fn session_state(active: State<'_, ActiveSession>) -> SessionState {
     }
 }
 
-/// Stops the current session, if any, then watches `address`. Blocks: never on the main thread.
+/// Stops the current session, if any, then watches `address`, in a stream window opened at once.
+/// Blocks: never on the main thread.
 pub fn watch(app: &AppHandle, address: SocketAddr, options: &WatchOptions) -> Result<ConnectedInfo, CommandError> {
     host_update::cancel_reconnect(app);
-    let result = try_watch(app, address, options);
+    let active = app.state::<ActiveSession>();
+    let is_watching = lock(&active.current).is_some() || lock(&active.connecting).is_some();
+    let restores_main =
+        crate::is_main_window_shown(app) || (is_watching && active.restores_main.load(Ordering::Acquire));
+    active.restores_main.store(restores_main, Ordering::Release);
+    let previous = lock(&active.failed).take();
+    let view = match open_view(app, address, options) {
+        Ok(view) => view,
+        Err(error) => {
+            drop(previous);
+            emit_failure(app, address.to_string(), error.clone());
+            crate::quit_if_idle(app);
+            return Err(error);
+        }
+    };
+    if let Some(previous) = previous {
+        previous.close();
+    }
+    let result = try_watch_in(app, address, options, view.as_ref());
     if let Err(error) = &result {
-        emit_failure(app, address.to_string(), error.clone());
-        crate::quit_if_idle(app);
+        show_failure(app, address, view, error);
     }
     result
 }
 
-/// `watch` without announcing a failure: the caller decides whether to try again.
+/// `watch` without announcing a failure, the caller deciding whether to try again: the stream
+/// window only opens once the stream starts.
 pub fn try_watch(app: &AppHandle, address: SocketAddr, options: &WatchOptions) -> Result<ConnectedInfo, CommandError> {
+    let view = LateView { app: app.clone(), address, options: options.clone(), opened: OnceLock::new() };
+    try_watch_in(app, address, options, &view)
+}
+
+fn try_watch_in(
+    app: &AppHandle,
+    address: SocketAddr,
+    options: &WatchOptions,
+    view: &dyn StreamView,
+) -> Result<ConnectedInfo, CommandError> {
     let active = app.state::<ActiveSession>();
     let _turn = lock(&active.turn);
     *lock(&active.connecting) = Some(address);
     emit(app, EVENT_CONNECTING, address);
     stop(app);
-    let result = connect_blocking(address, options, app);
+    let result = connect_blocking(address, options, app, view);
     *lock(&active.connecting) = None;
     if let Ok(info) = &result {
+        if view.is_shown() {
+            crate::hide_main_window(app);
+        }
         emit(app, EVENT_CONNECTED, info);
     }
     result
+}
+
+/// The stream window, showing the connection's progress until the stream plays. The main window
+/// hides behind it.
+fn open_view(
+    app: &AppHandle,
+    address: SocketAddr,
+    options: &WatchOptions,
+) -> Result<Arc<dyn StreamView>, CommandError> {
+    let (window, expected, host_name) = {
+        let store = app.state::<Store>();
+        let store = store.lock();
+        let settings = store.settings();
+        let host = store.hosts().into_iter().find(|host| host.address == address);
+        let display = options.display.clone().or_else(|| host.as_ref().and_then(|host| host.display.clone()));
+        let expected = host.as_ref().and_then(|host| {
+            let displays = &host.displays;
+            let shown = displays
+                .iter()
+                .find(|shown| Some(&shown.id) == display.as_ref())
+                .or_else(|| displays.iter().find(|shown| shown.is_primary))?;
+            Some(shown.resolution.fit_within(settings.format.resolution))
+        });
+        let host_name = host.map_or_else(|| address.to_string(), |host| host.name);
+        (window_options(settings.window, options), expected, host_name)
+    };
+    let loader = LoaderInfo {
+        host_name,
+        address: address.to_string(),
+        texts: lock(&app.state::<ActiveSession>().texts).clone(),
+    };
+    let on_action = view_actions(app, address, options.clone());
+    let platform = native_platform().map_err(|error| CommandError::new("output", error))?;
+    let view =
+        platform.open_view(&window, expected, loader, on_action).map_err(|error| CommandError::new("output", error))?;
+    if view.is_shown() {
+        crate::hide_main_window(app);
+    }
+    Ok(view)
+}
+
+fn window_options(saved: WindowOptions, options: &WatchOptions) -> WindowOptions {
+    WindowOptions { mode: options.window.unwrap_or(saved.mode), ..saved }
+}
+
+/// The failure stays in the stream window, if it has one, until the user closes it or tries again.
+fn show_failure(app: &AppHandle, address: SocketAddr, view: Arc<dyn StreamView>, error: &CommandError) {
+    let active = app.state::<ActiveSession>();
+    if view.is_closed() || error.kind() == "cancelled" {
+        view.close();
+        emit_failure(app, address.to_string(), CommandError::new("cancelled", "cancelled from the stream window"));
+        crate::quit_if_idle(app);
+    } else if view.is_shown() {
+        let host_name = app.state::<Store>().lock().host_name(address).unwrap_or_else(|| address.to_string());
+        let (title, detail) = lock(&active.texts).failure(&host_name, error.kind(), error.message());
+        view.show_failure(&title, &detail);
+        *lock(&active.failed) = Some(view);
+        emit(
+            app,
+            EVENT_FAILED,
+            Failure { address: address.to_string(), error: error.clone(), is_shown_in_window: true },
+        );
+    } else {
+        emit_failure(app, address.to_string(), error.clone());
+        crate::quit_if_idle(app);
+    }
+}
+
+/// What the user does in the stream window; called on the main thread.
+fn view_actions(app: &AppHandle, address: SocketAddr, options: WatchOptions) -> ViewHandler {
+    let app = app.clone();
+    Arc::new(move |action| {
+        let (app, options) = (app.clone(), options.clone());
+        tauri::async_runtime::spawn_blocking(move || match action {
+            ViewAction::Closed => stream_window_closed(&app),
+            ViewAction::Retry => {
+                let _ = watch(&app, address, &options);
+            }
+        });
+    })
+}
+
+/// Before the stream plays, it cancels the connection; after, the session ends by itself.
+fn stream_window_closed(app: &AppHandle) {
+    let active = app.state::<ActiveSession>();
+    let failed = lock(&active.failed).take();
+    drop(failed);
+    cancel_pin(app);
+    leave_stream_window(app);
+}
+
+/// The main window comes back if it was shown when watching started; the app quits otherwise.
+fn leave_stream_window(app: &AppHandle) {
+    if app.state::<ActiveSession>().restores_main.load(Ordering::Acquire) {
+        crate::show_main_window(app);
+    } else {
+        crate::quit_if_idle(app);
+    }
+}
+
+/// Reconnecting after a host update: the stream window only opens once the stream starts, so that
+/// each try does not open one.
+struct LateView {
+    app: AppHandle,
+    address: SocketAddr,
+    options: WatchOptions,
+    opened: OnceLock<Arc<dyn StreamView>>,
+}
+
+impl StreamView for LateView {
+    fn show_step(&self, _step: ConnectStep) {}
+
+    fn show_failure(&self, _title: &str, _detail: &str) {}
+
+    fn start_video(
+        &self,
+        format: &VideoFormat,
+        color: Option<&SourceColor>,
+    ) -> Result<Box<dyn VideoOutput>, OutputError> {
+        let view = open_view(&self.app, self.address, &self.options)
+            .map_err(|error| OutputError::Failed(error.message().to_owned()))?;
+        view.show_step(ConnectStep::Video);
+        let video = view.start_video(format, color);
+        let _ = self.opened.set(view);
+        video
+    }
+
+    fn is_closed(&self) -> bool {
+        self.opened.get().is_some_and(|view| view.is_closed())
+    }
+
+    fn close(&self) {
+        if let Some(view) = self.opened.get() {
+            view.close();
+        }
+    }
+
+    fn is_shown(&self) -> bool {
+        self.opened.get().is_some_and(|view| view.is_shown())
+    }
 }
 
 /// Stopping waits for the session's threads to end, and the stream window closes on the
@@ -175,10 +367,14 @@ pub fn stop(app: &AppHandle) {
     drop(current);
 }
 
-/// No session, none starting or awaited: the app has nothing left to show once its window is closed.
+/// No session, none starting or awaited, no failure shown: the app has nothing left to show once
+/// its window is closed.
 pub fn is_idle(app: &AppHandle) -> bool {
     app.try_state::<ActiveSession>().is_none_or(|active| {
-        lock(&active.current).is_none() && lock(&active.connecting).is_none() && !active.host_updates.is_busy()
+        lock(&active.current).is_none()
+            && lock(&active.connecting).is_none()
+            && lock(&active.failed).is_none()
+            && !active.host_updates.is_busy()
     })
 }
 
@@ -214,17 +410,22 @@ pub fn emit_failure_of(app: &AppHandle, address: SocketAddr, error: CommandError
 }
 
 /// A session ended by itself (stream window closed, host gone): it is released, unless another
-/// one has replaced it meanwhile.
-fn release(app: AppHandle, id: u64) {
+/// one has replaced it meanwhile. `is_over`: no host update brings it back.
+fn release(app: AppHandle, id: u64, is_over: bool) {
     tauri::async_runtime::spawn(async move {
         let ended = {
             let active = app.state::<ActiveSession>();
             let mut current = lock(&active.current);
             if current.as_ref().is_some_and(|current| current.id == id) { current.take() } else { None }
         };
+        let was_current = ended.is_some();
         let handle = app.clone();
         let _ = tauri::async_runtime::spawn_blocking(move || drop(ended)).await;
-        crate::quit_if_idle(&handle);
+        if was_current && is_over {
+            leave_stream_window(&handle);
+        } else {
+            crate::quit_if_idle(&handle);
+        }
     });
 }
 
@@ -235,7 +436,7 @@ fn emit<T: Serialize + Clone>(app: &AppHandle, event: &str, payload: T) {
 }
 
 fn emit_failure(app: &AppHandle, address: String, error: CommandError) {
-    emit(app, EVENT_FAILED, Failure { address, error });
+    emit(app, EVENT_FAILED, Failure { address, error, is_shown_in_window: false });
 }
 
 /// A paired host unreachable at its saved address but announced elsewhere on the local network is
@@ -245,17 +446,19 @@ fn connect_blocking(
     address: SocketAddr,
     options: &WatchOptions,
     app: &AppHandle,
+    view: &dyn StreamView,
 ) -> Result<ConnectedInfo, CommandError> {
     let announced = announced_elsewhere(app, address);
     if let Some(announced) = announced.filter(|announced| is_on_chosen_interface(app, *announced, address)) {
         log::info!("Trying {announced}, announced on the chosen network interface, before {address}");
-        return connect_to(address, announced, options, app).or_else(|_| connect_to(address, address, options, app));
+        return connect_to(address, announced, options, app, view)
+            .or_else(|_| connect_to(address, address, options, app, view));
     }
-    let result = connect_to(address, address, options, app);
+    let result = connect_to(address, address, options, app, view);
     match (&result, announced) {
-        (Err(error), Some(announced)) if matches!(error.kind(), "unreachable" | "timedOut") => {
+        (Err(error), Some(announced)) if matches!(error.kind(), "unreachable" | "timedOut") && !view.is_closed() => {
             log::info!("Host unreachable at {address}, trying the address it announces: {announced}");
-            connect_to(address, announced, options, app).or(result)
+            connect_to(address, announced, options, app, view).or(result)
         }
         _ => result,
     }
@@ -290,6 +493,7 @@ fn connect_to(
     target: SocketAddr,
     options: &WatchOptions,
     app: &AppHandle,
+    view: &dyn StreamView,
 ) -> Result<ConnectedInfo, CommandError> {
     let can_pair = saved == target;
     let store = app.state::<Store>();
@@ -299,8 +503,6 @@ fn connect_to(
         let display = options.display.clone().or_else(|| store.chosen_display(saved));
         (host_name, store.identity(&client_name()), store.secret(saved), store.settings(), display)
     };
-    let mut window = settings.window;
-    window.mode = options.window.unwrap_or(window.mode);
     let config = SessionConfig {
         address: target,
         me,
@@ -308,7 +510,6 @@ fn connect_to(
         format: settings.format,
         parity_percent: settings.parity_percent,
         audio: settings.audio,
-        window,
         display,
         interface: settings.network_interface,
     };
@@ -334,7 +535,7 @@ fn connect_to(
     let on_event = session_events(app, id, has_ended.clone(), (target, options.clone()));
 
     let platform = native_platform().map_err(|error| CommandError::new("output", error))?;
-    let result = Session::connect(config, platform.as_ref(), &mut ask_pin, on_event);
+    let result = Session::connect(config, view, platform.as_ref(), &mut ask_pin, on_event);
     lock(&active.pin).take();
     lock(&active.pin_request).take();
     let (session, connected) = result.map_err(|error| {
@@ -366,7 +567,7 @@ fn connect_to(
     };
     *lock(&active.current) = Some(Current { id, session: Arc::new(session), info: info.clone() });
     if has_ended.load(Ordering::Acquire) {
-        release(app.clone(), id);
+        release(app.clone(), id, true);
     }
     host_update::ask_host_to_check(app);
     Ok(info)
@@ -396,7 +597,7 @@ fn session_events(
                 host_update::host_restarting(&app, id, address, options);
             }
             has_ended.store(true, Ordering::Release);
-            release(app.clone(), id);
+            release(app.clone(), id, *end != EndReason::HostUpdating);
         }
     })
 }

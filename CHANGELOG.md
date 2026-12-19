@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Watch** opens the stream window at once: until the host's picture and sound arrive, it shows each step of the connection (host connection, pairing, video stream, audio) with **Cancel**, and if the connection fails, why, with **Try again** and **Close**. The app's window steps aside while you watch and comes back when the stream ends
 - Update the host from the client while you watch it: the stream's card shows the host's new version, and **Update the host** installs it. The stream stops while the host restarts, then comes back on its own. When the client has the same version ready, **Update both** installs the host, then the client, and the new client watches the host again
 - The client asks the watched host to look for the version it just found, so that both get it together
 

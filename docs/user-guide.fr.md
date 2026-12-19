@@ -119,19 +119,19 @@ Un hôte ajouté depuis le réseau local qui change d'adresse plus tard (nouvell
 
 L'appairage se fait une fois par client : il prouve à l'hôte que ce client est bien le vôtre, et leur donne une clé commune qui chiffre tout ce qui suit (contrôle, image et son).
 
-1. Sur le client, cliquez sur **Appairer** sur l'hôte (un hôte pas encore appairé affiche **Appairer** au lieu de **Regarder**). Le client demande un **code à 6 chiffres**.
+1. Sur le client, cliquez sur **Appairer** sur l'hôte (un hôte pas encore appairé affiche **Appairer** au lieu de **Regarder**). La fenêtre du flux s'ouvre sur son étape **Appairage**, et la fenêtre de l'app revient pour demander un **code à 6 chiffres**.
 2. Sur l'hôte, une fenêtre **Appairer un client** s'ouvre d'elle-même, même si Miroar était caché, et affiche le code. Si une autre application garde la main, le bouton de Miroar clignote dans la barre des tâches ; le code est aussi dans le menu de son icône de la zone de notification. Tapez-le sur le client et cliquez sur **Appairer**.
 
 Si le client indique que l'hôte ne répond pas, aucun code ne s'affiche : le client n'a jamais joint l'hôte. Voir [Le client ne joint pas l'hôte](#le-client-ne-joint-pas-lhôte).
 
-L'hôte est alors marqué **Appairé** sur le client et listé dans **Clients appairés** sur l'hôte ; les connexions suivantes passent directement à l'image. Un code n'est valable que pour une demande : après un code incorrect, cliquez à nouveau sur **Regarder** pour en obtenir un nouveau. Après 5 codes incorrects d'affilée, l'hôte refuse l'appairage pendant 10 minutes.
+L'hôte est alors marqué **Appairé** sur le client et listé dans **Clients appairés** sur l'hôte ; les connexions suivantes passent directement à l'image. Un code n'est valable que pour une demande : après un code incorrect, cliquez sur **Réessayer** dans la fenêtre du flux, ou sur **Regarder** dans l'app, pour en obtenir un nouveau. Après 5 codes incorrects d'affilée, l'hôte refuse l'appairage pendant 10 minutes.
 
 ## Regarder l'hôte
 
-Cliquez sur **Regarder** sur un hôte appairé. Une fenêtre de flux séparée s'ouvre avec l'image et le son de l'hôte ; l'app indique **En cours** à côté de l'hôte.
+Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout de suite, là où vous l'avez laissée, et la fenêtre de l'app s'efface. Jusqu'à l'arrivée de l'image et du son de l'hôte, la fenêtre du flux montre les étapes de la connexion : **Connexion à l'hôte**, **Appairage**, **Flux vidéo** et **Audio**. **Annuler**, en bas à droite, arrête la connexion. En cas d'échec, la fenêtre du flux en donne la raison : **Réessayer** relance la connexion, **Fermer** ramène à l'app.
 
-- **Arrêter** dans l'app, ou la fermeture de la fenêtre du flux, met fin au flux.
-- Fermer la fenêtre de l'app n'arrête pas le flux : Miroar reste ouvert tant que la fenêtre du flux l'est (sur macOS, cliquez sur l'icône de Miroar dans le Dock pour retrouver la fenêtre de l'app). Une fois le flux terminé, Miroar se ferme si sa fenêtre est fermée. **Quitter Miroar** (⌘Q) arrête tout.
+- **Arrêter** dans l'app, ou la fermeture de la fenêtre du flux, met fin au flux. La fenêtre de l'app revient alors, comme quand l'hôte arrête le flux.
+- Pendant le visionnage, cliquez sur l'icône de Miroar dans le Dock pour retrouver la fenêtre de l'app : l'hôte indique **En cours**, et la page montre les statistiques du flux avec **Arrêter**. La refermer n'arrête pas le flux. Quand le flux a été lancé par une commande (`miroar watch`) avec la fenêtre de l'app fermée, Miroar se ferme à la fin du flux. **Quitter Miroar** (⌘Q) arrête tout.
 - En plein écran, **Échap** quitte le plein écran. Aucune autre touche ne fait rien : les touches ne sont pas envoyées à l'hôte.
 - **Écran** : quand l'hôte a plusieurs écrans, un menu **Écran** apparaît sur la carte de l'hôte (après une première connexion). Choisissez l'écran à regarder ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
 - Pendant le visionnage, une carte de la page Hôtes montre le format reçu, les statistiques et l'**Encodeur de l'hôte**. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.

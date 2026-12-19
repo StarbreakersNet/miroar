@@ -1,23 +1,25 @@
 //! Native stream window: windowed, borderless (movable by dragging it) or fullscreen,
-//! placed in the center or on one half of the display. Everything here runs on the main thread.
+//! placed in the center or on one half of the display. It opens as the connection starts, showing
+//! its progress over the stream until the stream plays. Everything here runs on the main thread.
 //!
 //! Borderless, an NSWindow does not become key and ignores ⌘W: `NativeWindow` allows
 //! it, so that the app's "Close Window" menu also closes the stream.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use block2::RcBlock;
+use miroar_protocol::video::Resolution;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSEvent, NSResponder, NSScreen, NSView, NSWindow, NSWindowCollectionBehavior,
-    NSWindowDidChangeBackingPropertiesNotification, NSWindowDidExitFullScreenNotification, NSWindowDidMoveNotification,
-    NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
+    NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSEvent, NSResponder, NSScreen, NSView, NSWindow,
+    NSWindowCollectionBehavior, NSWindowDidChangeBackingPropertiesNotification, NSWindowDidExitFullScreenNotification,
+    NSWindowDidMoveNotification, NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
     NSWindowWillEnterFullScreenNotification,
 };
 use objc2_core_foundation::{CFString, CGFloat, CGPoint, CGRect, CGSize};
@@ -25,9 +27,12 @@ use objc2_core_graphics::CGColor;
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSRect, NSString};
 use objc2_quartz_core::{CAAutoresizingMask, CALayer, CAMetalLayer, CATextLayer, CATransaction, kCAFilterNearest};
 
+use super::loader::Loader;
 use super::render::{Device, Output, configure_layer};
 use crate::placement::{self, Rect, Screen};
-use crate::platform::{OutputError, Scaling, WindowMode, WindowOptions, WindowPlacement};
+use crate::platform::{
+    ConnectStep, LoaderInfo, OutputError, Scaling, ViewAction, ViewHandler, WindowMode, WindowOptions, WindowPlacement,
+};
 
 /// The stream has no translatable title: it is the app's name.
 const TITLE: &str = "Miroar";
@@ -77,67 +82,94 @@ type Observer = Retained<ProtocolObject<dyn NSObjectProtocol>>;
 
 pub struct StreamWindow {
     window: Retained<NativeWindow>,
+    options: WindowOptions,
+    /// The size the window was opened for, until the stream's is known.
+    size: Cell<Resolution>,
+    container: Retained<CALayer>,
     stats: Retained<CATextLayer>,
+    loader: Rc<Loader>,
+    picture: Rc<RefCell<Option<Picture>>>,
+    /// Closed by the app rather than the user: no [`ViewAction::Closed`].
+    is_closing: Rc<Cell<bool>>,
     observers: Vec<Observer>,
     /// Maximum refresh rate of the display at opening.
     pub display_hz: Option<u32>,
 }
 
 impl StreamWindow {
-    /// Opens the window and returns its Metal layer, already configured for `output`.
+    /// Opens the window for a stream of `size`, showing the connection's progress until [`Self::attach`].
     pub fn open(
         mtm: MainThreadMarker,
         options: &WindowOptions,
-        output: Output,
-        device: &Device,
+        size: Resolution,
+        info: &LoaderInfo,
+        on_action: ViewHandler,
         is_closed: Arc<AtomicBool>,
-    ) -> Result<(Self, Retained<CAMetalLayer>), OutputError> {
+    ) -> Result<Self, OutputError> {
         let screen = NSScreen::mainScreen(mtm).ok_or_else(|| OutputError::Failed("no display".to_owned()))?;
         let display_hz = u32::try_from(screen.maximumFramesPerSecond()).ok().filter(|&hz| hz > 0);
         let style = style_mask(options.mode);
-        let content = content_rect(mtm, &screen, options, output, style);
+        let content = content_rect(mtm, &screen, options, size, style);
         let window = new_window(mtm, content, style);
-        configure_window(&window, options, output);
+        configure_window(&window, options, size);
 
+        let bounds = CGRect::new(CGPoint::ZERO, content.size);
         let container = CALayer::new();
-        container.setFrame(CGRect::new(CGPoint::ZERO, content.size));
+        container.setFrame(bounds);
         container.setBackgroundColor(Some(&CGColor::new_srgb(0.0, 0.0, 0.0, 1.0)));
         container.setMasksToBounds(true);
-        let layer = CAMetalLayer::new();
-        configure_layer(&layer, device, output);
-        set_filter(&layer, options.scaling);
-        container.addSublayer(&layer);
         let stats = stats_layer(window.backingScaleFactor(), content.size.height);
         stats.setHidden(!options.show_stats);
         container.addSublayer(&stats);
 
-        let view = NSView::initWithFrame(mtm.alloc(), NSRect::new(CGPoint::ZERO, content.size));
-        view.setLayer(Some(&container));
+        let view = NSView::initWithFrame(mtm.alloc(), bounds);
         view.setWantsLayer(true);
+        let video = NSView::initWithFrame(mtm.alloc(), bounds);
+        video.setLayer(Some(&container));
+        video.setWantsLayer(true);
+        video.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
+        view.addSubview(&video);
+        let loader = Rc::new(Loader::new(mtm, &view, info, &on_action));
+        loader.set_scale(window.backingScaleFactor());
         window.setContentView(Some(&view));
 
         let frame_name = frame_name(options.mode);
         if let Some(name) = &frame_name
             && options.placement == WindowPlacement::Remembered
         {
-            restore_frame(&window, name, options.scaling, output);
+            restore_frame(&window, name, options.scaling, size);
         }
-        let picture = Picture { layer: layer.clone(), output, scaling: options.scaling };
-        picture.place(&window);
+        loader.layout(window.contentRectForFrameRect(window.frame()).size);
         log::info!(
             "Stream window frame {:?}, screen {:?} at {}x",
             window.frame(),
             screen.frame().size,
             screen.backingScaleFactor()
         );
+        let picture = Rc::new(RefCell::new(None::<Picture>));
+        let is_closing = Rc::new(Cell::new(false));
         // SAFETY: AppKit constants, valid for the whole run.
         let resized = unsafe { [NSWindowDidResizeNotification, NSWindowDidChangeBackingPropertiesNotification] };
         // SAFETY: as above.
         let closed = unsafe { NSWindowWillCloseNotification };
-        let mut observers = vec![observe(&window, closed, move |_| is_closed.store(true, Ordering::Release))];
+        let closing = is_closing.clone();
+        let mut observers = vec![observe(&window, closed, move |_| {
+            is_closed.store(true, Ordering::Release);
+            if !closing.get() {
+                on_action(ViewAction::Closed);
+            }
+        })];
         observers.extend(resized.into_iter().map(|name| {
-            let picture = picture.clone();
-            observe(&window, name, move |window| picture.place(window))
+            let (picture, loader) = (picture.clone(), loader.clone());
+            observe(&window, name, move |window| {
+                if let Some(picture) = picture.borrow().as_ref() {
+                    picture.place(window);
+                }
+                loader.set_scale(window.backingScaleFactor());
+                loader.layout(window.contentRectForFrameRect(window.frame()).size);
+            })
         }));
         if let Some(name) = frame_name {
             window.saveFrameUsingName(&name);
@@ -147,7 +179,51 @@ impl StreamWindow {
         if options.mode == WindowMode::Fullscreen {
             window.toggleFullScreen(None);
         }
-        Ok((Self { window, stats, observers, display_hz }, layer))
+        Ok(Self {
+            window,
+            options: *options,
+            size: Cell::new(size),
+            container,
+            stats,
+            loader,
+            picture,
+            is_closing,
+            observers,
+            display_hz,
+        })
+    }
+
+    /// The stream starts: returns its Metal layer, configured for `output`, under the progress.
+    /// The window takes the stream's size if it was opened for another.
+    pub fn attach(&self, output: Output, device: &Device) -> Retained<CAMetalLayer> {
+        let layer = CAMetalLayer::new();
+        configure_layer(&layer, device, output);
+        set_filter(&layer, self.options.scaling);
+        self.container.insertSublayer_atIndex(&layer, 0);
+        let size = Resolution { width: output.width, height: output.height };
+        if self.options.scaling == Scaling::Fit {
+            self.window.setContentAspectRatio(CGSize::new(f64::from(output.width), f64::from(output.height)));
+        }
+        if self.size.replace(size) != size {
+            self.refit(size);
+        }
+        let picture = Picture { layer: layer.clone(), output, scaling: self.options.scaling };
+        picture.place(&self.window);
+        *self.picture.borrow_mut() = Some(picture);
+        layer
+    }
+
+    pub fn show_step(&self, step: ConnectStep) {
+        self.loader.show_step(step);
+    }
+
+    pub fn show_failure(&self, title: &str, detail: &str) {
+        self.loader.show_failure(title, detail);
+    }
+
+    /// The stream plays: the progress fades out over it.
+    pub fn hide_loader(&self) {
+        self.loader.hide();
     }
 
     pub fn show_stats(&self, text: &str) {
@@ -166,7 +242,36 @@ impl StreamWindow {
     }
 
     pub fn close(&self) {
+        self.is_closing.set(true);
         self.window.close();
+    }
+
+    /// The stream's size differs from the one the window was opened for: the window follows the
+    /// stream as it would have at opening, without moving away from where it is.
+    fn refit(&self, size: Resolution) {
+        if self.window.styleMask().contains(NSWindowStyleMask::FullScreen) {
+            return;
+        }
+        let Some(screen) = self.window.screen() else {
+            return;
+        };
+        let mtm = self.window.mtm();
+        let content = content_rect(mtm, &screen, &self.options, size, self.window.styleMask());
+        let frame = self.window.frameRectForContentRect(content);
+        match (self.options.placement, self.options.scaling) {
+            (WindowPlacement::Remembered, Scaling::Fit) => keep_aspect(&self.window, size),
+            (WindowPlacement::Remembered, Scaling::Fill | Scaling::Stretch) => {}
+            (WindowPlacement::Remembered, Scaling::Integer | Scaling::Native) => {
+                let anchored = placement::anchored_frame(
+                    rect(self.window.frame()),
+                    frame.size.width,
+                    frame.size.height,
+                    &screen_of(&screen),
+                );
+                self.window.setFrame_display(ns_rect(anchored), true);
+            }
+            _ => self.window.setFrame_display(frame, true),
+        }
     }
 }
 
@@ -177,7 +282,7 @@ impl Drop for StreamWindow {
             // SAFETY: `observer` was returned by `addObserverForName:…` of this same center.
             unsafe { center.removeObserver(observer.as_ref()) };
         }
-        self.window.close();
+        self.close();
     }
 }
 
@@ -197,15 +302,15 @@ fn content_rect(
     mtm: MainThreadMarker,
     screen: &NSScreen,
     options: &WindowOptions,
-    output: Output,
+    size: Resolution,
     style: NSWindowStyleMask,
 ) -> NSRect {
     let probe = NSRect::new(CGPoint::ZERO, CGSize::new(100.0, 100.0));
     let title_bar = NSWindow::frameRectForContentRect_styleMask(probe, style, mtm).size.height - probe.size.height;
     let content = placement::content_rect(
         &screen_of(screen),
-        output.width,
-        output.height,
+        size.width,
+        size.height,
         options.mode,
         options.placement,
         options.scaling,
@@ -231,14 +336,14 @@ fn frame_name(mode: WindowMode) -> Option<Retained<NSString>> {
 
 /// The saved frame replaces the computed one. Its size may come from another scaling mode or stream:
 /// fit keeps its width, integer and 1:1 keep the computed size and only take its position.
-fn restore_frame(window: &NSWindow, name: &NSString, scaling: Scaling, output: Output) {
+fn restore_frame(window: &NSWindow, name: &NSString, scaling: Scaling, size: Resolution) {
     let computed = window.frame().size;
     // `force`: without it, AppKit only restores the position of a window that cannot be resized.
     if !window.setFrameUsingName_force(name, true) {
         return;
     }
     match scaling {
-        Scaling::Fit => keep_aspect(window, output),
+        Scaling::Fit => keep_aspect(window, size),
         Scaling::Fill | Scaling::Stretch => {}
         Scaling::Integer | Scaling::Native => {
             if let Some(screen) = window.screen() {
@@ -255,9 +360,9 @@ fn restore_frame(window: &NSWindow, name: &NSString, scaling: Scaling, output: O
 }
 
 /// The saved frame may come from a stream with other proportions: keep its width and top edge.
-fn keep_aspect(window: &NSWindow, output: Output) {
+fn keep_aspect(window: &NSWindow, size: Resolution) {
     let content = window.contentRectForFrameRect(window.frame());
-    let height = (content.size.width * f64::from(output.height) / f64::from(output.width.max(1))).round();
+    let height = (content.size.width * f64::from(size.height) / f64::from(size.width.max(1))).round();
     if (height - content.size.height).abs() >= 1.0 {
         let top = content.origin.y + content.size.height;
         let content =
@@ -288,13 +393,13 @@ fn new_window(mtm: MainThreadMarker, content: NSRect, style: NSWindowStyleMask) 
 }
 
 /// Fit keeps the window to the stream's proportions; the other modes let it take any shape.
-fn configure_window(window: &NSWindow, options: &WindowOptions, output: Output) {
+fn configure_window(window: &NSWindow, options: &WindowOptions, size: Resolution) {
     // SAFETY: the window is kept by `StreamWindow`; AppKit must not release it on close.
     unsafe { window.setReleasedWhenClosed(false) };
     window.setTitle(&NSString::from_str(TITLE));
     window.setBackgroundColor(Some(&NSColor::blackColor()));
     if options.scaling == Scaling::Fit {
-        window.setContentAspectRatio(CGSize::new(f64::from(output.width), f64::from(output.height)));
+        window.setContentAspectRatio(CGSize::new(f64::from(size.width), f64::from(size.height)));
     }
     window.setMovableByWindowBackground(options.mode == WindowMode::Borderless);
     window.setHasShadow(options.mode != WindowMode::Borderless);

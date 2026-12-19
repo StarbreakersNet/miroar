@@ -105,4 +105,16 @@ export interface SessionState {
 export interface SessionFailure {
   address: string;
   error: CommandError;
+  // The stream window shows it until the user closes it
+  isShownInWindow: boolean;
+}
+
+export interface StreamTexts {
+  title: string;
+  failed: string;
+  steps: [string, string, string, string];
+  cancel: string;
+  close: string;
+  retry: string;
+  errors: Record<string, string>;
 }

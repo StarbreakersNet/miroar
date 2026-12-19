@@ -12,6 +12,7 @@ import type {
   SessionEvent,
   SessionFailure,
   SessionState,
+  StreamTexts,
 } from "@/types/Session";
 import type { HostUpdate, UpdateInfo } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
@@ -36,6 +37,7 @@ export const clientCore = {
   networkInterfaces: () => invoke<NetworkInterface[]>("network_interfaces"),
   connect: (address: string) => invoke<void>("connect", { address }),
   sessionState: () => invoke<SessionState>("session_state"),
+  setStreamTexts: (texts: StreamTexts) => invoke<void>("set_stream_texts", { texts }),
   submitPin: (pin: string | null) => invoke<void>("submit_pin", { pin }),
   disconnect: () => invoke<void>("disconnect"),
   readLogs: (side: LogSide, query: LogQuery) => invoke<LogPage>("read_logs", { side, query }),

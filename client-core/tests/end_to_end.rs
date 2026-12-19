@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use miroar_client_core::platform::{NullPlatform, WindowOptions};
+use miroar_client_core::platform::NullPlatform;
 use miroar_client_core::session::{EndReason, Session, SessionConfig, SessionError, SessionEvent};
 use miroar_client_core::store::ClientStore;
 use miroar_protocol::control::{ErrorKind, HostUpdate, HostUpdateState};
@@ -53,7 +53,6 @@ fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
         format: VideoFormat { fps: 120, ..VideoFormat::default() },
         parity_percent: 10,
         audio: true,
-        window: WindowOptions::default(),
         display: store.chosen_display(address),
         interface: None,
     }
@@ -79,6 +78,7 @@ fn pairs_streams_and_reconnects() {
     let on_event = Arc::new(move |event: SessionEvent| sink.lock().unwrap().push(event));
     let (session, connected) = Session::connect(
         config(&store, server.address),
+        &platform.view(),
         &platform,
         &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
         on_event.clone(),
@@ -102,6 +102,7 @@ fn pairs_streams_and_reconnects() {
     let platform = NullPlatform::default();
     let (session, again) = Session::connect(
         config(&store, server.address),
+        &platform.view(),
         &platform,
         &mut || panic!("the secret must be enough, without a new code"),
         on_event,
@@ -121,6 +122,7 @@ fn wrong_pin_is_refused_and_a_second_viewer_is_busy() {
 
     let refused = Session::connect(
         config(&store, server.address),
+        &platform.view(),
         &platform,
         &mut || Some("000000".to_owned()),
         on_event.clone(),
@@ -131,6 +133,7 @@ fn wrong_pin_is_refused_and_a_second_viewer_is_busy() {
 
     let (_first, _) = Session::connect(
         config(&store, server.address),
+        &platform.view(),
         &platform,
         &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
         on_event.clone(),
@@ -139,6 +142,7 @@ fn wrong_pin_is_refused_and_a_second_viewer_is_busy() {
     // Only an authenticated client learns that the host is busy.
     let busy = Session::connect(
         config(&store, server.address),
+        &platform.view(),
         &platform,
         &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
         on_event,
@@ -157,13 +161,14 @@ fn streams_through_the_chosen_interface() {
         .name;
     let store = ClientStore::open(None);
     let missing = SessionConfig { interface: Some("no-such-interface".into()), ..config(&store, server.address) };
-    let error = Session::connect(missing, &NullPlatform::default(), &mut || None, Arc::new(|_| {})).err();
+    let platform = NullPlatform::default();
+    let error = Session::connect(missing, &platform.view(), &platform, &mut || None, Arc::new(|_| {})).err();
     assert!(matches!(error, Some(SessionError::Interface(_))), "{error:?}");
 
-    let platform = NullPlatform::default();
     let chosen = SessionConfig { interface: Some(loopback), ..config(&store, server.address) };
     let (session, _) = Session::connect(
         chosen,
+        &platform.view(),
         &platform,
         &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
         Arc::new(|_| {}),
@@ -221,9 +226,11 @@ fn watch_updating_host(is_failing: bool) -> (Arc<FakeUpdates>, Session, Arc<Mute
     let store = ClientStore::open(None);
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = events.clone();
+    let platform = NullPlatform::default();
     let (session, _) = Session::connect(
         config(&store, server.address),
-        &NullPlatform::default(),
+        &platform.view(),
+        &platform,
         &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
         Arc::new(move |event: SessionEvent| sink.lock().unwrap().push(event)),
     )
@@ -261,9 +268,11 @@ fn a_failed_host_install_keeps_the_stream() {
 fn a_host_without_updates_refuses_update_requests() {
     let server = start_server();
     let store = ClientStore::open(None);
+    let platform = NullPlatform::default();
     let (session, _) = Session::connect(
         config(&store, server.address),
-        &NullPlatform::default(),
+        &platform.view(),
+        &platform,
         &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
         Arc::new(|_| {}),
     )

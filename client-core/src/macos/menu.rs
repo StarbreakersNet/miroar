@@ -11,16 +11,17 @@ use std::rc::Rc;
 
 use block2::RcBlock;
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyClass, AnyObject, NSObjectProtocol};
+use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSAppearance, NSAppearanceCustomization,
-    NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBox, NSBoxType, NSButton, NSColor, NSControlBorderShape,
-    NSControlSize, NSControlStateValueOff, NSControlStateValueOn, NSCursor, NSEvent, NSFont, NSFontWeight,
-    NSFontWeightSemibold, NSGlassEffectView, NSImage, NSImageScaling, NSImageView, NSLayoutConstraintOrientation,
-    NSLayoutPriorityRequired, NSMenu, NSMenuItem, NSResponder, NSSlider, NSStackView, NSStackViewGravity, NSTextField,
-    NSTrackingArea, NSTrackingAreaOptions, NSUserInterfaceLayoutOrientation, NSView, NSVisualEffectBlendingMode,
-    NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow, NSWindowButton, NSWindowStyleMask,
+    NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor,
+    NSControlBorderShape, NSControlSize, NSControlStateValueOff, NSControlStateValueOn, NSCursor, NSEvent, NSFont,
+    NSFontWeight, NSFontWeightSemibold, NSGlassEffectView, NSGlassEffectViewStyle, NSImage, NSImageScaling,
+    NSImageView, NSLayoutConstraintOrientation, NSLayoutPriorityRequired, NSMenu, NSMenuItem, NSResponder, NSSlider,
+    NSStackView, NSStackViewGravity, NSTextField, NSTintProminence, NSTrackingArea, NSTrackingAreaOptions,
+    NSUserInterfaceLayoutOrientation, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+    NSVisualEffectView, NSWindow, NSWindowButton, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSInteger, NSObject, NSPoint, NSRect, NSString, NSTimer};
@@ -50,6 +51,8 @@ const FADE_S: f64 = 0.15;
 /// Miroar's accent, on what is turned on.
 const DAWN_LIGHT: u32 = 0xF9A8D4;
 const TOGGLED_ALPHA: CGFloat = 0.22;
+/// Clear glass lets the stream through: a slight dimming keeps the labels readable over bright images.
+const GLASS_DIM: CGFloat = 0.18;
 
 /// What a control of the menu asks for: its tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -301,6 +304,65 @@ impl MenuHandle {
     }
 }
 
+define_class!(
+    /// Holds the window's lights, which light up with their symbols while the pointer is over any of
+    /// them, as in a title bar.
+    #[unsafe(super(NSStackView, NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "MiroarMenuLights"]
+    #[ivars = Cell<bool>]
+    struct MenuLights;
+
+    impl MenuLights {
+        /// AppKit's lights ask their superview through this private method whether to draw as hovered.
+        #[unsafe(method(_mouseInGroup:))]
+        fn mouse_in_group(&self, _button: Option<&NSButton>) -> bool {
+            self.ivars().get()
+        }
+
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _event: &NSEvent) {
+            self.set_hovered(true);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.set_hovered(false);
+        }
+    }
+);
+
+impl MenuLights {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(Cell::new(false));
+        // SAFETY: NSView's designated initializer, which `MenuLights` inherits without redefining it.
+        let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] };
+        let options = NSTrackingAreaOptions::MouseEnteredAndExited
+            | NSTrackingAreaOptions::ActiveAlways
+            | NSTrackingAreaOptions::InVisibleRect;
+        let owner: &AnyObject = &this;
+        // SAFETY: the view owns its tracking area and outlives it; no user info.
+        let area = unsafe {
+            NSTrackingArea::initWithRect_options_owner_userInfo(
+                NSTrackingArea::alloc(),
+                NSRect::ZERO,
+                options,
+                Some(owner),
+                None,
+            )
+        };
+        this.addTrackingArea(&area);
+        this
+    }
+
+    fn set_hovered(&self, is_hovered: bool) {
+        self.ivars().set(is_hovered);
+        for button in self.arrangedSubviews() {
+            button.setNeedsDisplay(true);
+        }
+    }
+}
+
 /// The bar and its controls, whose look follows the window's options.
 pub struct Menu {
     zone: Retained<MenuZone>,
@@ -521,8 +583,10 @@ impl Drop for Menu {
 /// Liquid Glass where the system has it (macOS 26), a blurred backdrop before. Its top corners
 /// go past the bar, so that only the bottom ones are round.
 fn material(mtm: MainThreadMarker, row: &NSView) -> Retained<NSView> {
-    if AnyClass::get(c"NSGlassEffectView").is_some() {
+    if has_glass() {
         let glass = NSGlassEffectView::new(mtm);
+        glass.setStyle(NSGlassEffectViewStyle::Clear);
+        glass.setTintColor(Some(&NSColor::blackColor().colorWithAlphaComponent(GLASS_DIM)));
         glass.setCornerRadius(BAR_RADIUS);
         let content = NSView::new(mtm);
         content.setAutoresizingMask(
@@ -546,12 +610,17 @@ fn material(mtm: MainThreadMarker, row: &NSView) -> Retained<NSView> {
     }
 }
 
+/// Liquid Glass, and the controls drawn with it, exist from macOS 26.
+fn has_glass() -> bool {
+    AnyClass::get(c"NSGlassEffectView").is_some()
+}
+
 fn traffic_lights(mtm: MainThreadMarker, target: &MenuTarget, texts: &MenuTexts) -> Retained<NSStackView> {
     let style = NSWindowStyleMask::Titled
         | NSWindowStyleMask::Closable
         | NSWindowStyleMask::Miniaturizable
         | NSWindowStyleMask::Resizable;
-    let row = NSStackView::new(mtm);
+    let row = MenuLights::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     row.setSpacing(LIGHTS_SPACING);
     row.setEdgeInsets(NSEdgeInsets { top: 0.0, left: 6.0, bottom: 0.0, right: 0.0 });
@@ -567,7 +636,7 @@ fn traffic_lights(mtm: MainThreadMarker, target: &MenuTarget, texts: &MenuTexts)
             row.addView_inGravity(&button, NSStackViewGravity::Leading);
         }
     }
-    row
+    Retained::into_super(row)
 }
 
 fn handle(
@@ -628,12 +697,18 @@ fn icon_button(
     let object: &AnyObject = target;
     // SAFETY: the target lives as long as the menu, which owns it; `perform:` is one of its methods.
     let button = unsafe { NSButton::buttonWithImage_target_action(&image, Some(object), Some(sel!(perform:)), mtm) };
-    button.setBordered(false);
     button.setTag(command.tag());
     button.setToolTip(Some(&NSString::from_str(tip)));
-    button.setWantsLayer(true);
-    if let Some(layer) = button.layer() {
-        layer.setCornerRadius(ICON_BUTTON / 2.0);
+    if has_glass() {
+        button.setBezelStyle(NSBezelStyle::Glass);
+        button.setBorderShape(NSControlBorderShape::Circle);
+        button.setControlSize(NSControlSize::Large);
+    } else {
+        button.setBordered(false);
+        button.setWantsLayer(true);
+        if let Some(layer) = button.layer() {
+            layer.setCornerRadius(ICON_BUTTON / 2.0);
+        }
     }
     set_toggled(&button, false);
     fix_width(&button, ICON_BUTTON);
@@ -656,9 +731,14 @@ fn stop_button(mtm: MainThreadMarker, target: &MenuTarget, title: &str) -> Retai
     };
     button.setTag(MenuCommand::Stop.tag());
     button.setBezelColor(Some(&NSColor::systemRedColor()));
-    button.setControlSize(NSControlSize::Small);
-    if button.respondsToSelector(sel!(setBorderShape:)) {
+    if has_glass() {
+        button.setBezelStyle(NSBezelStyle::Glass);
+        button.setTintProminence(NSTintProminence::Primary);
         button.setBorderShape(NSControlBorderShape::Capsule);
+        button.setControlSize(NSControlSize::Large);
+        fix_height(&button, ICON_BUTTON);
+    } else {
+        button.setControlSize(NSControlSize::Small);
     }
     button
 }
@@ -698,11 +778,17 @@ fn target_button(button: &NSButton, target: &MenuTarget, command: MenuCommand) {
 /// Turned on, an icon takes the accent, on a tint of it.
 fn set_toggled(button: &NSButton, is_on: bool) {
     let accent = nscolor(DAWN_LIGHT);
-    let tint = if is_on { accent.clone() } else { NSColor::labelColor() };
-    button.setContentTintColor(Some(&tint));
-    if let Some(layer) = button.layer() {
-        let fill = accent.colorWithAlphaComponent(if is_on { TOGGLED_ALPHA } else { 0.0 });
-        layer.setBackgroundColor(Some(&fill.CGColor()));
+    if has_glass() {
+        button.setBezelColor(is_on.then_some(&*accent));
+        button.setTintProminence(if is_on { NSTintProminence::Secondary } else { NSTintProminence::None });
+        button.setContentTintColor(is_on.then_some(&*accent));
+    } else {
+        let tint = if is_on { accent.clone() } else { NSColor::labelColor() };
+        button.setContentTintColor(Some(&tint));
+        if let Some(layer) = button.layer() {
+            let fill = accent.colorWithAlphaComponent(if is_on { TOGGLED_ALPHA } else { 0.0 });
+            layer.setBackgroundColor(Some(&fill.CGColor()));
+        }
     }
 }
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS 26 and later, the stream window's menu uses clearer glass and the system's own glass buttons, tinted pink when turned on and red for **Stop**, and its window buttons light up on hover
+
 ## [0.5.1] - 2026-12-20
 
 ### Changed

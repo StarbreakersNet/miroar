@@ -12,6 +12,7 @@ use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use miroar_protocol::video::Resolution;
@@ -32,6 +33,7 @@ use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction, kCAFilterNearest};
 
 use super::audio;
 use super::loader::Loader;
+use super::main_thread::OnMain;
 use super::menu::{Menu, MenuCommand};
 use super::render::{Device, Output, configure_layer};
 use super::stats_view::StatsView;
@@ -148,6 +150,8 @@ pub struct StreamWindow {
     /// Closed by the app rather than the user: no [`ViewAction::Closed`].
     is_closing: Rc<Cell<bool>>,
     observers: Vec<Observer>,
+    /// The progress stays until then at least.
+    loader_until: Instant,
     /// Maximum refresh rate of the display at opening.
     pub display_hz: Option<u32>,
 }
@@ -241,6 +245,7 @@ impl StreamWindow {
             picture,
             is_closing,
             observers,
+            loader_until: Instant::now() + options.min_loader(),
             display_hz,
         })
     }
@@ -274,9 +279,18 @@ impl StreamWindow {
         self.loader.show_failure(title, detail);
     }
 
-    /// The stream plays: the progress fades out over it.
+    /// The stream plays: the progress fades out over it, once it has been shown long enough.
     pub fn hide_loader(&self) {
-        self.loader.hide();
+        let remaining = self.loader_until.saturating_duration_since(Instant::now());
+        if remaining == Duration::ZERO {
+            return self.loader.hide();
+        }
+        let loader = Arc::new(OnMain::new(self.loader.clone(), self.window.mtm()));
+        OnMain::run_after(&loader, remaining, |loader| {
+            if loader.is_in_progress() {
+                loader.hide();
+            }
+        });
     }
 
     /// The statistics panel, shown if the menu says so, and the menu's connection quality.

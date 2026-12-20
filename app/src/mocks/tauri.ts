@@ -51,6 +51,7 @@ const APP_INFO: AppInfo = {
       volume: 100,
       isMuted: false,
       hasOutline: true,
+      minLoaderMs: 2500,
     },
     audio: true,
     parityPercent: 10,

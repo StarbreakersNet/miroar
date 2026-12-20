@@ -438,6 +438,10 @@ impl Loader {
     }
 
     /// Fades out over the stream once it plays.
+    pub fn is_in_progress(&self) -> bool {
+        matches!(self.state.get(), State::Progress(_))
+    }
+
     pub fn hide(&self) {
         if self.state.get() == State::Hidden {
             return;

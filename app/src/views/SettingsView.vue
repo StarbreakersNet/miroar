@@ -20,6 +20,7 @@ import {
   FPS_PRESETS,
   HDR_PEAK_MAX_NITS,
   HDR_PEAK_MIN_NITS,
+  MIN_LOADER_MAX_SECONDS,
   RESOLUTION_PRESETS,
 } from "@/models/VideoPreset";
 import { useAppStore } from "@/stores/app";
@@ -75,6 +76,15 @@ const hdrPeakNits = computed({
   set: (value: number | null) => {
     if (value !== null && streamStore.settings) {
       streamStore.settings.window.hdrPeakNits = Math.round(value);
+    }
+  },
+});
+
+const minLoaderSeconds = computed({
+  get: () => (streamStore.settings ? streamStore.settings.window.minLoaderMs / 1000 : null),
+  set: (value: number | null) => {
+    if (value !== null && streamStore.settings) {
+      streamStore.settings.window.minLoaderMs = Math.round(value * 1000);
     }
   },
 });
@@ -210,6 +220,17 @@ onMounted(() => {
       </setting-row>
       <setting-row :help="t('settings.hasOutlineHelp')" :label="t('settings.hasOutline')">
         <h-switch v-model:value="streamStore.settings.window.hasOutline" />
+      </setting-row>
+      <setting-row :help="t('settings.minLoaderHelp')" :label="t('settings.minLoader')">
+        <h-input-number
+          v-model:value="minLoaderSeconds"
+          class="settings-field"
+          :max="MIN_LOADER_MAX_SECONDS"
+          :min="0"
+          :precision="1"
+          :step="0.5">
+          <template #suffix>s</template>
+        </h-input-number>
       </setting-row>
       <setting-row :label="t('settings.audio')">
         <h-switch v-model:value="streamStore.settings.audio" />

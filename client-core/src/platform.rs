@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::fec::CompleteFrame;
@@ -56,6 +57,8 @@ pub enum Scaling {
 pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
 pub const HDR_PEAK_RANGE_NITS: (u16, u16) = (100, 10000);
 pub const MAX_VOLUME: u8 = 100;
+pub const DEFAULT_MIN_LOADER_MS: u16 = 2500;
+pub const MAX_MIN_LOADER_MS: u16 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,11 +87,18 @@ pub struct WindowOptions {
     /// Without a title bar, the shadow and thin outline of the system's other windows.
     #[serde(default = "default_has_outline")]
     pub has_outline: bool,
+    /// Shortest time the connection progress stays on screen, even if the stream is ready sooner.
+    #[serde(default = "default_min_loader_ms")]
+    pub min_loader_ms: u16,
 }
 
 impl WindowOptions {
     pub fn hdr_peak_nits(&self) -> u16 {
         self.hdr_peak_nits.clamp(HDR_PEAK_RANGE_NITS.0, HDR_PEAK_RANGE_NITS.1)
+    }
+
+    pub fn min_loader(&self) -> Duration {
+        Duration::from_millis(u64::from(self.min_loader_ms.min(MAX_MIN_LOADER_MS)))
     }
 
     /// Factor applied to the samples: the volume follows the ear, which hears a sound's power.
@@ -123,6 +133,7 @@ impl Default for WindowOptions {
             volume: MAX_VOLUME,
             is_muted: false,
             has_outline: true,
+            min_loader_ms: DEFAULT_MIN_LOADER_MS,
         }
     }
 }
@@ -137,6 +148,10 @@ fn default_hdr_peak_nits() -> u16 {
 
 fn default_volume() -> u8 {
     MAX_VOLUME
+}
+
+fn default_min_loader_ms() -> u16 {
+    DEFAULT_MIN_LOADER_MS
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -588,6 +603,18 @@ mod tests {
         assert!((WindowOptions::default().gain() - 1.0).abs() < f32::EPSILON);
         assert_eq!(WindowOptions { is_muted: true, ..WindowOptions::default() }.gain(), 0.0);
         assert!((WindowOptions { volume: 250, ..WindowOptions::default() }.gain() - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn loader_lasts_at_least_the_chosen_time_within_bounds() {
+        assert_eq!(WindowOptions::default().min_loader(), Duration::from_millis(2500));
+        assert_eq!(WindowOptions { min_loader_ms: 0, ..WindowOptions::default() }.min_loader(), Duration::ZERO);
+        let long = WindowOptions { min_loader_ms: 60_000, ..WindowOptions::default() };
+        assert_eq!(long.min_loader(), Duration::from_secs(10));
+        let older: WindowOptions =
+            serde_json::from_str(r#"{"mode":"windowed","placement":"center","showStats":false}"#)
+                .expect("settings saved before the option");
+        assert_eq!(older.min_loader_ms, DEFAULT_MIN_LOADER_MS);
     }
 
     #[test]

@@ -76,6 +76,8 @@
       "showDetailedStatsHelp": "Toutes les mesures, de l'hôte au client, au lieu des principales.",
       "hasOutline": "Contour de la fenêtre",
       "hasOutlineHelp": "Sans barre de titre, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près.",
+      "minLoader": "Durée minimale de l'animation de connexion",
+      "minLoaderHelp": "L'animation reste au moins ce temps, même si le flux est prêt avant (2,5 s par défaut, 0 pour la retirer dès que possible).",
       "audio": "Son de l'hôte",
       "fpsValue": "{fps} i/s",
       "interfaceTitle": "Interface",

@@ -196,6 +196,7 @@ The stream settings are saved as you change them and apply at the next **Watch**
 | **Stats over the stream** | Shows the statistics on top of the picture. |
 | **Detailed stats** | Off by default. The statistics panel shows every measure, from host to client, instead of the main ones. |
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
+| **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 
 ### Network

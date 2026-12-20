@@ -28,6 +28,7 @@ mod nvenc;
 #[allow(clippy::undocumented_unsafe_blocks, reason = "liaisons produites par bindgen")]
 mod nvenc_sys;
 pub mod priority;
+mod qpc;
 mod qsv;
 mod video;
 #[allow(

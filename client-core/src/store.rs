@@ -68,6 +68,7 @@ impl Default for StreamSettings {
                 show_stats: true,
                 hdr_peak_nits: DEFAULT_HDR_PEAK_NITS,
                 scaling: Scaling::default(),
+                ..WindowOptions::default()
             },
             audio: true,
             parity_percent: 10,
@@ -384,6 +385,7 @@ mod tests {
             serde_json::from_str(r#"{"window":{"mode":"windowed","placement":"center","showStats":false}}"#).unwrap();
         assert_eq!(older.window.hdr_peak_nits, DEFAULT_HDR_PEAK_NITS);
         assert_eq!(older.window.scaling, Scaling::Integer);
+        assert_eq!((older.window.volume, older.window.is_muted, older.window.is_always_on_top), (100, false, false));
         let out_of_range = WindowOptions { hdr_peak_nits: 20, ..WindowOptions::default() };
         assert_eq!(out_of_range.hdr_peak_nits(), 100);
     }

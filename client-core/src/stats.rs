@@ -104,6 +104,44 @@ impl StatsWindow {
     }
 }
 
+/// The connection as the stream window's menu shows it, with a colored dot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quality {
+    Good,
+    Fair,
+    Poor,
+}
+
+const FAIR_LATENCY_MS: f64 = 10.0;
+const POOR_LATENCY_MS: f64 = 30.0;
+
+impl Quality {
+    /// From the latency of the last second and the frames lost during it; `None` before any latency.
+    pub fn of(latency_ms: Option<f64>, new_losses: u64) -> Option<Self> {
+        let latency = latency_ms?;
+        let by_latency = if latency >= POOR_LATENCY_MS {
+            Self::Poor
+        } else if latency >= FAIR_LATENCY_MS {
+            Self::Fair
+        } else {
+            Self::Good
+        };
+        Some(if new_losses > 0 { by_latency.max(Self::Fair) } else { by_latency })
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            Self::Good => 0,
+            Self::Fair => 1,
+            Self::Poor => 2,
+        }
+    }
+
+    fn max(self, other: Self) -> Self {
+        if self.index() >= other.index() { self } else { other }
+    }
+}
+
 fn milliseconds(us: u32) -> f64 {
     f64::from(us) / 1000.0
 }
@@ -197,6 +235,15 @@ pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>, hdr_peak_ni
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quality_follows_latency_and_losses() {
+        assert_eq!(Quality::of(None, 0), None);
+        assert_eq!(Quality::of(Some(3.0), 0), Some(Quality::Good));
+        assert_eq!(Quality::of(Some(3.0), 2), Some(Quality::Fair));
+        assert_eq!(Quality::of(Some(12.0), 0), Some(Quality::Fair));
+        assert_eq!(Quality::of(Some(45.0), 1), Some(Quality::Poor));
+    }
 
     #[test]
     fn waits_for_a_full_window() {

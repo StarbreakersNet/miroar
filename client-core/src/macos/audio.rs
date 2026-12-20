@@ -10,7 +10,7 @@
 
 use std::ffi::c_void;
 use std::ptr::{NonNull, null};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
@@ -40,6 +40,24 @@ const HEADROOM_MS: u32 = 60;
 const IO_FRAMES: u32 = 512;
 
 type RenderArgs = render_callback::Args<data::Interleaved<i16>>;
+
+/// The stream window's volume, as `f32` bits: one stream plays at a time.
+static GAIN: AtomicU32 = AtomicU32::new(0x3F80_0000);
+
+/// From 0 (silent) to 1 (the host's level); applies at once, to the next streams too.
+pub fn set_gain(gain: f32) {
+    GAIN.store(gain.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+}
+
+fn apply_gain(samples: &mut [i16]) {
+    let gain = f32::from_bits(GAIN.load(Ordering::Relaxed));
+    if gain < 1.0 {
+        for sample in samples {
+            // Truncation is intended: the product stays within i16 since the gain is at most 1.
+            *sample = (f32::from(*sample) * gain) as i16;
+        }
+    }
+}
 
 struct CoreAudioOutput {
     buffer: Arc<Mutex<JitterBuffer>>,
@@ -151,6 +169,7 @@ fn start_unit(
     unit.set_render_callback(move |args: RenderArgs| {
         render_gap.record(&mut last_render);
         buffer.lock().unwrap_or_else(|error| error.into_inner()).pull(args.data.buffer);
+        apply_gain(args.data.buffer);
         Ok(())
     })?;
     unit.initialize()?;

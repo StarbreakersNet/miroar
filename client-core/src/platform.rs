@@ -55,6 +55,7 @@ pub enum Scaling {
 /// Peak announced to the client system for an HDR stream: the HDR10 default.
 pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
 pub const HDR_PEAK_RANGE_NITS: (u16, u16) = (100, 10000);
+pub const MAX_VOLUME: u8 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,11 +70,36 @@ pub struct WindowOptions {
     pub hdr_peak_nits: u16,
     #[serde(default)]
     pub scaling: Scaling,
+    /// Above the other apps' windows.
+    #[serde(default)]
+    pub is_always_on_top: bool,
+    /// Stream sound, in % of the host's.
+    #[serde(default = "default_volume")]
+    pub volume: u8,
+    #[serde(default)]
+    pub is_muted: bool,
 }
 
 impl WindowOptions {
     pub fn hdr_peak_nits(&self) -> u16 {
         self.hdr_peak_nits.clamp(HDR_PEAK_RANGE_NITS.0, HDR_PEAK_RANGE_NITS.1)
+    }
+
+    /// Factor applied to the samples: the volume follows the ear, which hears a sound's power.
+    pub fn gain(&self) -> f32 {
+        if self.is_muted { 0.0 } else { (f32::from(self.volume.min(MAX_VOLUME)) / f32::from(MAX_VOLUME)).powi(2) }
+    }
+
+    /// The choices the stream window's menu makes, taken from `menu`; the others stay.
+    pub fn with_menu_choices(self, menu: &Self) -> Self {
+        Self {
+            mode: menu.mode,
+            show_stats: menu.show_stats,
+            is_always_on_top: menu.is_always_on_top,
+            volume: menu.volume,
+            is_muted: menu.is_muted,
+            ..self
+        }
     }
 }
 
@@ -85,12 +111,19 @@ impl Default for WindowOptions {
             show_stats: false,
             hdr_peak_nits: DEFAULT_HDR_PEAK_NITS,
             scaling: Scaling::default(),
+            is_always_on_top: false,
+            volume: MAX_VOLUME,
+            is_muted: false,
         }
     }
 }
 
 fn default_hdr_peak_nits() -> u16 {
     DEFAULT_HDR_PEAK_NITS
+}
+
+fn default_volume() -> u8 {
+    MAX_VOLUME
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,6 +217,57 @@ pub struct LoaderTexts {
     /// By error code ([`SessionError::code`](crate::session::SessionError::code)); `{address}` stands for the host's name.
     #[serde(default)]
     pub errors: HashMap<String, String>,
+    #[serde(default)]
+    pub menu: MenuTexts,
+}
+
+/// The stream window's menu, shown while the pointer is near the top of the stream.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MenuTexts {
+    /// Over the host's name, the only place that moves the window.
+    pub move_hint: String,
+    pub close: String,
+    pub minimize: String,
+    pub fullscreen: String,
+    pub stats: String,
+    pub mute: String,
+    pub unmute: String,
+    pub volume: String,
+    pub reconnect: String,
+    pub stop: String,
+    pub more: String,
+    pub display: String,
+    pub windowed: String,
+    pub borderless: String,
+    pub always_on_top: String,
+    pub reset_position: String,
+    /// In the order of [`Quality`](crate::stats::Quality): good, fair, poor.
+    pub quality: [String; 3],
+}
+
+impl Default for MenuTexts {
+    fn default() -> Self {
+        Self {
+            move_hint: "Drag to move the window".to_owned(),
+            close: "Close (stops the stream)".to_owned(),
+            minimize: "Minimize".to_owned(),
+            fullscreen: "Full screen".to_owned(),
+            stats: "Statistics".to_owned(),
+            mute: "Mute".to_owned(),
+            unmute: "Unmute".to_owned(),
+            volume: "Stream volume".to_owned(),
+            reconnect: "Reconnect".to_owned(),
+            stop: "Stop".to_owned(),
+            more: "More options".to_owned(),
+            display: "Display".to_owned(),
+            windowed: "Window".to_owned(),
+            borderless: "Borderless".to_owned(),
+            always_on_top: "Always on top".to_owned(),
+            reset_position: "Reset window position".to_owned(),
+            quality: ["Excellent", "Fair", "Poor"].map(str::to_owned),
+        }
+    }
 }
 
 impl Default for LoaderTexts {
@@ -196,6 +280,7 @@ impl Default for LoaderTexts {
             close: "Close".to_owned(),
             retry: "Try again".to_owned(),
             errors: HashMap::new(),
+            menu: MenuTexts::default(),
         }
     }
 }
@@ -225,10 +310,14 @@ pub struct LoaderInfo {
 /// What the user did in the stream window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewAction {
-    /// Closed it: with its button, its close button or ⌘W. Not sent when the app closes it.
+    /// Closed it: with its button, its close button, its menu's Stop or ⌘W. Not sent when the app closes it.
     Closed,
     /// Asked to connect again after a failure.
     Retry,
+    /// Asked from the menu to connect again while the stream plays.
+    Reconnect,
+    /// Changed a choice of the menu (mode, statistics, volume…), to keep for the next streams.
+    Changed(WindowOptions),
 }
 
 /// Called on the main thread: hand any long work to another thread.
@@ -364,5 +453,46 @@ impl Platform for NullPlatform {
 
     fn create_audio(&self, _format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError> {
         Ok(Box::new(NullAudio(self.clone())))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gain_follows_the_volume_squared_and_is_silent_when_muted() {
+        let half = WindowOptions { volume: 50, ..WindowOptions::default() };
+        assert!((half.gain() - 0.25).abs() < f32::EPSILON);
+        assert!((WindowOptions::default().gain() - 1.0).abs() < f32::EPSILON);
+        assert_eq!(WindowOptions { is_muted: true, ..WindowOptions::default() }.gain(), 0.0);
+        assert!((WindowOptions { volume: 250, ..WindowOptions::default() }.gain() - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn menu_choices_replace_only_what_the_menu_shows() {
+        let saved = WindowOptions { scaling: Scaling::Fit, hdr_peak_nits: 600, ..WindowOptions::default() };
+        let menu = WindowOptions {
+            mode: WindowMode::Fullscreen,
+            show_stats: true,
+            is_always_on_top: true,
+            volume: 30,
+            is_muted: true,
+            scaling: Scaling::Native,
+            ..WindowOptions::default()
+        };
+        let kept = saved.with_menu_choices(&menu);
+        assert_eq!((kept.mode, kept.show_stats, kept.is_always_on_top), (WindowMode::Fullscreen, true, true));
+        assert_eq!((kept.volume, kept.is_muted), (30, true));
+        assert_eq!((kept.scaling, kept.hdr_peak_nits), (Scaling::Fit, 600));
+    }
+
+    #[test]
+    fn texts_without_a_menu_keep_the_english_one() {
+        let texts: LoaderTexts = serde_json::from_str(
+            r#"{"title":"t","failed":"f","steps":["a","b","c","d"],"cancel":"c","close":"x","retry":"r"}"#,
+        )
+        .expect("valid texts");
+        assert_eq!(texts.menu, MenuTexts::default());
     }
 }

@@ -193,7 +193,26 @@
       },
       "cancel": "Annuler",
       "close": "Fermer",
-      "retry": "Réessayer"
+      "retry": "Réessayer",
+      "menu": {
+        "moveHint": "Glisser pour déplacer la fenêtre",
+        "close": "Fermer (arrête le flux)",
+        "minimize": "Réduire",
+        "stats": "Statistiques",
+        "mute": "Couper le son",
+        "unmute": "Rétablir le son",
+        "volume": "Volume du flux",
+        "reconnect": "Reconnecter",
+        "stop": "Arrêter",
+        "more": "Plus d'options",
+        "alwaysOnTop": "Toujours au premier plan",
+        "resetPosition": "Replacer la fenêtre",
+        "quality": {
+          "good": "Excellente",
+          "fair": "Moyenne",
+          "poor": "Mauvaise"
+        }
+      }
     },
     "update": {
       "title": "Mises à jour",

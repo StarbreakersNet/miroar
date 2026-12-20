@@ -38,6 +38,7 @@ const EVENT_CONNECTING: &str = "session-connecting";
 const EVENT_CONNECTED: &str = "session-connected";
 const EVENT_FAILED: &str = "session-failed";
 const EVENT_HOST_UPDATE: &str = "session-host-update";
+const EVENT_STREAM_SETTINGS: &str = "stream-settings-changed";
 
 #[derive(Default)]
 pub struct ActiveSession {
@@ -286,18 +287,37 @@ fn show_failure(app: &AppHandle, address: SocketAddr, view: Arc<dyn StreamView>,
     }
 }
 
-/// What the user does in the stream window; called on the main thread.
+/// What the user does in the stream window; called on the main thread. A reconnection opens the
+/// window in the mode its menu last chose.
 fn view_actions(app: &AppHandle, address: SocketAddr, options: WatchOptions) -> ViewHandler {
     let app = app.clone();
+    let options = Mutex::new(options);
     Arc::new(move |action| {
-        let (app, options) = (app.clone(), options.clone());
+        if let ViewAction::Changed(window) = action {
+            lock(&options).window = Some(window.mode);
+        }
+        let (app, options) = (app.clone(), lock(&options).clone());
         tauri::async_runtime::spawn_blocking(move || match action {
             ViewAction::Closed => stream_window_closed(&app),
-            ViewAction::Retry => {
+            ViewAction::Retry | ViewAction::Reconnect => {
                 let _ = watch(&app, address, &options);
             }
+            ViewAction::Changed(window) => keep_menu_choices(&app, &window),
         });
     })
+}
+
+/// The stream window's menu choices become the settings of the next streams.
+fn keep_menu_choices(app: &AppHandle, window: &WindowOptions) {
+    let settings = {
+        let store = app.state::<Store>();
+        let mut store = store.lock();
+        let mut settings = store.settings();
+        settings.window = settings.window.with_menu_choices(window);
+        store.save_settings(settings.clone());
+        settings
+    };
+    emit(app, EVENT_STREAM_SETTINGS, settings);
 }
 
 /// Before the stream plays, it cancels the connection; after, the session ends by itself.

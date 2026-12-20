@@ -5,6 +5,7 @@ mod decoder;
 mod frame;
 mod loader;
 mod main_thread;
+mod menu;
 pub mod net;
 mod render;
 mod video;

@@ -9,6 +9,9 @@ use crate::platform::{Scaling, WindowMode, WindowPlacement};
 
 /// Largest share of the display taken by a centered window.
 const CENTERED_SHARE: f64 = 0.9;
+/// Around the stream window's menu, where the pointer shows it.
+const MENU_ZONE_MARGIN_X: f64 = 40.0;
+const MENU_ZONE_MARGIN_Y: f64 = 12.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
@@ -120,6 +123,14 @@ pub fn image_rect(
     Rect::new(snap((view.width - width) / 2.0), snap((view.height - height) / 2.0), snap(width), snap(height))
 }
 
+/// Where the pointer shows the stream window's menu, centered at the top of a `view_width` × `view_height`
+/// content: the menu of `menu_width` × `menu_height` with a margin, never wider or taller than the content.
+pub fn menu_zone(view_width: f64, view_height: f64, menu_width: f64, menu_height: f64) -> Rect {
+    let width = (menu_width + 2.0 * MENU_ZONE_MARGIN_X).min(view_width);
+    let height = (menu_height + MENU_ZONE_MARGIN_Y).min(view_height);
+    Rect::new(((view_width - width) / 2.0).round(), view_height - height, width.round(), height)
+}
+
 /// A window of `width` × `height` whose top left corner stays where `saved` had it, moved back
 /// onto the display if it overflows. For integer and 1:1 scaling, whose size follows the stream's
 /// pixels: only the position is remembered.
@@ -176,6 +187,12 @@ fn cover(aspect: f64, width: f64, height: f64) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_zone_is_the_menu_and_a_margin_at_the_top_center() {
+        assert_eq!(menu_zone(1920.0, 540.0, 760.0, 44.0), Rect::new(540.0, 484.0, 840.0, 56.0));
+        assert_eq!(menu_zone(600.0, 40.0, 760.0, 44.0), Rect::new(0.0, 0.0, 600.0, 40.0));
+    }
 
     /// Odyssey Ark 2 in 4K, "1920 × 1080" HiDPI: 25-point menu bar, Dock hidden.
     fn ark() -> Screen {

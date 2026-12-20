@@ -38,6 +38,10 @@ export interface WindowOptions {
   showStats: boolean;
   hdrPeakNits: number;
   scaling: Scaling;
+  isAlwaysOnTop: boolean;
+  /** 0 to 100 */
+  volume: number;
+  isMuted: boolean;
 }
 
 export interface StreamSettings {

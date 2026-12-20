@@ -1,0 +1,246 @@
+//! The statistics panel at the top left of the stream: the main figures, or every step from host
+//! to client. Its rows change with each second's statistics, so it is rebuilt each time.
+//! Everything here runs on the main thread.
+
+use std::cell::Cell;
+
+use objc2::rc::Retained;
+use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSBox, NSBoxType, NSColor, NSFont, NSFontWeight,
+    NSFontWeightMedium, NSGridCellPlacement, NSGridView, NSImageScaling, NSLayoutAttribute, NSStackView,
+    NSStackViewGravity, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+};
+use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
+use objc2_foundation::{NSArray, NSEdgeInsets};
+
+use super::menu::{fade, fix_height, fix_width, label, material, semibold, symbol_view};
+use crate::platform::{LoaderTexts, StatsTexts, WindowOptions};
+use crate::stats::{Quality, StatsRow, StatsSection, StreamFormat, StreamStats, stats_panel};
+
+const MARGIN: CGFloat = 12.0;
+const RADIUS: CGFloat = 16.0;
+const PADDING_X: CGFloat = 14.0;
+const PADDING_Y: CGFloat = 12.0;
+const DOT: CGFloat = 8.0;
+const NAME_SIZE: CGFloat = 13.0;
+const LATENCY_SIZE: CGFloat = 22.0;
+const TEXT_SIZE: CGFloat = 12.0;
+const SMALL_SIZE: CGFloat = 11.0;
+const ROW_SPACING: CGFloat = 3.0;
+const COLUMN_SPACING: CGFloat = 16.0;
+const SECTION_SPACING: CGFloat = 12.0;
+const SECTION_COLUMNS: usize = 2;
+
+pub struct StatsView {
+    material: Retained<NSView>,
+    content: Retained<NSStackView>,
+    texts: StatsTexts,
+    quality_names: [String; 3],
+    is_shown: Cell<bool>,
+    is_detailed: Cell<bool>,
+    has_figures: Cell<bool>,
+    content_size: Cell<CGSize>,
+}
+
+impl StatsView {
+    /// Adds the panel, empty until the first statistics, to `parent`.
+    pub fn new(mtm: MainThreadMarker, parent: &NSView, texts: &LoaderTexts, options: &WindowOptions) -> Self {
+        let content = NSStackView::new(mtm);
+        content.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+        content.setAlignment(NSLayoutAttribute::Width);
+        content.setSpacing(8.0);
+        content.setEdgeInsets(NSEdgeInsets { top: PADDING_Y, left: PADDING_X, bottom: PADDING_Y, right: PADDING_X });
+        let material = material(mtm, &content, RADIUS);
+        // SAFETY: an AppKit constant, valid for the whole run.
+        let dark = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua });
+        material.setAppearance(dark.as_deref());
+        material.setAlphaValue(0.0);
+        parent.addSubview(&material);
+        let view = Self {
+            material,
+            content,
+            texts: texts.stats.clone(),
+            quality_names: texts.menu.quality.clone(),
+            is_shown: Cell::new(false),
+            is_detailed: Cell::new(false),
+            has_figures: Cell::new(false),
+            content_size: Cell::new(parent.bounds().size),
+        };
+        view.show_options(options);
+        view
+    }
+
+    /// Follows the window's content: the panel stays at its top left.
+    pub fn layout(&self, size: CGSize) {
+        self.content_size.set(size);
+        let panel = self.material.frame().size;
+        self.material.setFrameOrigin(CGPoint::new(MARGIN, size.height - MARGIN - panel.height));
+    }
+
+    pub fn show_options(&self, options: &WindowOptions) {
+        self.is_shown.set(options.show_stats);
+        self.is_detailed.set(options.show_detailed_stats);
+        self.fade();
+    }
+
+    /// The last second's statistics, in the panel's current form.
+    pub fn show(&self, stats: &StreamStats, stream: &StreamFormat, quality: Option<Quality>) {
+        let panel = stats_panel(stats, stream, &self.texts);
+        let mtm = self.content.mtm();
+        for view in self.content.arrangedSubviews() {
+            view.removeFromSuperview();
+        }
+        let name = quality.map_or("", |quality| self.quality_names[quality.index()].as_str());
+        let dot_color = match quality {
+            Some(Quality::Good) => NSColor::systemGreenColor(),
+            Some(Quality::Fair) => NSColor::systemOrangeColor(),
+            Some(Quality::Poor) => NSColor::systemRedColor(),
+            None => NSColor::tertiaryLabelColor(),
+        };
+        let views: Vec<Retained<NSView>> = if self.is_detailed.get() {
+            let headline = [name, panel.latency.as_str()].into_iter().filter(|part| !part.is_empty());
+            vec![
+                header(mtm, &dot_color, &headline.collect::<Vec<_>>().join(" · "), None),
+                small(mtm, &panel.detailed_format),
+                separator(mtm),
+                sections(mtm, &panel.sections),
+            ]
+        } else {
+            vec![
+                header(mtm, &dot_color, name, Some(&panel.latency)),
+                separator(mtm),
+                rows(mtm, &panel.rows),
+                small(mtm, &panel.format),
+            ]
+        };
+        for view in &views {
+            self.content.addView_inGravity(view, NSStackViewGravity::Top);
+        }
+        self.fit();
+        self.has_figures.set(true);
+        self.fade();
+    }
+
+    fn fit(&self) {
+        let size = self.content.fittingSize();
+        let size = CGSize::new(size.width.ceil(), size.height.ceil());
+        self.content.setFrame(CGRect::new(CGPoint::ZERO, size));
+        self.material.setFrameSize(size);
+        self.layout(self.content_size.get());
+    }
+
+    fn fade(&self) {
+        let alpha = if self.is_shown.get() && self.has_figures.get() { 1.0 } else { 0.0 };
+        if self.material.alphaValue() != alpha {
+            fade(&self.material, alpha, None);
+        }
+    }
+}
+
+impl Drop for StatsView {
+    fn drop(&mut self) {
+        self.material.removeFromSuperview();
+    }
+}
+
+/// The connection's quality and latency: the latency large in the compact panel.
+fn header(mtm: MainThreadMarker, dot_color: &NSColor, title: &str, latency: Option<&str>) -> Retained<NSView> {
+    let dot = symbol_view(mtm, "circle.fill", dot_color);
+    dot.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+    fix_width(&dot, DOT);
+    fix_height(&dot, DOT);
+    let name = label(mtm, title, NAME_SIZE, &NSColor::labelColor());
+    name.setFont(Some(&NSFont::systemFontOfSize_weight(NAME_SIZE, semibold())));
+    let row = NSStackView::new(mtm);
+    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    row.setSpacing(8.0);
+    row.addView_inGravity(&dot, NSStackViewGravity::Leading);
+    row.addView_inGravity(&name, NSStackViewGravity::Leading);
+    if let Some(latency) = latency.filter(|latency| !latency.is_empty()) {
+        let (number, unit) = latency.rsplit_once(' ').unwrap_or((latency, ""));
+        let number = figure(mtm, number, LATENCY_SIZE, semibold(), &NSColor::labelColor());
+        let unit = figure(mtm, unit, TEXT_SIZE, medium(), &NSColor::secondaryLabelColor());
+        let value = NSStackView::new(mtm);
+        value.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+        value.setAlignment(NSLayoutAttribute::FirstBaseline);
+        value.setSpacing(3.0);
+        value.addView_inGravity(&number, NSStackViewGravity::Trailing);
+        value.addView_inGravity(&unit, NSStackViewGravity::Trailing);
+        row.addView_inGravity(&value, NSStackViewGravity::Trailing);
+        row.setSpacing(COLUMN_SPACING);
+        row.setCustomSpacing_afterView(8.0, &dot);
+    }
+    Retained::into_super(row)
+}
+
+/// Labels on the left, figures on the right.
+fn rows(mtm: MainThreadMarker, rows: &[StatsRow]) -> Retained<NSView> {
+    let cells: Vec<Retained<NSArray<NSView>>> = rows
+        .iter()
+        .map(|row| {
+            let name = label(mtm, &row.label, TEXT_SIZE, &NSColor::secondaryLabelColor());
+            let color = if row.is_warning { NSColor::systemOrangeColor() } else { NSColor::labelColor() };
+            let value = figure(mtm, &row.value, TEXT_SIZE, medium(), &color);
+            NSArray::from_retained_slice(&[Retained::into_super(Retained::into_super(name)), value])
+        })
+        .collect();
+    let grid = NSGridView::gridViewWithViews(&NSArray::from_retained_slice(&cells), mtm);
+    grid.setRowSpacing(ROW_SPACING);
+    grid.setColumnSpacing(COLUMN_SPACING);
+    if grid.numberOfColumns() > 1 {
+        grid.columnAtIndex(1).setXPlacement(NSGridCellPlacement::Trailing);
+    }
+    Retained::into_super(grid)
+}
+
+/// The stream's steps, two by two, each with its title over its rows.
+fn sections(mtm: MainThreadMarker, sections: &[StatsSection]) -> Retained<NSView> {
+    let cells: Vec<Retained<NSArray<NSView>>> = sections
+        .chunks(SECTION_COLUMNS)
+        .map(|line| {
+            let mut views: Vec<Retained<NSView>> = line.iter().map(|section| section_view(mtm, section)).collect();
+            views.resize_with(SECTION_COLUMNS, || NSView::new(mtm));
+            NSArray::from_retained_slice(&views)
+        })
+        .collect();
+    let grid = NSGridView::gridViewWithViews(&NSArray::from_retained_slice(&cells), mtm);
+    grid.setRowSpacing(SECTION_SPACING);
+    grid.setColumnSpacing(SECTION_SPACING * 2.0);
+    grid.setYPlacement(NSGridCellPlacement::Top);
+    Retained::into_super(grid)
+}
+
+fn section_view(mtm: MainThreadMarker, section: &StatsSection) -> Retained<NSView> {
+    let title = label(mtm, &section.title.to_uppercase(), SMALL_SIZE, &NSColor::tertiaryLabelColor());
+    title.setFont(Some(&NSFont::systemFontOfSize_weight(SMALL_SIZE, semibold())));
+    let stack = NSStackView::new(mtm);
+    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    stack.setAlignment(NSLayoutAttribute::Width);
+    stack.setSpacing(5.0);
+    stack.addView_inGravity(&title, NSStackViewGravity::Top);
+    stack.addView_inGravity(&rows(mtm, &section.rows), NSStackViewGravity::Top);
+    Retained::into_super(stack)
+}
+
+fn small(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
+    Retained::into_super(Retained::into_super(label(mtm, text, SMALL_SIZE, &NSColor::secondaryLabelColor())))
+}
+
+fn separator(mtm: MainThreadMarker) -> Retained<NSView> {
+    let separator = NSBox::new(mtm);
+    separator.setBoxType(NSBoxType::Separator);
+    Retained::into_super(separator)
+}
+
+/// Digits of the same width, so that the figures do not move from one second to the next.
+fn figure(mtm: MainThreadMarker, text: &str, size: CGFloat, weight: NSFontWeight, color: &NSColor) -> Retained<NSView> {
+    let field: Retained<NSTextField> = label(mtm, text, size, color);
+    field.setFont(Some(&NSFont::monospacedDigitSystemFontOfSize_weight(size, weight)));
+    Retained::into_super(Retained::into_super(field))
+}
+
+fn medium() -> NSFontWeight {
+    // SAFETY: an AppKit constant, valid for the whole run.
+    unsafe { NSFontWeightMedium }
+}

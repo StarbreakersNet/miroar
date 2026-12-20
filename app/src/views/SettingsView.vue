@@ -201,6 +201,13 @@ onMounted(() => {
       <setting-row :label="t('settings.showStats')">
         <h-switch v-model:value="streamStore.settings.window.showStats" />
       </setting-row>
+      <setting-row
+        :help="t('settings.showDetailedStatsHelp')"
+        :label="t('settings.showDetailedStats')">
+        <h-switch
+          v-model:value="streamStore.settings.window.showDetailedStats"
+          :disabled="!streamStore.settings.window.showStats" />
+      </setting-row>
       <setting-row :help="t('settings.hasOutlineHelp')" :label="t('settings.hasOutline')">
         <h-switch v-model:value="streamStore.settings.window.hasOutline" />
       </setting-row>

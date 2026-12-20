@@ -8,6 +8,7 @@ mod main_thread;
 mod menu;
 pub mod net;
 mod render;
+mod stats_view;
 mod video;
 mod view;
 mod window;

@@ -64,6 +64,9 @@ pub struct WindowOptions {
     pub placement: WindowPlacement,
     /// Statistics overlaid in a corner of the stream.
     pub show_stats: bool,
+    /// Every statistic, by step from host to client, rather than the main ones.
+    #[serde(default)]
+    pub show_detailed_stats: bool,
     /// HDR peak announced to the system: up to the client display's peak, the system clips at that
     /// display's own peak; above it, it compresses highlights to fit them.
     #[serde(default = "default_hdr_peak_nits")]
@@ -98,6 +101,7 @@ impl WindowOptions {
         Self {
             mode: menu.mode,
             show_stats: menu.show_stats,
+            show_detailed_stats: menu.show_detailed_stats,
             is_always_on_top: menu.is_always_on_top,
             volume: menu.volume,
             is_muted: menu.is_muted,
@@ -112,6 +116,7 @@ impl Default for WindowOptions {
             mode: WindowMode::default(),
             placement: WindowPlacement::default(),
             show_stats: false,
+            show_detailed_stats: false,
             hdr_peak_nits: DEFAULT_HDR_PEAK_NITS,
             scaling: Scaling::default(),
             is_always_on_top: false,
@@ -227,6 +232,8 @@ pub struct LoaderTexts {
     pub errors: HashMap<String, String>,
     #[serde(default)]
     pub menu: MenuTexts,
+    #[serde(default)]
+    pub stats: StatsTexts,
 }
 
 /// The stream window's menu, shown while the pointer is near the top of the stream.
@@ -250,6 +257,7 @@ pub struct MenuTexts {
     pub borderless: String,
     pub always_on_top: String,
     pub reset_position: String,
+    pub detailed_stats: String,
     /// In the order of [`Quality`](crate::stats::Quality): good, fair, poor.
     pub quality: [String; 3],
 }
@@ -273,7 +281,90 @@ impl Default for MenuTexts {
             borderless: "Borderless".to_owned(),
             always_on_top: "Always on top".to_owned(),
             reset_position: "Reset window position".to_owned(),
+            detailed_stats: "Detailed statistics".to_owned(),
             quality: ["Excellent", "Fair", "Poor"].map(str::to_owned),
+        }
+    }
+}
+
+/// The statistics panel over the stream: labels and the words of its values.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StatsTexts {
+    pub decimal_separator: String,
+    /// Frames per second.
+    pub fps: String,
+    pub host: String,
+    pub link: String,
+    pub client: String,
+    pub sound: String,
+    pub frames: String,
+    pub bitrate: String,
+    pub latency: String,
+    pub losses: String,
+    pub repaired: String,
+    pub screen: String,
+    pub encoded: String,
+    pub encoding: String,
+    pub sending: String,
+    pub gpu: String,
+    /// The host's GPU did not get the high priority Miroar asks for.
+    pub gpu_normal: String,
+    pub received: String,
+    pub decoded: String,
+    pub shown: String,
+    pub decoding: String,
+    pub buffer: String,
+    pub drift: String,
+    pub underruns: String,
+    pub overflows: String,
+    pub longest_gap: String,
+    pub max: String,
+    /// Client output latency, after the sound buffer.
+    pub output: String,
+    pub render: String,
+    /// `{nits}` stands for the HDR peak announced to the system.
+    pub peak: String,
+    /// `{capture}` stands for the capture's depth, `{nits}` for the host's SDR white.
+    pub host_hdr: String,
+    pub host_sdr: String,
+}
+
+impl Default for StatsTexts {
+    fn default() -> Self {
+        Self {
+            decimal_separator: ".".to_owned(),
+            fps: "fps".to_owned(),
+            host: "Host".to_owned(),
+            link: "Link".to_owned(),
+            client: "Client".to_owned(),
+            sound: "Sound".to_owned(),
+            frames: "Frames".to_owned(),
+            bitrate: "Bitrate".to_owned(),
+            latency: "Latency".to_owned(),
+            losses: "Lost".to_owned(),
+            repaired: "Repaired".to_owned(),
+            screen: "Display".to_owned(),
+            encoded: "Encoded".to_owned(),
+            encoding: "Encoding".to_owned(),
+            sending: "Sending".to_owned(),
+            gpu: "GPU".to_owned(),
+            gpu_normal: "normal priority".to_owned(),
+            received: "Received".to_owned(),
+            decoded: "Decoded".to_owned(),
+            shown: "Shown".to_owned(),
+            decoding: "Decoding".to_owned(),
+            buffer: "Buffer".to_owned(),
+            drift: "Drift".to_owned(),
+            underruns: "Dropouts".to_owned(),
+            overflows: "Overflows".to_owned(),
+            longest_gap: "Longest wait".to_owned(),
+            max: "max".to_owned(),
+            output: "output".to_owned(),
+            render: "render".to_owned(),
+            peak: "{nits} nits peak".to_owned(),
+            host_hdr: "host in HDR, {capture} capture, SDR white {nits} nits".to_owned(),
+            host_sdr: "host in SDR".to_owned(),
         }
     }
 }
@@ -289,6 +380,7 @@ impl Default for LoaderTexts {
             retry: "Try again".to_owned(),
             errors: HashMap::new(),
             menu: MenuTexts::default(),
+            stats: StatsTexts::default(),
         }
     }
 }
@@ -483,6 +575,7 @@ mod tests {
         let menu = WindowOptions {
             mode: WindowMode::Fullscreen,
             show_stats: true,
+            show_detailed_stats: true,
             is_always_on_top: true,
             volume: 30,
             is_muted: true,
@@ -491,6 +584,7 @@ mod tests {
         };
         let kept = saved.with_menu_choices(&menu);
         assert_eq!((kept.mode, kept.show_stats, kept.is_always_on_top), (WindowMode::Fullscreen, true, true));
+        assert!(kept.show_detailed_stats);
         assert_eq!((kept.volume, kept.is_muted), (30, true));
         assert_eq!((kept.scaling, kept.hdr_peak_nits), (Scaling::Fit, 600));
     }
@@ -502,5 +596,6 @@ mod tests {
         )
         .expect("valid texts");
         assert_eq!(texts.menu, MenuTexts::default());
+        assert_eq!(texts.stats, StatsTexts::default());
     }
 }

@@ -44,6 +44,7 @@ const APP_INFO: AppInfo = {
       mode: "borderless",
       placement: "remembered",
       showStats: true,
+      showDetailedStats: false,
       hdrPeakNits: 1000,
       scaling: "integer",
       isAlwaysOnTop: false,

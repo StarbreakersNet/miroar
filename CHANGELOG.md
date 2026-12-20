@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A statistics panel over the stream in the menu's glass: the connection's quality and latency, frames, bitrate, losses and sound, or with **Detailed stats** (settings, or **…** in the stream window's menu) every measure from host to client; what needs attention is in orange, and it follows the app's language
+
 ### Fixed
 
 - On macOS 26 and later, the stream window's menu uses clearer glass and the system's own glass buttons, tinted pink when turned on and red for **Stop**, and its window buttons light up on hover

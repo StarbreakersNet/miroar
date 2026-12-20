@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-20
+
 ### Added
 
 - A statistics panel over the stream in the menu's glass: the connection's quality and latency, frames, bitrate, losses and sound, or with **Detailed stats** (settings, or **…** in the stream window's menu) every measure from host to client; what needs attention is in orange, and it follows the app's language

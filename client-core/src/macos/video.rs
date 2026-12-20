@@ -23,7 +23,7 @@ use super::main_thread::OnMain;
 use super::render::{Device, Output, Renderer};
 use super::window::StreamWindow;
 use crate::platform::{self, ConnectStep, OutputCounts, OutputError, VideoOutput, WindowOptions};
-use crate::stats::{StreamStats, color_text, overlay_text};
+use crate::stats::{Quality, StreamStats, color_text, overlay_text};
 
 /// Frames waiting for the decoder (66 ms at 120 fps): beyond that, it is stuck and frames are dropped.
 const DECODE_QUEUE: usize = 8;
@@ -42,7 +42,8 @@ pub struct MacVideo {
     renderer: Option<JoinHandle<()>>,
     window: Arc<OnMain<StreamWindow>>,
     is_closed: Arc<AtomicBool>,
-    show_stats: bool,
+    /// Frames lost at the last statistics, to tell the menu whether some were lost since.
+    frames_lost: u64,
     color_line: String,
     presented: Arc<AtomicU64>,
     display_hz: Option<u32>,
@@ -95,7 +96,7 @@ impl MacVideo {
             renderer: Some(renderer),
             window,
             is_closed,
-            show_stats: options.show_stats,
+            frames_lost: 0,
             color_line: color_text(format, color, options.hdr_peak_nits()),
             presented,
             display_hz,
@@ -151,10 +152,12 @@ impl VideoOutput for MacVideo {
     }
 
     fn show_stats(&mut self, stats: &StreamStats) {
-        if self.show_stats {
-            let text = format!("{}\n{}", overlay_text(stats), self.color_line);
-            OnMain::run_later(&self.window, move |window| window.show_stats(&text));
-        }
+        let new_losses = stats.frames_lost.saturating_sub(self.frames_lost);
+        self.frames_lost = stats.frames_lost;
+        let latency = stats.network_latency_ms;
+        let quality = Quality::of(latency, new_losses);
+        let text = format!("{}\n{}", overlay_text(stats), self.color_line);
+        OnMain::run_later(&self.window, move |window| window.show_stats(&text, quality, latency));
     }
 
     fn is_closed(&self) -> bool {

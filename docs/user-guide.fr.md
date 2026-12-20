@@ -130,12 +130,24 @@ L'hôte est alors marqué **Appairé** sur le client et listé dans **Clients ap
 
 Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout de suite, là où vous l'avez laissée, et la fenêtre de l'app s'efface. Jusqu'à l'arrivée de l'image et du son de l'hôte, la fenêtre du flux montre les étapes de la connexion : **Connexion à l'hôte**, **Appairage**, **Flux vidéo** et **Audio**. **Annuler**, en bas à droite, arrête la connexion. En cas d'échec, la fenêtre du flux en donne la raison : **Réessayer** relance la connexion, **Fermer** ramène à l'app.
 
-- **Arrêter** dans l'app, ou la fermeture de la fenêtre du flux, met fin au flux. La fenêtre de l'app revient alors, comme quand l'hôte arrête le flux.
+- **Arrêter**, dans l'app ou dans le menu de la fenêtre du flux, ou la fermeture de la fenêtre du flux, met fin au flux. La fenêtre de l'app revient alors, comme quand l'hôte arrête le flux.
 - Pendant le visionnage, cliquez sur l'icône de Miroar dans le Dock pour retrouver la fenêtre de l'app : l'hôte indique **En cours**, et la page montre les statistiques du flux avec **Arrêter**. La refermer n'arrête pas le flux. Quand le flux a été lancé par une commande (`miroar watch`) avec la fenêtre de l'app fermée, Miroar se ferme à la fin du flux. **Quitter Miroar** (⌘Q) arrête tout.
 - En plein écran, **Échap** quitte le plein écran. Aucune autre touche ne fait rien : les touches ne sont pas envoyées à l'hôte.
 - **Écran** : quand l'hôte a plusieurs écrans, un menu **Écran** apparaît sur la carte de l'hôte (après une première connexion). Choisissez l'écran à regarder ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
 - Pendant le visionnage, une carte de la page Hôtes montre le format reçu, les statistiques et l'**Encodeur de l'hôte**. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.
 - **Statistiques sur le flux** (voir plus bas) affiche les cadences, le débit, la latence et les pertes par-dessus l'image.
+
+### Le menu de la fenêtre du flux
+
+Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-dessus l'image, et se cache 2,5 secondes après que le pointeur l'a quitté. L'image ne déplace plus la fenêtre : faites glisser le nom de l'hôte, à gauche du bandeau, pour la déplacer (ou la barre de titre en **Fenêtre**). Le pointeur se cache sur le flux dès qu'il ne bouge plus.
+
+- Les pastilles rouge, jaune et verte, en **Sans barre de titre** et en **Plein écran** : fermer la fenêtre (ce qui arrête le flux), la ranger dans le Dock, passer en plein écran ou en sortir.
+- La pastille à côté du nom de l'hôte montre la qualité de la connexion et sa latence : **Excellente**, **Moyenne** ou **Mauvaise**.
+- **Statistiques** affiche ou cache les statistiques sur l'image. **Couper le son** et le curseur règlent le volume du flux, sans toucher à celui du client.
+- **Reconnecter** relance la connexion à l'hôte. **Arrêter** met fin au flux, comme la fermeture de la fenêtre.
+- **Plus d'options** (**…**) : **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, et **Replacer la fenêtre**, qui la remet là où elle s'est ouverte.
+
+La présentation, les statistiques, le volume et **Toujours au premier plan** choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau.
 
 ## Commandes pour d'autres applications
 
@@ -182,6 +194,7 @@ Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au p
 | **Position** | **Dernière position** (par défaut) : la fenêtre s'ouvre là où vous l'avez laissée, retenue séparément pour chaque présentation. Avec **Échelle entière** et **1:1**, seule la position est reprise : la taille suit les pixels du flux. **Centre**, **Moitié haute**, **Moitié basse** : la fenêtre est placée là sur l'écran. |
 | **Adaptation de l'image** | **Échelle entière** (par défaut) : chaque pixel de l'hôte devient 1, 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2), bandes noires autour. **Ajuster** : l'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent ; la fenêtre garde les proportions du flux. **Remplir** : l'image couvre toute la fenêtre, les bords qui dépassent sont coupés. **Étirer** : l'image couvre toute la fenêtre en se déformant. **1:1** : un pixel de l'hôte pour un pixel de l'écran, bords coupés si l'image est plus grande que la fenêtre. |
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
+| **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
 | **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
 
 ### Réseau

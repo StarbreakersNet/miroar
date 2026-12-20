@@ -77,6 +77,8 @@ export const clientCore = {
     listen<string>("host-pin", event => handler(event.payload)),
   listenPairingEnded: (handler: () => void) => listen("host-pairing-ended", () => handler()),
   listenHostStatus: (handler: () => void) => listen("host-status-changed", () => handler()),
+  listenStreamSettings: (handler: (settings: StreamSettings) => void) =>
+    listen<StreamSettings>("stream-settings-changed", event => handler(event.payload)),
   listenHostStats: (handler: (stats: HostStats) => void) =>
     listen<HostStats>("host-stats", event => handler(event.payload)),
 };

@@ -1,9 +1,11 @@
-//! Native stream window: windowed, borderless (movable by dragging it) or fullscreen,
-//! placed in the center or on one half of the display. It opens as the connection starts, showing
-//! its progress over the stream until the stream plays. Everything here runs on the main thread.
+//! Native stream window: windowed, borderless or fullscreen, placed in the center or on one half of
+//! the display. It opens as the connection starts, showing its progress over the stream until the
+//! stream plays. Its menu, at the top of the stream, moves it and changes its mode, statistics and
+//! volume. Everything here runs on the main thread.
 //!
 //! Borderless, an NSWindow does not become key and ignores ⌘W: `NativeWindow` allows
-//! it, so that the app's "Close Window" menu also closes the stream.
+//! it, so that the app's "Close Window" menu also closes the stream. AppKit's fullscreen needs a
+//! title bar: a borderless window takes one for the time of fullscreen.
 
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
@@ -13,26 +15,30 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use block2::RcBlock;
 use miroar_protocol::video::Resolution;
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak as ObjcWeak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSEvent, NSResponder, NSScreen, NSView, NSWindow,
-    NSWindowCollectionBehavior, NSWindowDidChangeBackingPropertiesNotification, NSWindowDidExitFullScreenNotification,
-    NSWindowDidMoveNotification, NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
-    NSWindowWillEnterFullScreenNotification,
+    NSApplication, NSApplicationPresentationOptions, NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSCursor,
+    NSEvent, NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
+    NSWindowCollectionBehavior, NSWindowDelegate, NSWindowDidChangeBackingPropertiesNotification,
+    NSWindowDidExitFullScreenNotification, NSWindowDidMoveNotification, NSWindowDidResizeNotification,
+    NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillEnterFullScreenNotification,
 };
 use objc2_core_foundation::{CFString, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGColor;
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSRect, NSString};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSRect, NSString, NSTimer};
 use objc2_quartz_core::{CAAutoresizingMask, CALayer, CAMetalLayer, CATextLayer, CATransaction, kCAFilterNearest};
 
+use super::audio;
 use super::loader::Loader;
+use super::menu::{Menu, MenuCommand};
 use super::render::{Device, Output, configure_layer};
 use crate::placement::{self, Rect, Screen};
 use crate::platform::{
     ConnectStep, LoaderInfo, OutputError, Scaling, ViewAction, ViewHandler, WindowMode, WindowOptions, WindowPlacement,
 };
+use crate::stats::Quality;
 
 /// The stream has no translatable title: it is the app's name.
 const TITLE: &str = "Miroar";
@@ -43,11 +49,18 @@ const STATS_MARGIN: CGFloat = 8.0;
 const STATS_HEIGHT: CGFloat = 66.0;
 const STATS_WIDTH: CGFloat = 840.0;
 const STATS_FONT_SIZE: CGFloat = 12.0;
+const CURSOR_HIDE_DELAY_S: f64 = 2.5;
+
+#[derive(Default)]
+pub struct NativeIvars {
+    cursor_timer: RefCell<Option<Retained<NSTimer>>>,
+}
 
 define_class!(
     #[unsafe(super(NSWindow, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "MiroarStreamWindow"]
+    #[ivars = NativeIvars]
     struct NativeWindow;
 
     impl NativeWindow {
@@ -75,18 +88,64 @@ define_class!(
                 self.toggleFullScreen(None);
             }
         }
+
+        /// The pointer hides over the stream once it stops moving.
+        #[unsafe(method(mouseMoved:))]
+        fn mouse_moved(&self, _event: &NSEvent) {
+            self.hide_cursor_later();
+        }
+    }
+
+    unsafe impl NSObjectProtocol for NativeWindow {}
+
+    unsafe impl NSWindowDelegate for NativeWindow {
+        /// Fullscreen, the system's menu bar would slide over the stream's menu.
+        #[unsafe(method(window:willUseFullScreenPresentationOptions:))]
+        fn full_screen_options(
+            &self,
+            _window: &NSWindow,
+            proposed: NSApplicationPresentationOptions,
+        ) -> NSApplicationPresentationOptions {
+            proposed
+                | NSApplicationPresentationOptions::FullScreen
+                | NSApplicationPresentationOptions::HideDock
+                | NSApplicationPresentationOptions::HideMenuBar
+        }
     }
 );
+
+impl NativeWindow {
+    fn hide_cursor_later(&self) {
+        let mut timer = self.ivars().cursor_timer.borrow_mut();
+        if let Some(timer) = timer.take() {
+            timer.invalidate();
+        }
+        let window = ObjcWeak::from(self);
+        let block = RcBlock::new(move |_timer: NonNull<NSTimer>| {
+            if window.load().is_some_and(|window| window.isKeyWindow()) {
+                NSCursor::setHiddenUntilMouseMoves(true);
+            }
+        });
+        // SAFETY: the block holds only a weak reference to the window and runs once, on the main thread.
+        *timer =
+            Some(unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(CURSOR_HIDE_DELAY_S, false, &block) });
+    }
+
+    fn stop_cursor_timer(&self) {
+        if let Some(timer) = self.ivars().cursor_timer.borrow_mut().take() {
+            timer.invalidate();
+        }
+    }
+}
 
 type Observer = Retained<ProtocolObject<dyn NSObjectProtocol>>;
 
 pub struct StreamWindow {
     window: Retained<NativeWindow>,
-    options: WindowOptions,
+    controls: Rc<Controls>,
     /// The size the window was opened for, until the stream's is known.
     size: Cell<Resolution>,
     container: Retained<CALayer>,
-    stats: Retained<CATextLayer>,
     loader: Rc<Loader>,
     picture: Rc<RefCell<Option<Picture>>>,
     /// Closed by the app rather than the user: no [`ViewAction::Closed`].
@@ -135,13 +194,15 @@ impl StreamWindow {
         loader.set_scale(window.backingScaleFactor());
         window.setContentView(Some(&view));
 
-        let frame_name = frame_name(options.mode);
-        if let Some(name) = &frame_name
+        if let Some(name) = &frame_name(options.mode)
             && options.placement == WindowPlacement::Remembered
         {
             restore_frame(&window, name, options.scaling, size);
         }
-        loader.layout(window.contentRectForFrameRect(window.frame()).size);
+        let controls = Controls::new(mtm, &window, &view, options, info, stats, on_action.clone());
+        let content_size = window.contentRectForFrameRect(window.frame()).size;
+        loader.layout(content_size);
+        controls.menu.layout(content_size);
         log::info!(
             "Stream window frame {:?}, screen {:?} at {}x",
             window.frame(),
@@ -150,41 +211,35 @@ impl StreamWindow {
         );
         let picture = Rc::new(RefCell::new(None::<Picture>));
         let is_closing = Rc::new(Cell::new(false));
+        let mut observers = vec![closed_observer(&window, is_closed, is_closing.clone(), on_action)];
         // SAFETY: AppKit constants, valid for the whole run.
         let resized = unsafe { [NSWindowDidResizeNotification, NSWindowDidChangeBackingPropertiesNotification] };
-        // SAFETY: as above.
-        let closed = unsafe { NSWindowWillCloseNotification };
-        let closing = is_closing.clone();
-        let mut observers = vec![observe(&window, closed, move |_| {
-            is_closed.store(true, Ordering::Release);
-            if !closing.get() {
-                on_action(ViewAction::Closed);
-            }
-        })];
         observers.extend(resized.into_iter().map(|name| {
-            let (picture, loader) = (picture.clone(), loader.clone());
+            let (picture, loader, controls) = (picture.clone(), loader.clone(), controls.clone());
             observe(&window, name, move |window| {
                 if let Some(picture) = picture.borrow().as_ref() {
                     picture.place(window);
                 }
+                let size = window.contentRectForFrameRect(window.frame()).size;
                 loader.set_scale(window.backingScaleFactor());
-                loader.layout(window.contentRectForFrameRect(window.frame()).size);
+                loader.layout(size);
+                controls.menu.layout(size);
             })
         }));
-        if let Some(name) = frame_name {
+        observers.extend(fullscreen_observers(&window, &controls));
+        if let Some(name) = frame_name(options.mode) {
             window.saveFrameUsingName(&name);
-            observers.extend(save_frame(&window, name));
         }
+        observers.extend(save_frame(&window, controls.options.clone()));
         window.makeKeyAndOrderFront(None);
         if options.mode == WindowMode::Fullscreen {
             window.toggleFullScreen(None);
         }
         Ok(Self {
             window,
-            options: *options,
+            controls,
             size: Cell::new(size),
             container,
-            stats,
             loader,
             picture,
             is_closing,
@@ -196,18 +251,19 @@ impl StreamWindow {
     /// The stream starts: returns its Metal layer, configured for `output`, under the progress.
     /// The window takes the stream's size if it was opened for another.
     pub fn attach(&self, output: Output, device: &Device) -> Retained<CAMetalLayer> {
+        let scaling = self.controls.options.get().scaling;
         let layer = CAMetalLayer::new();
         configure_layer(&layer, device, output);
-        set_filter(&layer, self.options.scaling);
+        set_filter(&layer, scaling);
         self.container.insertSublayer_atIndex(&layer, 0);
         let size = Resolution { width: output.width, height: output.height };
-        if self.options.scaling == Scaling::Fit {
+        if scaling == Scaling::Fit {
             self.window.setContentAspectRatio(CGSize::new(f64::from(output.width), f64::from(output.height)));
         }
         if self.size.replace(size) != size {
             self.refit(size);
         }
-        let picture = Picture { layer: layer.clone(), output, scaling: self.options.scaling };
+        let picture = Picture { layer: layer.clone(), output, scaling };
         picture.place(&self.window);
         *self.picture.borrow_mut() = Some(picture);
         layer
@@ -226,23 +282,27 @@ impl StreamWindow {
         self.loader.hide();
     }
 
-    pub fn show_stats(&self, text: &str) {
+    /// The statistics overlay, shown if the menu says so, and the menu's connection quality.
+    pub fn show_stats(&self, text: &str, quality: Option<Quality>, latency_ms: Option<f64>) {
+        self.controls.menu.show_quality(quality, latency_ms);
+        let stats = &self.controls.stats;
         let text = NSString::from_str(text);
         let object: &AnyObject = &text;
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         // SAFETY: a CATextLayer's `string` accepts an NSString.
-        unsafe { self.stats.setString(Some(object)) };
-        if let Some(parent) = self.stats.superlayer() {
-            let size = self.stats.preferredFrameSize();
+        unsafe { stats.setString(Some(object)) };
+        if let Some(parent) = stats.superlayer() {
+            let size = stats.preferredFrameSize();
             let top = parent.bounds().size.height - STATS_MARGIN;
-            self.stats.setFrame(CGRect::new(CGPoint::new(STATS_MARGIN, top - size.height), size));
+            stats.setFrame(CGRect::new(CGPoint::new(STATS_MARGIN, top - size.height), size));
         }
         CATransaction::commit();
     }
 
     pub fn close(&self) {
         self.is_closing.set(true);
+        self.window.stop_cursor_timer();
         self.window.close();
     }
 
@@ -256,9 +316,10 @@ impl StreamWindow {
             return;
         };
         let mtm = self.window.mtm();
-        let content = content_rect(mtm, &screen, &self.options, size, self.window.styleMask());
+        let options = self.controls.options.get();
+        let content = content_rect(mtm, &screen, &options, size, self.window.styleMask());
         let frame = self.window.frameRectForContentRect(content);
-        match (self.options.placement, self.options.scaling) {
+        match (options.placement, options.scaling) {
             (WindowPlacement::Remembered, Scaling::Fit) => keep_aspect(&self.window, size),
             (WindowPlacement::Remembered, Scaling::Fill | Scaling::Stretch) => {}
             (WindowPlacement::Remembered, Scaling::Integer | Scaling::Native) => {
@@ -272,6 +333,7 @@ impl StreamWindow {
             }
             _ => self.window.setFrame_display(frame, true),
         }
+        self.controls.opening.set(self.window.contentRectForFrameRect(self.window.frame()));
     }
 }
 
@@ -286,9 +348,10 @@ impl Drop for StreamWindow {
     }
 }
 
+/// Borderless can still go to the Dock, from the menu's yellow light.
 fn style_mask(mode: WindowMode) -> NSWindowStyleMask {
     match mode {
-        WindowMode::Borderless => NSWindowStyleMask::Borderless,
+        WindowMode::Borderless => NSWindowStyleMask::Borderless | NSWindowStyleMask::Miniaturizable,
         WindowMode::Windowed | WindowMode::Fullscreen => {
             NSWindowStyleMask::Titled
                 | NSWindowStyleMask::Closable
@@ -380,16 +443,19 @@ fn ns_rect(rect: Rect) -> NSRect {
 }
 
 fn new_window(mtm: MainThreadMarker, content: NSRect, style: NSWindowStyleMask) -> Retained<NativeWindow> {
+    let this = NativeWindow::alloc(mtm).set_ivars(NativeIvars::default());
     // SAFETY: NSWindow's designated initializer, which `NativeWindow` inherits without redefining it.
-    unsafe {
+    let window: Retained<NativeWindow> = unsafe {
         msg_send![
-            NativeWindow::alloc(mtm),
+            super(this),
             initWithContentRect: content,
             styleMask: style,
             backing: NSBackingStoreType::Buffered,
             defer: false,
         ]
-    }
+    };
+    window.setDelegate(Some(ProtocolObject::from_ref(&*window)));
+    window
 }
 
 /// Fit keeps the window to the stream's proportions; the other modes let it take any shape.
@@ -401,9 +467,20 @@ fn configure_window(window: &NSWindow, options: &WindowOptions, size: Resolution
     if options.scaling == Scaling::Fit {
         window.setContentAspectRatio(CGSize::new(f64::from(size.width), f64::from(size.height)));
     }
-    window.setMovableByWindowBackground(options.mode == WindowMode::Borderless);
-    window.setHasShadow(options.mode != WindowMode::Borderless);
+    window.setMovableByWindowBackground(false);
+    window.setHasShadow(has_shadow(options.mode, options));
     window.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenPrimary);
+    window.setLevel(level(options));
+    window.setAcceptsMouseMovedEvents(true);
+    audio::set_gain(options.gain());
+}
+
+fn has_shadow(mode: WindowMode, options: &WindowOptions) -> bool {
+    mode != WindowMode::Borderless || options.has_outline
+}
+
+fn level(options: &WindowOptions) -> isize {
+    if options.is_always_on_top { NSFloatingWindowLevel } else { NSNormalWindowLevel }
 }
 
 /// Statistics at the top left of the stream, above the image.
@@ -465,13 +542,18 @@ impl Picture {
     }
 }
 
-/// The frame is saved after every move or resize, except in fullscreen and during its transitions.
-fn save_frame(window: &NativeWindow, name: Retained<NSString>) -> [Observer; 4] {
+/// The frame is saved after every move or resize, under the current mode's name, except in fullscreen
+/// and during its transitions.
+fn save_frame(window: &NativeWindow, options: Rc<Cell<WindowOptions>>) -> [Observer; 4] {
     let in_fullscreen = Rc::new(Cell::new(false));
     let save = {
         let in_fullscreen = in_fullscreen.clone();
         Rc::new(move |window: &NSWindow| {
-            if !in_fullscreen.get() {
+            let mode = options.get().mode;
+            if !in_fullscreen.get()
+                && window.styleMask() == style_mask(mode)
+                && let Some(name) = frame_name(mode)
+            {
                 window.saveFrameUsingName(&name);
             }
         })
@@ -489,6 +571,185 @@ fn save_frame(window: &NativeWindow, name: Retained<NSString>) -> [Observer; 4] 
             observe(window, NSWindowDidMoveNotification, move |window| moved(window)),
             observe(window, NSWindowDidResizeNotification, move |window| resized(window)),
         ]
+    }
+}
+
+/// `is_closed` turns true when the window closes, and the app hears it unless it closed it.
+fn closed_observer(
+    window: &NativeWindow,
+    is_closed: Arc<AtomicBool>,
+    is_closing: Rc<Cell<bool>>,
+    on_action: ViewHandler,
+) -> Observer {
+    // SAFETY: an AppKit constant, valid for the whole run.
+    let closed = unsafe { NSWindowWillCloseNotification };
+    observe(window, closed, move |_| {
+        is_closed.store(true, Ordering::Release);
+        if !is_closing.get() {
+            on_action(ViewAction::Closed);
+        }
+    })
+}
+
+/// Whichever way fullscreen starts or ends (menu, green light, Escape), the mode follows.
+fn fullscreen_observers(window: &NativeWindow, controls: &Rc<Controls>) -> [Observer; 2] {
+    let (entered, exited) = (controls.clone(), controls.clone());
+    // SAFETY: AppKit constants, valid for the whole run.
+    unsafe {
+        [
+            observe(window, NSWindowWillEnterFullScreenNotification, move |_| entered.entered_fullscreen()),
+            observe(window, NSWindowDidExitFullScreenNotification, move |_| exited.exited_fullscreen()),
+        ]
+    }
+}
+
+/// What the stream window's menu changes, shared with the menu's actions.
+struct Controls {
+    window: Retained<NativeWindow>,
+    options: Rc<Cell<WindowOptions>>,
+    /// The mode fullscreen goes back to.
+    windowed_mode: Cell<WindowMode>,
+    stats: Retained<CATextLayer>,
+    menu: Menu,
+    /// The stream's place when the window opened, where "Reset position" puts it back.
+    opening: Cell<NSRect>,
+    on_action: ViewHandler,
+}
+
+impl Controls {
+    fn new(
+        mtm: MainThreadMarker,
+        window: &Retained<NativeWindow>,
+        content: &NSView,
+        options: &WindowOptions,
+        info: &LoaderInfo,
+        stats: Retained<CATextLayer>,
+        on_action: ViewHandler,
+    ) -> Rc<Self> {
+        let windowed_mode =
+            if options.mode == WindowMode::Borderless { WindowMode::Borderless } else { WindowMode::Windowed };
+        Rc::new_cyclic(|this: &std::rc::Weak<Self>| {
+            let this = this.clone();
+            let handler = Rc::new(move |command| {
+                if let Some(controls) = this.upgrade() {
+                    controls.run(command);
+                }
+            });
+            Self {
+                window: window.clone(),
+                options: Rc::new(Cell::new(*options)),
+                windowed_mode: Cell::new(windowed_mode),
+                stats,
+                menu: Menu::new(mtm, content, &info.host_name, &info.texts.menu, options, handler),
+                opening: Cell::new(window.contentRectForFrameRect(window.frame())),
+                on_action,
+            }
+        })
+    }
+
+    fn run(&self, command: MenuCommand) {
+        let mut options = self.options.get();
+        match command {
+            MenuCommand::Close | MenuCommand::Stop => self.window.performClose(None),
+            MenuCommand::Minimize => self.window.miniaturize(None),
+            MenuCommand::ToggleFullscreen if self.is_fullscreen() => self.set_mode(self.windowed_mode.get()),
+            MenuCommand::ToggleFullscreen => self.set_mode(WindowMode::Fullscreen),
+            MenuCommand::Mode(mode) => self.set_mode(mode),
+            MenuCommand::ToggleStats => {
+                options.show_stats = !options.show_stats;
+                self.stats.setHidden(!options.show_stats);
+                self.change(options, true);
+            }
+            MenuCommand::ToggleMute => {
+                options.is_muted = !options.is_muted;
+                self.change(options, true);
+            }
+            MenuCommand::Volume => {
+                options.volume = self.menu.volume();
+                options.is_muted = false;
+                self.change(options, !self.is_dragging());
+            }
+            MenuCommand::ToggleAlwaysOnTop => {
+                options.is_always_on_top = !options.is_always_on_top;
+                self.window.setLevel(level(&options));
+                self.change(options, true);
+            }
+            MenuCommand::ResetPosition => self.reset_position(),
+            MenuCommand::Reconnect => (self.on_action)(ViewAction::Reconnect),
+            MenuCommand::More => self.menu.pop_more(&options),
+        }
+    }
+
+    /// Applies `options` to the menu and the sound; the app keeps them for the next streams if `is_final`.
+    fn change(&self, options: WindowOptions, is_final: bool) {
+        self.options.set(options);
+        audio::set_gain(options.gain());
+        self.menu.show_options(&options);
+        if is_final {
+            (self.on_action)(ViewAction::Changed(options));
+        }
+    }
+
+    /// Fullscreen goes through AppKit's transition; the mode follows once it starts or ends.
+    fn set_mode(&self, mode: WindowMode) {
+        let current = self.options.get().mode;
+        if self.is_fullscreen() {
+            if mode != WindowMode::Fullscreen {
+                self.windowed_mode.set(mode);
+                self.window.toggleFullScreen(None);
+            }
+        } else if mode == WindowMode::Fullscreen {
+            self.windowed_mode.set(current);
+            if current == WindowMode::Borderless {
+                self.apply_style(WindowMode::Windowed);
+            }
+            self.window.toggleFullScreen(None);
+        } else if mode != current {
+            self.apply_style(mode);
+            self.change(WindowOptions { mode, ..self.options.get() }, true);
+        }
+    }
+
+    fn entered_fullscreen(&self) {
+        let options = self.options.get();
+        if options.mode != WindowMode::Fullscreen {
+            self.windowed_mode.set(options.mode);
+            self.change(WindowOptions { mode: WindowMode::Fullscreen, ..options }, true);
+        }
+    }
+
+    fn exited_fullscreen(&self) {
+        let mode = self.windowed_mode.get();
+        self.apply_style(mode);
+        self.change(WindowOptions { mode, ..self.options.get() }, true);
+    }
+
+    /// The stream keeps its size and place: the title bar comes or goes above it.
+    fn apply_style(&self, mode: WindowMode) {
+        let window = &self.window;
+        let content = window.contentRectForFrameRect(window.frame());
+        window.setStyleMask(style_mask(mode));
+        let frame = window.frameRectForContentRect(content);
+        window.setFrame_display(window.constrainFrameRect_toScreen(frame, window.screen().as_deref()), true);
+        window.setHasShadow(has_shadow(mode, &self.options.get()));
+    }
+
+    fn reset_position(&self) {
+        if !self.is_fullscreen() {
+            let frame = self.window.frameRectForContentRect(self.opening.get());
+            self.window.setFrame_display_animate(frame, true, true);
+        }
+    }
+
+    fn is_fullscreen(&self) -> bool {
+        self.window.styleMask().contains(NSWindowStyleMask::FullScreen)
+    }
+
+    /// The volume slider is being dragged: the app keeps its value once released.
+    fn is_dragging(&self) -> bool {
+        NSApplication::sharedApplication(self.window.mtm())
+            .currentEvent()
+            .is_some_and(|event| event.r#type() == NSEventType::LeftMouseDragged)
     }
 }
 

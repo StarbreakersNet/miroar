@@ -94,6 +94,29 @@ export const useSessionStore = defineStore("session", () => {
       close: t("streamWindow.close"),
       retry: t("streamWindow.retry"),
       errors,
+      menu: {
+        moveHint: t("streamWindow.menu.moveHint"),
+        close: t("streamWindow.menu.close"),
+        minimize: t("streamWindow.menu.minimize"),
+        fullscreen: t("settings.windowMode.fullscreen"),
+        stats: t("streamWindow.menu.stats"),
+        mute: t("streamWindow.menu.mute"),
+        unmute: t("streamWindow.menu.unmute"),
+        volume: t("streamWindow.menu.volume"),
+        reconnect: t("streamWindow.menu.reconnect"),
+        stop: t("streamWindow.menu.stop"),
+        more: t("streamWindow.menu.more"),
+        display: t("settings.windowModeLabel"),
+        windowed: t("settings.windowMode.windowed"),
+        borderless: t("settings.windowMode.borderless"),
+        alwaysOnTop: t("streamWindow.menu.alwaysOnTop"),
+        resetPosition: t("streamWindow.menu.resetPosition"),
+        quality: [
+          t("streamWindow.menu.quality.good"),
+          t("streamWindow.menu.quality.fair"),
+          t("streamWindow.menu.quality.poor"),
+        ],
+      },
     };
   }
 

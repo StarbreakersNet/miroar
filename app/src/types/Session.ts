@@ -117,4 +117,26 @@ export interface StreamTexts {
   close: string;
   retry: string;
   errors: Record<string, string>;
+  menu: StreamMenuTexts;
+}
+
+export interface StreamMenuTexts {
+  moveHint: string;
+  close: string;
+  minimize: string;
+  fullscreen: string;
+  stats: string;
+  mute: string;
+  unmute: string;
+  volume: string;
+  reconnect: string;
+  stop: string;
+  more: string;
+  display: string;
+  windowed: string;
+  borderless: string;
+  alwaysOnTop: string;
+  resetPosition: string;
+  /** Good, fair, poor */
+  quality: [string, string, string];
 }

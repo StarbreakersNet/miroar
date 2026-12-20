@@ -15,6 +15,8 @@ export const useStreamStore = defineStore("stream", () => {
   const settings = ref<StreamSettings>();
   const networkInterfaces = ref<NetworkInterface[]>([]);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  // Settings changed by the stream window's menu, already saved by the core
+  let isReceiving = false;
 
   const exceedsDecoder = computed(() => {
     const format = settings.value?.format;
@@ -30,6 +32,14 @@ export const useStreamStore = defineStore("stream", () => {
 
   async function load() {
     settings.value = await clientCore.streamSettings();
+  }
+
+  async function listen() {
+    await clientCore.listenStreamSettings(received => {
+      clearTimeout(saveTimer);
+      isReceiving = true;
+      settings.value = received;
+    });
   }
 
   async function loadNetworkInterfaces() {
@@ -57,7 +67,9 @@ export const useStreamStore = defineStore("stream", () => {
   watch(
     settings,
     (value, previous) => {
-      if (value && previous) {
+      if (isReceiving) {
+        isReceiving = false;
+      } else if (value && previous) {
         scheduleSave(value);
       }
     },
@@ -69,6 +81,7 @@ export const useStreamStore = defineStore("stream", () => {
     networkInterfaces,
     exceedsDecoder,
     load,
+    listen,
     loadNetworkInterfaces,
     resetFormat,
     resetAll,

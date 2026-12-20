@@ -83,6 +83,7 @@ function startMode() {
   }
   return [
     useStreamStore().load(),
+    useStreamStore().listen(),
     useHostsStore().load(),
     useHostsStore().listen(),
     sessionStore.listen(),

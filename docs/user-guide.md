@@ -130,12 +130,24 @@ The host is then marked **Paired** on the client and listed under **Paired clien
 
 Click **Watch** on a paired host. The stream window opens at once, where you left it, and the app's window steps aside. Until the host's picture and sound arrive, the stream window shows the connection's steps: **Host connection**, **Pairing**, **Video stream** and **Audio**. **Cancel**, at the bottom right, stops the connection. If it fails, the stream window says why: **Try again** connects again, **Close** goes back to the app.
 
-- **Stop** in the app, or close the stream window, ends the stream. The app's window then comes back, as it does when the host stops the stream.
+- **Stop** in the app or in the stream window's menu, or closing the stream window, ends the stream. The app's window then comes back, as it does when the host stops the stream.
 - While you watch, click Miroar's icon in the Dock to bring the app's window back: the host shows **Watching**, and the page shows the stream's statistics with **Stop**. Closing it again does not stop the stream. When the stream was started from a command (`miroar watch`) with the app's window closed, Miroar quits once the stream ends. **Quit Miroar** (⌘Q) ends everything.
 - In fullscreen, **Esc** leaves fullscreen. No other key does anything: keys are not sent to the host.
 - **Display**: when the host has several displays, a **Display** menu shows on the host's card (after a first connection). Pick the display to watch; while watching, the stream switches to it right away. The choice is remembered for each host.
 - While watching, a card on the Hosts page shows the format received, the statistics and the **Host encoder**. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.
 - **Stats over the stream** (see below) shows the frame rates, bitrate, latency and losses on top of the picture.
+
+### The stream window's menu
+
+Move the pointer near the top center of the stream: a bar appears over the picture, and hides again 2.5 seconds after the pointer leaves it. The picture itself no longer moves the window: drag the host's name, on the left of the bar, to move it (or the title bar in **Window**). The pointer hides over the stream once it stops moving.
+
+- The red, yellow and green lights, in **No title bar** and **Full screen**: close the window (which stops the stream), put it in the Dock, enter or leave full screen.
+- The dot next to the host's name shows the connection's quality and its latency: **Excellent**, **Fair** or **Poor**.
+- **Statistics** shows or hides the statistics over the picture. **Mute** and the slider set the stream's volume, without changing the client's.
+- **Reconnect** connects to the host again. **Stop** ends the stream, like closing the window.
+- **More options** (**…**): **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, and **Reset window position**, which puts the window back where it opened.
+
+The presentation, the statistics, the volume and **Always on top** chosen here are kept for the next streams, like the settings. In full screen, macOS's menu bar stays hidden so that it does not cover the bar.
 
 ## Commands for other apps
 
@@ -182,6 +194,7 @@ The stream settings are saved as you change them and apply at the next **Watch**
 | **Position** | **Last position** (default): the window opens where you left it, remembered separately for each presentation. With **Integer** and **1:1**, only the position is kept: the size follows the stream's pixels. **Center**, **Top half**, **Bottom half**: the window is placed there on the screen. |
 | **Picture scaling** | **Integer** (default): each host pixel becomes 1, 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2), black bars around. **Fit**: the whole picture, as large as possible, with black bars if the proportions differ; the window keeps the stream's proportions. **Fill**: the picture covers the whole window, the edges that overflow are cut off. **Stretch**: the picture covers the whole window, deformed. **1:1**: one host pixel per screen pixel, edges cut off if the picture is larger than the window. |
 | **Stats over the stream** | Shows the statistics on top of the picture. |
+| **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 
 ### Network

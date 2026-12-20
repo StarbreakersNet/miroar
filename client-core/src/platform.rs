@@ -78,6 +78,9 @@ pub struct WindowOptions {
     pub volume: u8,
     #[serde(default)]
     pub is_muted: bool,
+    /// Without a title bar, the shadow and thin outline of the system's other windows.
+    #[serde(default = "default_has_outline")]
+    pub has_outline: bool,
 }
 
 impl WindowOptions {
@@ -114,8 +117,13 @@ impl Default for WindowOptions {
             is_always_on_top: false,
             volume: MAX_VOLUME,
             is_muted: false,
+            has_outline: true,
         }
     }
+}
+
+fn default_has_outline() -> bool {
+    true
 }
 
 fn default_hdr_peak_nits() -> u16 {

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - A menu at the top of the stream window, shown when the pointer comes near it: the window's lights, the connection's quality, the statistics, the stream's volume and mute, **Reconnect**, **Stop**, and under **…** the presentation, **Always on top** and **Reset window position**. Its choices are kept for the next streams
+- **Window outline** in the settings, on by default: without a title bar, the stream window keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel
 
 ### Changed
 

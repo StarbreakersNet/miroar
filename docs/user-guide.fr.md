@@ -194,6 +194,7 @@ Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au p
 | **Position** | **Dernière position** (par défaut) : la fenêtre s'ouvre là où vous l'avez laissée, retenue séparément pour chaque présentation. Avec **Échelle entière** et **1:1**, seule la position est reprise : la taille suit les pixels du flux. **Centre**, **Moitié haute**, **Moitié basse** : la fenêtre est placée là sur l'écran. |
 | **Adaptation de l'image** | **Échelle entière** (par défaut) : chaque pixel de l'hôte devient 1, 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2), bandes noires autour. **Ajuster** : l'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent ; la fenêtre garde les proportions du flux. **Remplir** : l'image couvre toute la fenêtre, les bords qui dépassent sont coupés. **Étirer** : l'image couvre toute la fenêtre en se déformant. **1:1** : un pixel de l'hôte pour un pixel de l'écran, bords coupés si l'image est plus grande que la fenêtre. |
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
+| **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
 | **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
 
 ### Réseau

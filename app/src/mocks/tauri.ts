@@ -49,6 +49,7 @@ const APP_INFO: AppInfo = {
       isAlwaysOnTop: false,
       volume: 100,
       isMuted: false,
+      hasOutline: true,
     },
     audio: true,
     parityPercent: 10,

@@ -194,6 +194,7 @@ The stream settings are saved as you change them and apply at the next **Watch**
 | **Position** | **Last position** (default): the window opens where you left it, remembered separately for each presentation. With **Integer** and **1:1**, only the position is kept: the size follows the stream's pixels. **Center**, **Top half**, **Bottom half**: the window is placed there on the screen. |
 | **Picture scaling** | **Integer** (default): each host pixel becomes 1, 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2), black bars around. **Fit**: the whole picture, as large as possible, with black bars if the proportions differ; the window keeps the stream's proportions. **Fill**: the picture covers the whole window, the edges that overflow are cut off. **Stretch**: the picture covers the whole window, deformed. **1:1**: one host pixel per screen pixel, edges cut off if the picture is larger than the window. |
 | **Stats over the stream** | Shows the statistics on top of the picture. |
+| **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 
 ### Network

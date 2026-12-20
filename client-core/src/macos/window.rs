@@ -468,11 +468,15 @@ fn configure_window(window: &NSWindow, options: &WindowOptions, size: Resolution
         window.setContentAspectRatio(CGSize::new(f64::from(size.width), f64::from(size.height)));
     }
     window.setMovableByWindowBackground(false);
-    window.setHasShadow(options.mode != WindowMode::Borderless);
+    window.setHasShadow(has_shadow(options.mode, options));
     window.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenPrimary);
     window.setLevel(level(options));
     window.setAcceptsMouseMovedEvents(true);
     audio::set_gain(options.gain());
+}
+
+fn has_shadow(mode: WindowMode, options: &WindowOptions) -> bool {
+    mode != WindowMode::Borderless || options.has_outline
 }
 
 fn level(options: &WindowOptions) -> isize {
@@ -727,7 +731,7 @@ impl Controls {
         window.setStyleMask(style_mask(mode));
         let frame = window.frameRectForContentRect(content);
         window.setFrame_display(window.constrainFrameRect_toScreen(frame, window.screen().as_deref()), true);
-        window.setHasShadow(mode != WindowMode::Borderless);
+        window.setHasShadow(has_shadow(mode, &self.options.get()));
     }
 
     fn reset_position(&self) {

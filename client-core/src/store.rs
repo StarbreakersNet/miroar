@@ -386,6 +386,7 @@ mod tests {
         assert_eq!(older.window.hdr_peak_nits, DEFAULT_HDR_PEAK_NITS);
         assert_eq!(older.window.scaling, Scaling::Integer);
         assert_eq!((older.window.volume, older.window.is_muted, older.window.is_always_on_top), (100, false, false));
+        assert!(older.window.has_outline);
         let out_of_range = WindowOptions { hdr_peak_nits: 20, ..WindowOptions::default() };
         assert_eq!(out_of_range.hdr_peak_nits(), 100);
     }

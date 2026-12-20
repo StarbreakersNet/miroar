@@ -72,6 +72,8 @@
         "remembered": "Dernière position"
       },
       "showStats": "Statistiques sur le flux",
+      "hasOutline": "Contour de la fenêtre",
+      "hasOutlineHelp": "Sans barre de titre, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près.",
       "audio": "Son de l'hôte",
       "fpsValue": "{fps} i/s",
       "interfaceTitle": "Interface",

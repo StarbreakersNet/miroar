@@ -11,19 +11,19 @@ use std::rc::Rc;
 
 use block2::RcBlock;
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyClass, AnyObject, NSObjectProtocol};
 use objc2::{AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSAppearance, NSAppearanceCustomization,
-    NSAppearanceNameDarkAqua, NSButton, NSColor, NSControlSize, NSControlStateValueOff, NSControlStateValueOn,
-    NSCursor, NSEvent, NSFont, NSFontWeight, NSFontWeightSemibold, NSImage, NSImageView, NSLayoutConstraintOrientation,
+    NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBox, NSBoxType, NSButton, NSColor, NSControlBorderShape,
+    NSControlSize, NSControlStateValueOff, NSControlStateValueOn, NSCursor, NSEvent, NSFont, NSFontWeight,
+    NSFontWeightSemibold, NSGlassEffectView, NSImage, NSImageScaling, NSImageView, NSLayoutConstraintOrientation,
     NSLayoutPriorityRequired, NSMenu, NSMenuItem, NSResponder, NSSlider, NSStackView, NSStackViewGravity, NSTextField,
     NSTrackingArea, NSTrackingAreaOptions, NSUserInterfaceLayoutOrientation, NSView, NSVisualEffectBlendingMode,
     NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow, NSWindowButton, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSInteger, NSObject, NSPoint, NSRect, NSString, NSTimer};
-use objc2_quartz_core::CACornerMask;
 
 use crate::placement;
 use crate::platform::{MenuTexts, WindowMode, WindowOptions};
@@ -31,7 +31,7 @@ use crate::stats::Quality;
 
 const BAR_HEIGHT: CGFloat = 44.0;
 const BAR_PADDING: CGFloat = 8.0;
-const BAR_RADIUS: CGFloat = 14.0;
+const BAR_RADIUS: CGFloat = 18.0;
 const SPACING: CGFloat = 4.0;
 const LIGHTS_SPACING: CGFloat = 8.0;
 const ICON_BUTTON: CGFloat = 32.0;
@@ -41,21 +41,15 @@ const DOT: CGFloat = 8.0;
 const QUALITY_WIDTH: CGFloat = 124.0;
 const SLIDER_WIDTH: CGFloat = 96.0;
 const VOLUME_LABEL_WIDTH: CGFloat = 40.0;
-const DIVIDER_HEIGHT: CGFloat = 22.0;
+const DIVIDER_HEIGHT: CGFloat = 18.0;
 const NAME_SIZE: CGFloat = 13.0;
 const DETAIL_SIZE: CGFloat = 12.0;
 const HIDE_DELAY_S: f64 = 2.5;
 const FADE_S: f64 = 0.15;
 
-/// Miroar's "Aube" palette, dark theme.
-const TEXT: u32 = 0xF3ECF0;
-const TEXT_SECONDARY: u32 = 0xB2A7AD;
-const TEXT_TERTIARY: u32 = 0x8C8388;
+/// Miroar's accent, on what is turned on.
 const DAWN_LIGHT: u32 = 0xF9A8D4;
-const DIVIDER: u32 = 0x3A3236;
-const STOP: u32 = 0xB42318;
-const QUALITY_COLORS: [u32; 3] = [0x34D399, 0xF59E0B, 0xF87171];
-const NO_QUALITY: u32 = 0x8C8388;
+const TOGGLED_ALPHA: CGFloat = 0.22;
 
 /// What a control of the menu asks for: its tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +137,7 @@ impl MenuTarget {
 }
 
 pub struct ZoneIvars {
-    bar: Retained<NSVisualEffectView>,
+    bar: Retained<NSView>,
     is_shown: Cell<bool>,
     hide_timer: RefCell<Option<Retained<NSTimer>>>,
 }
@@ -187,7 +181,7 @@ define_class!(
 );
 
 impl MenuZone {
-    fn new(mtm: MainThreadMarker, bar: Retained<NSVisualEffectView>) -> Retained<Self> {
+    fn new(mtm: MainThreadMarker, bar: Retained<NSView>) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(ZoneIvars {
             bar: bar.clone(),
             is_shown: Cell::new(false),
@@ -310,7 +304,9 @@ impl MenuHandle {
 /// The bar and its controls, whose look follows the window's options.
 pub struct Menu {
     zone: Retained<MenuZone>,
-    bar: Retained<NSVisualEffectView>,
+    /// Clips the top corners of `material`, which go past the stream's top edge.
+    bar: Retained<NSView>,
+    material: Retained<NSView>,
     row: Retained<NSStackView>,
     lights: Retained<NSStackView>,
     lights_divider: Retained<NSView>,
@@ -319,7 +315,7 @@ pub struct Menu {
     slider: Retained<NSSlider>,
     volume_label: Retained<NSTextField>,
     more: Retained<NSButton>,
-    dot: Retained<NSView>,
+    dot: Retained<NSImageView>,
     quality: Retained<NSTextField>,
     target: Retained<MenuTarget>,
     texts: MenuTexts,
@@ -343,7 +339,7 @@ impl Menu {
         let stats = icon_button(mtm, &target, "chart.bar.xaxis", &texts.stats, MenuCommand::ToggleStats);
         let mute = icon_button(mtm, &target, "speaker.wave.2.fill", &texts.mute, MenuCommand::ToggleMute);
         let slider = volume_slider(mtm, &target, options, &texts.volume);
-        let volume_label = label(mtm, "", DETAIL_SIZE, TEXT_SECONDARY);
+        let volume_label = label(mtm, "", DETAIL_SIZE, &NSColor::secondaryLabelColor());
         fix_width(&volume_label, VOLUME_LABEL_WIDTH);
         let reconnect = icon_button(mtm, &target, "arrow.clockwise", &texts.reconnect, MenuCommand::Reconnect);
         let stop = stop_button(mtm, &target, &texts.stop);
@@ -372,17 +368,13 @@ impl Menu {
         }
         row.setCustomSpacing_afterView(LIGHTS_SPACING, &lights);
 
-        let bar = NSVisualEffectView::new(mtm);
-        bar.setMaterial(NSVisualEffectMaterial::HUDWindow);
-        bar.setBlendingMode(NSVisualEffectBlendingMode::WithinWindow);
-        bar.setState(NSVisualEffectState::Active);
+        let material = material(mtm, &row);
+        let bar = NSView::new(mtm);
         bar.setWantsLayer(true);
         if let Some(layer) = bar.layer() {
-            layer.setCornerRadius(BAR_RADIUS);
-            layer.setMaskedCorners(CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner);
             layer.setMasksToBounds(true);
         }
-        bar.addSubview(&row);
+        bar.addSubview(&material);
 
         let zone = MenuZone::new(mtm, bar.clone());
         // SAFETY: an AppKit constant, valid for the whole run.
@@ -393,6 +385,7 @@ impl Menu {
         let menu = Self {
             zone,
             bar,
+            material,
             row,
             lights,
             lights_divider,
@@ -443,10 +436,13 @@ impl Menu {
 
     /// `None` until the stream has a latency to show.
     pub fn show_quality(&self, quality: Option<Quality>, latency_ms: Option<f64>) {
-        let rgb = quality.map_or(NO_QUALITY, |quality| QUALITY_COLORS[quality.index()]);
-        if let Some(layer) = self.dot.layer() {
-            layer.setBackgroundColor(Some(&nscolor(rgb).CGColor()));
-        }
+        let color = match quality {
+            Some(Quality::Good) => NSColor::systemGreenColor(),
+            Some(Quality::Fair) => NSColor::systemOrangeColor(),
+            Some(Quality::Poor) => NSColor::systemRedColor(),
+            None => NSColor::tertiaryLabelColor(),
+        };
+        self.dot.setContentTintColor(Some(&color));
         let text = match (quality, latency_ms) {
             (Some(quality), Some(latency)) => format!("{} · {latency:.0} ms", self.texts.quality[quality.index()]),
             _ => String::new(),
@@ -478,7 +474,9 @@ impl Menu {
         menu.addItem(&self.item(on_top, "pin", MenuCommand::ToggleAlwaysOnTop, options.is_always_on_top));
         menu.addItem(&self.item(&self.texts.reset_position, "scope", MenuCommand::ResetPosition, false));
         let below = if self.more.isFlipped() { self.more.bounds().size.height + 4.0 } else { -4.0 };
+        set_toggled(&self.more, true);
         menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(0.0, below), Some(&self.more));
+        set_toggled(&self.more, false);
     }
 
     fn item(&self, title: &str, symbol: &str, command: MenuCommand, is_checked: bool) -> Retained<NSMenuItem> {
@@ -504,8 +502,9 @@ impl Menu {
     /// The bar takes the size of its controls, some of which hide or show.
     fn fit_bar(&self) {
         let fitting = self.row.fittingSize();
-        let size = CGSize::new((fitting.width + 2.0 * BAR_PADDING).ceil(), BAR_HEIGHT);
-        self.bar.setFrameSize(size);
+        let width = (fitting.width + 2.0 * BAR_PADDING).ceil();
+        self.bar.setFrameSize(CGSize::new(width, BAR_HEIGHT));
+        self.material.setFrame(CGRect::new(CGPoint::ZERO, CGSize::new(width, BAR_HEIGHT + BAR_RADIUS)));
         self.row
             .setFrame(CGRect::new(CGPoint::new(BAR_PADDING, ((BAR_HEIGHT - fitting.height) / 2.0).round()), fitting));
         self.layout(self.content_size.get());
@@ -516,6 +515,34 @@ impl Drop for Menu {
     fn drop(&mut self) {
         self.zone.cancel_hide();
         self.zone.removeFromSuperview();
+    }
+}
+
+/// Liquid Glass where the system has it (macOS 26), a blurred backdrop before. Its top corners
+/// go past the bar, so that only the bottom ones are round.
+fn material(mtm: MainThreadMarker, row: &NSView) -> Retained<NSView> {
+    if AnyClass::get(c"NSGlassEffectView").is_some() {
+        let glass = NSGlassEffectView::new(mtm);
+        glass.setCornerRadius(BAR_RADIUS);
+        let content = NSView::new(mtm);
+        content.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
+        content.addSubview(row);
+        glass.setContentView(Some(&content));
+        Retained::into_super(glass)
+    } else {
+        let blur = NSVisualEffectView::new(mtm);
+        blur.setMaterial(NSVisualEffectMaterial::HUDWindow);
+        blur.setBlendingMode(NSVisualEffectBlendingMode::WithinWindow);
+        blur.setState(NSVisualEffectState::Active);
+        blur.setWantsLayer(true);
+        if let Some(layer) = blur.layer() {
+            layer.setCornerRadius(BAR_RADIUS);
+            layer.setMasksToBounds(true);
+        }
+        blur.addSubview(row);
+        Retained::into_super(blur)
     }
 }
 
@@ -547,18 +574,15 @@ fn handle(
     mtm: MainThreadMarker,
     host_name: &str,
     hint: &str,
-) -> (Retained<MenuHandle>, Retained<NSView>, Retained<NSTextField>) {
-    let grip = symbol_view(mtm, "circle.grid.2x3.fill", TEXT_TERTIARY);
-    let name = label(mtm, host_name, NAME_SIZE, TEXT);
+) -> (Retained<MenuHandle>, Retained<NSImageView>, Retained<NSTextField>) {
+    let grip = symbol_view(mtm, "circle.grid.2x3.fill", &NSColor::tertiaryLabelColor());
+    let name = label(mtm, host_name, NAME_SIZE, &NSColor::labelColor());
     name.setFont(Some(&NSFont::systemFontOfSize_weight(NAME_SIZE, semibold())));
-    let dot = NSView::new(mtm);
-    dot.setWantsLayer(true);
-    if let Some(layer) = dot.layer() {
-        layer.setCornerRadius(DOT / 2.0);
-    }
+    let dot = symbol_view(mtm, "circle.fill", &NSColor::tertiaryLabelColor());
+    dot.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
     fix_width(&dot, DOT);
     fix_height(&dot, DOT);
-    let quality = label(mtm, "", DETAIL_SIZE, TEXT_SECONDARY);
+    let quality = label(mtm, "", DETAIL_SIZE, &NSColor::secondaryLabelColor());
     fix_width(&quality, QUALITY_WIDTH);
 
     let row = NSStackView::new(mtm);
@@ -586,10 +610,10 @@ fn handle(
     (handle, dot, quality)
 }
 
-fn symbol_view(mtm: MainThreadMarker, symbol: &str, rgb: u32) -> Retained<NSImageView> {
+fn symbol_view(mtm: MainThreadMarker, symbol: &str, color: &NSColor) -> Retained<NSImageView> {
     let view = NSImageView::new(mtm);
     view.setImage(symbol_image(symbol, "").as_deref());
-    view.setContentTintColor(Some(&nscolor(rgb)));
+    view.setContentTintColor(Some(color));
     view
 }
 
@@ -607,7 +631,11 @@ fn icon_button(
     button.setBordered(false);
     button.setTag(command.tag());
     button.setToolTip(Some(&NSString::from_str(tip)));
-    button.setContentTintColor(Some(&nscolor(TEXT)));
+    button.setWantsLayer(true);
+    if let Some(layer) = button.layer() {
+        layer.setCornerRadius(ICON_BUTTON / 2.0);
+    }
+    set_toggled(&button, false);
     fix_width(&button, ICON_BUTTON);
     fix_height(&button, ICON_BUTTON);
     button
@@ -627,8 +655,11 @@ fn stop_button(mtm: MainThreadMarker, target: &MenuTarget, title: &str) -> Retai
         )
     };
     button.setTag(MenuCommand::Stop.tag());
-    button.setBezelColor(Some(&nscolor(STOP)));
+    button.setBezelColor(Some(&NSColor::systemRedColor()));
     button.setControlSize(NSControlSize::Small);
+    if button.respondsToSelector(sel!(setBorderShape:)) {
+        button.setBorderShape(NSControlBorderShape::Capsule);
+    }
     button
 }
 
@@ -664,19 +695,23 @@ fn target_button(button: &NSButton, target: &MenuTarget, command: MenuCommand) {
     button.setTag(command.tag());
 }
 
+/// Turned on, an icon takes the accent, on a tint of it.
 fn set_toggled(button: &NSButton, is_on: bool) {
-    button.setContentTintColor(Some(&nscolor(if is_on { DAWN_LIGHT } else { TEXT })));
+    let accent = nscolor(DAWN_LIGHT);
+    let tint = if is_on { accent.clone() } else { NSColor::labelColor() };
+    button.setContentTintColor(Some(&tint));
+    if let Some(layer) = button.layer() {
+        let fill = accent.colorWithAlphaComponent(if is_on { TOGGLED_ALPHA } else { 0.0 });
+        layer.setBackgroundColor(Some(&fill.CGColor()));
+    }
 }
 
 fn divider(mtm: MainThreadMarker) -> Retained<NSView> {
-    let view = NSView::new(mtm);
-    view.setWantsLayer(true);
-    if let Some(layer) = view.layer() {
-        layer.setBackgroundColor(Some(&nscolor(DIVIDER).CGColor()));
-    }
-    fix_width(&view, 1.0);
-    fix_height(&view, DIVIDER_HEIGHT);
-    view
+    let separator = NSBox::new(mtm);
+    separator.setBoxType(NSBoxType::Separator);
+    fix_width(&separator, 1.0);
+    fix_height(&separator, DIVIDER_HEIGHT);
+    Retained::into_super(separator)
 }
 
 /// Keeps the last control off the bar's edge.
@@ -686,10 +721,10 @@ fn spacer(mtm: MainThreadMarker) -> Retained<NSView> {
     view
 }
 
-fn label(mtm: MainThreadMarker, text: &str, size: CGFloat, rgb: u32) -> Retained<NSTextField> {
+fn label(mtm: MainThreadMarker, text: &str, size: CGFloat, color: &NSColor) -> Retained<NSTextField> {
     let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
     label.setFont(Some(&NSFont::systemFontOfSize(size)));
-    label.setTextColor(Some(&nscolor(rgb)));
+    label.setTextColor(Some(color));
     label.setContentCompressionResistancePriority_forOrientation(
         NSLayoutPriorityRequired,
         NSLayoutConstraintOrientation::Horizontal,

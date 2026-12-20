@@ -54,7 +54,7 @@
       "appliesNextTime": "A stream is running: these settings will apply on the next Watch.",
       "resetAllTitle": "Reset",
       "resetAllLabel": "All stream settings",
-      "resetAllHelp": "Puts the video stream, the window and the network back to their original values. Added hosts and the language are kept.",
+      "resetAllHelp": "Puts the video stream, the window and the network back to their original values. Added hosts, commands and the language are kept.",
       "resetAll": "Reset all",
       "windowTitle": "Stream window",
       "windowMode": {
@@ -95,6 +95,67 @@
         "stretch": "The picture covers the whole window, deformed. On half of the screen, the window takes the whole half.",
         "integer": "Each host pixel becomes 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2). Black bars around.",
         "native": "One host pixel per screen pixel, no scaling. The edges are cut off if the picture is larger than the window."
+      },
+      "actions": {
+        "title": "Take control of the host",
+        "intro": "Miroar stays view-only: it runs a command, and the tool that shares the keyboard and mouse (Baskul, a script, Shortcuts…) does the switch.",
+        "trigger": "Trigger on the picture",
+        "triggers": {
+          "click": "Click",
+          "doubleClick": "Double-click",
+          "optionClick": "⌥ click",
+          "off": "None"
+        },
+        "triggerHelp": {
+          "click": "A click on the picture, without ⌘, ⌃, ⌥ or ⇧. To only bring the window forward, click its bar. The \"Control\" button and ⌘ ↩ always work.",
+          "doubleClick": "A double-click on the picture, without ⌘, ⌃, ⌥ or ⇧. The \"Control\" button and ⌘ ↩ always work.",
+          "optionClick": "A click on the picture while holding ⌥. The \"Control\" button and ⌘ ↩ always work.",
+          "off": "The picture ignores clicks: only the bar's \"Control\" button and ⌘ ↩ take control."
+        },
+        "events": {
+          "take": {
+            "label": "Command to take control",
+            "help": "Runs on a click, the \"Control\" button or ⌘ ↩, one at a time."
+          },
+          "release": {
+            "label": "Command to give control back",
+            "help": "Runs when the stream ends, if control was taken during it: the keyboard and mouse never stay on a host you no longer see."
+          },
+          "started": {
+            "label": "Stream started",
+            "help": "Runs when the stream begins."
+          },
+          "stopped": {
+            "label": "Stream stopped",
+            "help": "Runs when the stream stops, drops or its window closes."
+          }
+        },
+        "noCommand": "No command",
+        "test": "Test",
+        "result": {
+          "succeeded": "Succeeded · code {code} · {millis} ms",
+          "failed": "Failed · code {code} · {millis} ms",
+          "timedOut": "Stopped after 5 s",
+          "notStarted": "The command could not start"
+        },
+        "variables": "Available variables",
+        "variablesHelp": "Values come as environment variables, never pasted into the command: a host name cannot run anything. Commands run through the login shell, in the background, and are stopped after 5 s; their errors are in the client logs. Test uses the watched host, otherwise the first host.",
+        "variable": {
+          "event": "take, release, started or stopped",
+          "trigger": "click, button, shortcut, stream or test",
+          "hostName": "The host's name",
+          "hostAlias": "The host's name for the command",
+          "hostId": "The host's identifier",
+          "hostAddress": "The host's IP address",
+          "display": "The watched display of the host",
+          "x": "Where the click was in the picture, from 0 (left) to 1",
+          "y": "Where the click was in the picture, from 0 (top) to 1"
+        },
+        "fillForBaskul": "Fill in for Baskul",
+        "aliasTitle": "Host names for the commands",
+        "aliasHelp": "Given as MIROAR_HOST_ALIAS, when the tool knows the host by another name (Baskul: the controlled machine's displayed name). Empty: the host's name.",
+        "noHosts": "No host added.",
+        "otherTitle": "Other events"
       }
     },
     "network": {
@@ -134,7 +195,8 @@
       "bootFailed": "Cannot change the start with Windows: {detail}",
       "elevationCancelled": "Cancelled: starting with Windows needs administrator rights.",
       "serviceUnreachable": "The Miroar service does not answer: {detail}",
-      "hostUpdateFailed": "The host update did not start: {detail}"
+      "hostUpdateFailed": "The host update did not start: {detail}",
+      "noCommand": "No command saved for this event."
     },
     "pairing": {
       "title": "Pair this client",
@@ -216,7 +278,11 @@
           "good": "Excellent",
           "fair": "Fair",
           "poor": "Poor"
-        }
+        },
+        "takeControl": "Control",
+        "actionFailed": "The command failed (code {code})",
+        "actionTimedOut": "The command did not end within 5 s",
+        "actionNotStarted": "The command could not start"
       },
       "stats": {
         "decimalSeparator": ".",

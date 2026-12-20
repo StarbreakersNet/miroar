@@ -40,6 +40,7 @@ export type CommandErrorKind =
   | "serviceUnreachable"
   | "notWatching"
   | "hostUpdateUnavailable"
+  | "noCommand"
   | "unknown";
 
 export interface CommandError {

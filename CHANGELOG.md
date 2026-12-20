@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Take control of the watched host with a click: Miroar runs a command of your choice (for example Baskul's `switch`) when you click the stream, press the bar's new "Control" button or ⌘ ↩, and another one to give control back when the stream ends. Commands for when a stream starts and stops, a name per host for the commands, and a "Test" button are in the settings
+
 ## [0.5.4] - 2026-12-20
 
 ### Fixed

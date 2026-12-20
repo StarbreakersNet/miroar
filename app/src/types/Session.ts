@@ -139,6 +139,12 @@ export interface StreamMenuTexts {
   alwaysOnTop: string;
   resetPosition: string;
   detailedStats: string;
+  takeControl: string;
+  takeControlLong: string;
+  /** `{code}`: the command's exit code */
+  actionFailed: string;
+  actionTimedOut: string;
+  actionNotStarted: string;
   /** Good, fair, poor */
   quality: [string, string, string];
 }

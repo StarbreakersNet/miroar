@@ -54,7 +54,7 @@
       "appliesNextTime": "Un flux est en cours : ces réglages s'appliqueront au prochain Regarder.",
       "resetAllTitle": "Réinitialisation",
       "resetAllLabel": "Tous les réglages du flux",
-      "resetAllHelp": "Remet le flux vidéo, la fenêtre et le réseau à leurs valeurs d'origine. Les hôtes ajoutés et la langue sont gardés.",
+      "resetAllHelp": "Remet le flux vidéo, la fenêtre et le réseau à leurs valeurs d'origine. Les hôtes ajoutés, les commandes et la langue sont gardés.",
       "resetAll": "Tout réinitialiser",
       "windowTitle": "Fenêtre du flux",
       "windowMode": {
@@ -95,6 +95,67 @@
         "stretch": "L'image couvre toute la fenêtre en se déformant. Sur une moitié d'écran, la fenêtre prend toute la moitié.",
         "integer": "Chaque pixel de l'hôte devient 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2). Bandes noires autour.",
         "native": "Un pixel de l'hôte pour un pixel de l'écran, sans mise à l'échelle. Les bords sont coupés si l'image est plus grande que la fenêtre."
+      },
+      "actions": {
+        "title": "Prendre le contrôle de l'hôte",
+        "intro": "Miroar reste en lecture seule : il lance une commande, et l'outil qui partage le clavier et la souris (Baskul, un script, Raccourcis…) fait la bascule.",
+        "trigger": "Déclencheur sur l'image",
+        "triggers": {
+          "click": "Clic",
+          "doubleClick": "Double-clic",
+          "optionClick": "⌥ clic",
+          "off": "Aucun"
+        },
+        "triggerHelp": {
+          "click": "Un clic sur l'image, sans ⌘, ⌃, ⌥ ni ⇧. Pour seulement activer la fenêtre, cliquer sur sa barre. Le bouton \"Contrôler\" et ⌘ ↩ marchent toujours.",
+          "doubleClick": "Un double-clic sur l'image, sans ⌘, ⌃, ⌥ ni ⇧. Le bouton \"Contrôler\" et ⌘ ↩ marchent toujours.",
+          "optionClick": "Un clic sur l'image en tenant ⌥. Le bouton \"Contrôler\" et ⌘ ↩ marchent toujours.",
+          "off": "L'image ne réagit pas aux clics : seuls le bouton \"Contrôler\" de la barre et ⌘ ↩ prennent le contrôle."
+        },
+        "events": {
+          "take": {
+            "label": "Commande pour prendre le contrôle",
+            "help": "Lancée au clic, au bouton \"Contrôler\" ou à ⌘ ↩, une à la fois."
+          },
+          "release": {
+            "label": "Commande pour rendre le contrôle",
+            "help": "Lancée à la fin du flux, si le contrôle a été pris pendant ce flux : la main ne reste pas sur un hôte qui n'est plus visible."
+          },
+          "started": {
+            "label": "Flux démarré",
+            "help": "Lancée quand le flux commence."
+          },
+          "stopped": {
+            "label": "Flux arrêté",
+            "help": "Lancée quand le flux s'arrête, se coupe ou que sa fenêtre se ferme."
+          }
+        },
+        "noCommand": "Aucune commande",
+        "test": "Tester",
+        "result": {
+          "succeeded": "Réussie · code {code} · {millis} ms",
+          "failed": "Échec · code {code} · {millis} ms",
+          "timedOut": "Arrêtée au bout de 5 s",
+          "notStarted": "La commande n'a pas pu démarrer"
+        },
+        "variables": "Variables disponibles",
+        "variablesHelp": "Les valeurs arrivent par variables d'environnement, jamais collées dans la commande : un nom d'hôte ne peut rien exécuter. Les commandes passent par le shell de session, en arrière-plan, et sont arrêtées au bout de 5 s ; leurs erreurs sont dans les journaux du client. Tester utilise l'hôte regardé, sinon le premier hôte.",
+        "variable": {
+          "event": "take, release, started ou stopped",
+          "trigger": "click, button, shortcut, stream ou test",
+          "hostName": "Nom de l'hôte",
+          "hostAlias": "Nom de l'hôte pour la commande",
+          "hostId": "Identifiant de l'hôte",
+          "hostAddress": "Adresse IP de l'hôte",
+          "display": "Écran de l'hôte regardé",
+          "x": "Position du clic dans l'image, de 0 (gauche) à 1",
+          "y": "Position du clic dans l'image, de 0 (haut) à 1"
+        },
+        "fillForBaskul": "Remplir pour Baskul",
+        "aliasTitle": "Nom des hôtes pour les commandes",
+        "aliasHelp": "Transmis en MIROAR_HOST_ALIAS, si l'outil connaît l'hôte sous un autre nom (Baskul : le nom affiché de la machine pilotée). Vide : le nom de l'hôte.",
+        "noHosts": "Aucun hôte ajouté.",
+        "otherTitle": "Autres événements"
       }
     },
     "network": {
@@ -134,7 +195,8 @@
       "bootFailed": "Démarrage avec Windows impossible à changer : {detail}",
       "elevationCancelled": "Changement annulé : démarrer avec Windows demande les droits administrateur.",
       "serviceUnreachable": "Le service Miroar ne répond pas : {detail}",
-      "hostUpdateFailed": "La mise à jour de l'hôte n'a pas démarré : {detail}"
+      "hostUpdateFailed": "La mise à jour de l'hôte n'a pas démarré : {detail}",
+      "noCommand": "Aucune commande enregistrée pour cet événement."
     },
     "pairing": {
       "title": "Appairer ce client",
@@ -216,7 +278,11 @@
           "good": "Excellente",
           "fair": "Moyenne",
           "poor": "Mauvaise"
-        }
+        },
+        "takeControl": "Contrôler",
+        "actionFailed": "La commande a échoué (code {code})",
+        "actionTimedOut": "La commande n'a pas fini en 5 s",
+        "actionNotStarted": "La commande n'a pas pu démarrer"
       },
       "stats": {
         "decimalSeparator": ",",

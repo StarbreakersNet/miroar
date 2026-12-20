@@ -11,6 +11,7 @@ export interface StreamStats {
   framesLost: number;
   framesRecovered: number;
   networkLatencyMs: number | null;
+  transferMs: number | null;
   decodeMs: number | null;
   rttMs: number | null;
   host: HostStats | null;
@@ -153,6 +154,8 @@ export interface StreamStatsTexts {
   frames: string;
   bitrate: string;
   latency: string;
+  transfer: string;
+  roundTrip: string;
   losses: string;
   repaired: string;
   screen: string;

@@ -301,6 +301,9 @@ pub struct StatsTexts {
     pub frames: String,
     pub bitrate: String,
     pub latency: String,
+    /// From a frame's first datagram to its last one, on the client.
+    pub transfer: String,
+    pub round_trip: String,
     pub losses: String,
     pub repaired: String,
     pub screen: String,
@@ -342,6 +345,8 @@ impl Default for StatsTexts {
             frames: "Frames".to_owned(),
             bitrate: "Bitrate".to_owned(),
             latency: "Latency".to_owned(),
+            transfer: "Transfer".to_owned(),
+            round_trip: "Round trip".to_owned(),
             losses: "Lost".to_owned(),
             repaired: "Repaired".to_owned(),
             screen: "Display".to_owned(),

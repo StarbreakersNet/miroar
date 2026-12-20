@@ -135,7 +135,7 @@ Click **Watch** on a paired host. The stream window opens at once, where you lef
 - In fullscreen, **Esc** leaves fullscreen. No other key does anything: keys are not sent to the host.
 - **Display**: when the host has several displays, a **Display** menu shows on the host's card (after a first connection). Pick the display to watch; while watching, the stream switches to it right away. The choice is remembered for each host.
 - While watching, a card on the Hosts page shows the format received, the statistics and the **Host encoder**. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.
-- **Stats over the stream** (see below) shows a panel at the top left of the picture: the connection's quality and latency in large, then the frames, bitrate, losses and sound. With **Detailed stats**, it shows every measure instead, step by step: **Host**, **Link**, **Client** and **Sound**. What needs attention is in orange.
+- **Stats over the stream** (see below) shows a panel at the top left of the picture: the connection's quality and latency in large, then the frames, bitrate, losses and sound. With **Detailed stats**, it shows every measure instead, step by step: **Host**, **Link**, **Client** and **Sound**. What needs attention is in orange. In **Link**, **Latency** runs from the image shown on the host to the frame received by the client, before decoding; **Transfer** is the part of it spent carrying the frame over the network, shorter on a faster wired network (2.5 or 10 Gbit/s); **Round trip** is a small message's trip to the host and back.
 
 ### The stream window's menu
 

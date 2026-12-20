@@ -9,6 +9,7 @@ export type StatsKey =
   | "send"
   | "bitrate"
   | "latency"
+  | "transfer"
   | "decode"
   | "rtt"
   | "qp"
@@ -86,6 +87,7 @@ export function statsRows(stats: StreamStats): StatsRow[] {
     { key: "send", value: host === null ? null : milliseconds(host.sendUs / 1000) },
     { key: "bitrate", value: `${stats.bitrateMbps.toFixed(0)} Mbit/s` },
     { key: "latency", value: milliseconds(stats.networkLatencyMs) },
+    { key: "transfer", value: milliseconds(stats.transferMs) },
     { key: "decode", value: milliseconds(stats.decodeMs) },
     { key: "rtt", value: milliseconds(stats.rttMs) },
     { key: "qp", value: encoderQp(host) },

@@ -128,6 +128,8 @@ export const useSessionStore = defineStore("session", () => {
         frames: t("streamWindow.stats.frames"),
         bitrate: t("streamWindow.stats.bitrate"),
         latency: t("streamWindow.stats.latency"),
+        transfer: t("streamWindow.stats.transfer"),
+        roundTrip: t("streamWindow.stats.roundTrip"),
         losses: t("streamWindow.stats.losses"),
         repaired: t("streamWindow.stats.repaired"),
         screen: t("streamWindow.stats.screen"),

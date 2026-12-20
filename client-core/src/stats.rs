@@ -25,8 +25,10 @@ pub struct StreamStats {
     pub frames_lost: u64,
     /// Frames repaired by FEC, since the stream started.
     pub frames_recovered: u64,
-    /// From capture on the host to a frame ready to decode on the client (synced clocks).
+    /// From the image shown on the host to a frame ready to decode on the client (synced clocks).
     pub network_latency_ms: Option<f64>,
+    /// From a frame's first datagram to the one that completes it: its time on the wire.
+    pub transfer_ms: Option<f64>,
     pub decode_ms: Option<f64>,
     pub rtt_ms: Option<f64>,
     /// The host over the last second: display rate, encoding, sending.
@@ -70,19 +72,33 @@ pub struct StatsWindow {
     bytes: u64,
     latency_sum_us: i64,
     latency_count: u32,
+    transfer_sum: Duration,
+    transfer_count: u32,
 }
 
 impl StatsWindow {
     pub fn new(now: Instant) -> Self {
-        Self { start: now, frames: 0, bytes: 0, latency_sum_us: 0, latency_count: 0 }
+        Self {
+            start: now,
+            frames: 0,
+            bytes: 0,
+            latency_sum_us: 0,
+            latency_count: 0,
+            transfer_sum: Duration::ZERO,
+            transfer_count: 0,
+        }
     }
 
-    pub fn record_frame(&mut self, bytes: usize, latency_us: Option<i64>) {
+    pub fn record_frame(&mut self, bytes: usize, latency_us: Option<i64>, transfer: Option<Duration>) {
         self.frames += 1;
         self.bytes += bytes as u64;
         if let Some(latency) = latency_us {
             self.latency_sum_us += latency;
             self.latency_count += 1;
+        }
+        if let Some(transfer) = transfer {
+            self.transfer_sum += transfer;
+            self.transfer_count += 1;
         }
     }
 
@@ -95,14 +111,37 @@ impl StatsWindow {
         let seconds = elapsed.as_secs_f64();
         let latency =
             (self.latency_count > 0).then(|| self.latency_sum_us as f64 / f64::from(self.latency_count) / 1000.0);
+        let transfer = (self.transfer_count > 0)
+            .then(|| self.transfer_sum.as_secs_f64() * 1000.0 / f64::from(self.transfer_count));
         let stats = StreamStats {
             fps: f64::from(self.frames) / seconds,
             bitrate_mbps: self.bytes as f64 * 8.0 / seconds / 1_000_000.0,
             network_latency_ms: latency,
+            transfer_ms: transfer,
             ..StreamStats::default()
         };
         *self = Self::new(now);
         Some(stats)
+    }
+}
+
+/// When the first datagram of the newest video frame arrived; older frames' stragglers are ignored.
+#[derive(Debug, Default)]
+pub struct TransferClock {
+    first: Option<(u32, Instant)>,
+}
+
+impl TransferClock {
+    pub fn datagram(&mut self, frame_index: u32, now: Instant) {
+        if self.first.is_none_or(|(index, _)| frame_index > index) {
+            self.first = Some((frame_index, now));
+        }
+    }
+
+    /// The frame's transfer, if its first datagram was seen.
+    pub fn completed(&self, frame_index: u32, now: Instant) -> Option<Duration> {
+        let (index, first) = self.first?;
+        (index == frame_index).then(|| now.duration_since(first))
     }
 }
 
@@ -232,6 +271,12 @@ pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsText
     if let Some(latency) = stats.network_latency_ms {
         link.push(row(&texts.latency, ms(latency), false));
     }
+    if let Some(transfer) = stats.transfer_ms {
+        link.push(row(&texts.transfer, ms(transfer), false));
+    }
+    if let Some(rtt) = stats.rtt_ms {
+        link.push(row(&texts.round_trip, ms(rtt), false));
+    }
     link.push(count(&texts.losses, stats.frames_lost));
     link.push(row(&texts.repaired, stats.frames_recovered.to_string(), false));
     sections.push(StatsSection { title: texts.link.clone(), rows: link });
@@ -350,7 +395,7 @@ mod tests {
     fn waits_for_a_full_window() {
         let start = Instant::now();
         let mut window = StatsWindow::new(start);
-        window.record_frame(1000, None);
+        window.record_frame(1000, None, None);
         assert_eq!(window.take(start + Duration::from_millis(500)), None);
     }
 
@@ -359,14 +404,32 @@ mod tests {
         let start = Instant::now();
         let mut window = StatsWindow::new(start);
         for index in 0..165 {
-            window.record_frame(378_788, Some(if index % 2 == 0 { 3000 } else { 5000 }));
+            let transfer = Duration::from_micros(if index % 2 == 0 { 1000 } else { 1400 });
+            window.record_frame(378_788, Some(if index % 2 == 0 { 3000 } else { 5000 }), Some(transfer));
         }
         let stats = window.take(start + Duration::from_secs(1)).unwrap();
         assert_eq!(stats.fps, 165.0);
         assert!((stats.bitrate_mbps - 500.0).abs() < 0.01, "{}", stats.bitrate_mbps);
         let latency = stats.network_latency_ms.unwrap();
         assert!((latency - 3.99).abs() < 0.01, "{latency}");
+        let transfer = stats.transfer_ms.unwrap();
+        assert!((transfer - 1.2).abs() < 0.01, "{transfer}");
         assert_eq!(window.take(start + Duration::from_secs(2)).unwrap().fps, 0.0);
+    }
+
+    #[test]
+    fn transfer_runs_from_the_first_datagram_of_a_frame() {
+        let start = Instant::now();
+        let at = |micros| start + Duration::from_micros(micros);
+        let mut clock = TransferClock::default();
+        clock.datagram(7, at(0));
+        clock.datagram(7, at(600));
+        assert_eq!(clock.completed(7, at(1300)), Some(Duration::from_micros(1300)));
+        clock.datagram(7, at(1400));
+        clock.datagram(8, at(11_000));
+        clock.datagram(7, at(11_100));
+        assert_eq!(clock.completed(8, at(12_000)), Some(Duration::from_micros(1000)));
+        assert_eq!(clock.completed(7, at(12_100)), None);
     }
 
     fn values(rows: &[StatsRow]) -> Vec<(&str, &str, bool)> {
@@ -383,6 +446,8 @@ mod tests {
             fps: 164.6,
             bitrate_mbps: 498.2,
             network_latency_ms: Some(4.25),
+            transfer_ms: Some(1.37),
+            rtt_ms: Some(0.42),
             frames_recovered: 3,
             ..Default::default()
         };
@@ -399,6 +464,8 @@ mod tests {
             [
                 ("Bitrate", "498 Mbit/s", false),
                 ("Latency", "4.2 ms", false),
+                ("Transfer", "1.4 ms", false),
+                ("Round trip", "0.4 ms", false),
                 ("Lost", "0", false),
                 ("Repaired", "3", false)
             ]

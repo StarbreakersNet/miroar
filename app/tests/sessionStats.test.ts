@@ -18,6 +18,7 @@ describe("statsRows", () => {
       framesLost: 2,
       framesRecovered: 15,
       networkLatencyMs: 1.26,
+      transferMs: 0.48,
       decodeMs: null,
       rttMs: 0.4,
       host: {
@@ -50,6 +51,7 @@ describe("statsRows", () => {
       { key: "send", value: "0.9 ms" },
       { key: "bitrate", value: "498 Mbit/s" },
       { key: "latency", value: "1.3 ms" },
+      { key: "transfer", value: "0.5 ms" },
       { key: "decode", value: null },
       { key: "rtt", value: "0.4 ms" },
       { key: "qp", value: "14 (max 21)" },
@@ -70,6 +72,7 @@ describe("statsRows", () => {
       framesLost: 0,
       framesRecovered: 0,
       networkLatencyMs: null,
+      transferMs: null,
       decodeMs: null,
       rttMs: null,
       host: null,

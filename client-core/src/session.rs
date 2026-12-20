@@ -34,7 +34,7 @@ use crate::network::{self, Binding};
 use crate::platform::{self, AudioOutput, ConnectStep, OutputError, Platform, StreamView, VideoOutput};
 use crate::receive_drops::{self, ReceiveDrops};
 use crate::recovery::{FrameRecovery, Request};
-use crate::stats::{AudioStats, StatsWindow, StreamStats};
+use crate::stats::{AudioStats, StatsWindow, StreamStats, TransferClock};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Without a message from the server for this long (it answers every ping), the session is lost.
@@ -346,6 +346,7 @@ impl Session {
             recovery: FrameRecovery::new(can_invalidate_frames),
             loss_report: LossReport::new(Instant::now()),
             audio_gaps: AudioGaps::default(),
+            transfer: TransferClock::default(),
             last_publish: Instant::now(),
         };
         let threads = vec![
@@ -527,6 +528,7 @@ struct MediaReceiver {
     recovery: FrameRecovery,
     loss_report: LossReport,
     audio_gaps: AudioGaps,
+    transfer: TransferClock,
     last_publish: Instant,
 }
 
@@ -559,13 +561,15 @@ impl MediaReceiver {
         };
         match header.kind {
             PacketKind::Video => {
+                let now = Instant::now();
+                self.transfer.datagram(header.frame_index, now);
                 let complete = self.assembler.push(&header, payload);
                 if let Some(first) = self.assembler.take_first_lost() {
                     self.report_loss(first);
                 }
                 if let Some(frame) = complete {
                     let age = self.capture_age_us(frame.capture_time_us);
-                    window.record_frame(frame.data.len(), age);
+                    window.record_frame(frame.data.len(), age, self.transfer.completed(frame.frame_index, now));
                     self.audio_gaps.video_arrived(age);
                     self.show(frame);
                 }

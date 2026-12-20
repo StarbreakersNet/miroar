@@ -56,4 +56,9 @@ impl StreamView for MacView {
     fn close(&self) {
         OnMain::run_later(&self.window, StreamWindow::close);
     }
+
+    fn show_notice(&self, text: &str) {
+        let text = text.to_owned();
+        OnMain::run_later(&self.window, move |window| window.show_notice(&text));
+    }
 }

@@ -51,6 +51,7 @@ const FADE_S: f64 = 0.15;
 
 /// Miroar's accent, on what is turned on.
 const DAWN_LIGHT: u32 = 0xF9A8D4;
+const TAKE_SYMBOL: &str = "cursorarrow.rays";
 const TOGGLED_ALPHA: CGFloat = 0.22;
 
 /// What a control of the menu asks for: its tag.
@@ -71,10 +72,11 @@ pub enum MenuCommand {
     ToggleAlwaysOnTop,
     ResetPosition,
     ToggleDetailedStats,
+    TakeControl,
 }
 
 impl MenuCommand {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::Close,
         Self::Minimize,
         Self::ToggleFullscreen,
@@ -90,6 +92,7 @@ impl MenuCommand {
         Self::ToggleAlwaysOnTop,
         Self::ResetPosition,
         Self::ToggleDetailedStats,
+        Self::TakeControl,
     ];
 
     fn tag(self) -> NSInteger {
@@ -382,6 +385,8 @@ pub struct Menu {
     quality: Retained<NSTextField>,
     target: Retained<MenuTarget>,
     texts: MenuTexts,
+    /// The bar and the "…" menu offer to take control of the host.
+    can_take_control: bool,
     content_size: Cell<CGSize>,
 }
 
@@ -393,6 +398,7 @@ impl Menu {
         host_name: &str,
         texts: &MenuTexts,
         options: &WindowOptions,
+        can_take_control: bool,
         handler: CommandHandler,
     ) -> Self {
         let target = MenuTarget::new(mtm, handler);
@@ -404,11 +410,13 @@ impl Menu {
         let slider = volume_slider(mtm, &target, options, &texts.volume);
         let volume_label = label(mtm, "", DETAIL_SIZE, &NSColor::secondaryLabelColor());
         fix_width(&volume_label, VOLUME_LABEL_WIDTH);
+        let take = take_button(mtm, &target, texts);
+        take.setHidden(!can_take_control);
         let reconnect = icon_button(mtm, &target, "arrow.clockwise", &texts.reconnect, MenuCommand::Reconnect);
         let stop = stop_button(mtm, &target, &texts.stop);
         let more = icon_button(mtm, &target, "ellipsis", &texts.more, MenuCommand::More);
 
-        let views: [&NSView; 13] = [
+        let views: [&NSView; 14] = [
             &lights,
             &lights_divider,
             &handle,
@@ -418,6 +426,7 @@ impl Menu {
             &slider,
             &volume_label,
             &divider(mtm),
+            &take,
             &reconnect,
             &stop,
             &more,
@@ -462,11 +471,19 @@ impl Menu {
             quality,
             target,
             texts: texts.clone(),
+            can_take_control,
             content_size: Cell::new(content.bounds().size),
         };
         menu.show_options(options);
         menu.show_quality(None, None);
         menu
+    }
+
+    /// Whether `point`, in the content's coordinates, is where the pointer shows the bar.
+    pub fn covers(&self, point: NSPoint) -> bool {
+        let zone = self.zone.frame();
+        (zone.origin.x..=zone.origin.x + zone.size.width).contains(&point.x)
+            && (zone.origin.y..=zone.origin.y + zone.size.height).contains(&point.y)
     }
 
     /// Follows the window's content: the bar stays at its top center.
@@ -523,6 +540,12 @@ impl Menu {
     pub fn pop_more(&self, options: &WindowOptions) {
         let mtm = self.zone.mtm();
         let menu = NSMenu::new(mtm);
+        if self.can_take_control {
+            let take = self.item(&self.texts.take_control_long, TAKE_SYMBOL, MenuCommand::TakeControl, false);
+            take.setKeyEquivalent(&NSString::from_str("\r"));
+            menu.addItem(&take);
+            menu.addItem(&NSMenuItem::separatorItem(mtm));
+        }
         let header = NSMenuItem::sectionHeaderWithTitle(&NSString::from_str(&self.texts.display), mtm);
         menu.addItem(&header);
         let modes = [
@@ -738,6 +761,33 @@ fn stop_button(mtm: MainThreadMarker, target: &MenuTarget, title: &str) -> Retai
     if has_glass() {
         button.setBezelStyle(NSBezelStyle::Glass);
         button.setTintProminence(NSTintProminence::Primary);
+        button.setBorderShape(NSControlBorderShape::Capsule);
+        button.setControlSize(NSControlSize::Large);
+        fix_height(&button, ICON_BUTTON);
+    } else {
+        button.setControlSize(NSControlSize::Small);
+    }
+    button
+}
+
+/// A capsule with its title, like "Stop" but in the bar's own color.
+fn take_button(mtm: MainThreadMarker, target: &MenuTarget, texts: &MenuTexts) -> Retained<NSButton> {
+    let image = symbol_image(TAKE_SYMBOL, &texts.take_control).unwrap_or_default();
+    let object: &AnyObject = target;
+    // SAFETY: as in `icon_button`.
+    let button = unsafe {
+        NSButton::buttonWithTitle_image_target_action(
+            &NSString::from_str(&texts.take_control),
+            &image,
+            Some(object),
+            Some(sel!(perform:)),
+            mtm,
+        )
+    };
+    button.setTag(MenuCommand::TakeControl.tag());
+    button.setToolTip(Some(&NSString::from_str(&texts.take_control_long)));
+    if has_glass() {
+        button.setBezelStyle(NSBezelStyle::Glass);
         button.setBorderShape(NSControlBorderShape::Capsule);
         button.setControlSize(NSControlSize::Large);
         fix_height(&button, ICON_BUTTON);

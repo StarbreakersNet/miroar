@@ -7,6 +7,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
+import type { ActionEvent, ActionResult } from "@/types/Action";
 import type { AppInfo, AppMode, CommandError } from "@/types/App";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStatus } from "@/types/Hosting";
@@ -56,6 +57,13 @@ const APP_INFO: AppInfo = {
     audio: true,
     parityPercent: 10,
     networkInterface: null,
+    actions: {
+      takeTrigger: "click",
+      take: "",
+      release: "",
+      started: "",
+      stopped: "",
+    },
   },
   logDir: "~/Library/Logs/Miroar",
 };
@@ -96,6 +104,7 @@ let hosts: HostEntry[] = [
       },
     ],
     display: "display-ultrawide",
+    actionName: null,
   },
 ];
 
@@ -124,6 +133,19 @@ const DISCOVERED: DiscoveredHost[] = [
 ];
 
 let settings: StreamSettings = structuredClone(APP_INFO.defaultSettings);
+
+// A command with "exit 1" fails as Baskul does when its machines are not connected
+async function testAction(event: ActionEvent): Promise<ActionResult> {
+  const command = settings.actions[event].trim();
+  if (!command) {
+    const error: CommandError = { kind: "noCommand", message: "no command for this event" };
+    throw error;
+  }
+  await new Promise(resolve => setTimeout(resolve, 300));
+  return command.includes("exit 1")
+    ? { status: "failed", code: 1, millis: 41, message: "machines not connected" }
+    : { status: "succeeded", code: 0, millis: 38, message: "" };
+}
 
 let update: UpdateInfo = {
   state: "upToDate",
@@ -158,6 +180,7 @@ function addHost({ name, address, serverId }: Record<string, string | null>) {
     isPaired: false,
     displays: [],
     display: null,
+    actionName: null,
   };
   hosts = [...hosts.filter(host => host.address !== entry.address), entry];
   return hosts;
@@ -555,6 +578,13 @@ function handle(command: string, args: InvokeArgs | undefined) {
         host.address === params.address ? { ...host, display: params.display } : host
       );
       return hosts;
+    case "set_host_action_name":
+      hosts = hosts.map(host =>
+        host.address === params.address ? { ...host, actionName: params.name || null } : host
+      );
+      return hosts;
+    case "test_action":
+      return testAction(params.event as ActionEvent);
     case "stream_settings":
       return settings;
     case "save_stream_settings":

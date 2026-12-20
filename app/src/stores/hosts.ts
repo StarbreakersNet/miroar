@@ -64,6 +64,10 @@ export const useHostsStore = defineStore("hosts", () => {
     hosts.value = await clientCore.chooseHostDisplay(address, display);
   }
 
+  async function setActionName(address: string, name: string) {
+    hosts.value = await clientCore.setHostActionName(address, name.trim() || null);
+  }
+
   return {
     hosts,
     discovered,
@@ -75,5 +79,6 @@ export const useHostsStore = defineStore("hosts", () => {
     add,
     remove,
     chooseDisplay,
+    setActionName,
   };
 });

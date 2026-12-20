@@ -6,6 +6,7 @@
 //! repairs losses (FEC), and hands the frames to the system's [`platform`]
 //! (on macOS: VideoToolbox decoding, Metal rendering in a native window).
 
+pub mod actions;
 pub mod annexb;
 pub mod capabilities;
 pub mod clock;

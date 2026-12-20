@@ -25,7 +25,7 @@ Miroar affiche l'écran d'un **hôte** (un ordinateur sous Windows) sur un **cli
 
 Miroar sert à **regarder** un écran, pas à piloter un ordinateur :
 
-- **Visionnage seul.** Aucune entrée clavier, souris ou manette ne part du client vers l'hôte. Utilisez le clavier, la souris et les manettes de l'hôte ; le client ne fait qu'afficher l'image et jouer le son.
+- **Visionnage seul.** Aucune entrée clavier, souris ou manette ne part du client vers l'hôte. Utilisez le clavier, la souris et les manettes de l'hôte ; le client ne fait qu'afficher l'image et jouer le son. Un outil qui partage le clavier et la souris entre les machines (Baskul…) peut prendre le relais d'un clic sur l'image : voir [Prendre le contrôle de l'hôte](#prendre-le-contrôle-de-lhôte).
 - **Le contenu protégé est noir.** Les vidéos protégées par DRM (services de streaming, certains lecteurs et jeux) sont masquées en noir par Windows dès que l'écran est capturé, comme dans tout outil de capture. Miroar ne contourne pas cette protection : regardez ces contenus directement sur le client.
 - **Un client à la fois.** Pendant qu'un client regarde l'hôte, un autre client qui tente de se connecter apprend que l'hôte est occupé.
 - **Réseau local d'abord.** L'hôte et le client doivent se joindre directement, sur le même réseau. Pour regarder depuis l'extérieur, reliez le client à votre réseau domestique par un VPN (WireGuard, Tailscale…) ; Miroar ne traverse pas les box et routeurs tout seul.
@@ -144,8 +144,9 @@ Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-d
 - Les pastilles rouge, jaune et verte, en **Sans barre de titre** et en **Plein écran** : fermer la fenêtre (ce qui arrête le flux), la ranger dans le Dock, passer en plein écran ou en sortir.
 - La pastille à côté du nom de l'hôte montre la qualité de la connexion et sa latence : **Excellente**, **Moyenne** ou **Mauvaise**.
 - **Statistiques** affiche ou cache les statistiques sur l'image. **Couper le son** et le curseur règlent le volume du flux, sans toucher à celui du client.
+- **Contrôler**, quand une commande pour prendre le contrôle est réglée, la lance comme un clic sur l'image (voir [Prendre le contrôle de l'hôte](#prendre-le-contrôle-de-lhôte)).
 - **Reconnecter** relance la connexion à l'hôte. **Arrêter** met fin au flux, comme la fermeture de la fenêtre.
-- **Plus d'options** (**…**) : **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
+- **Plus d'options** (**…**) : **Prendre le contrôle de l'hôte** (⌘ ↩), quand une commande est réglée, **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
 
 La présentation, les statistiques et leur détail, le volume et **Toujours au premier plan** choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau.
 
@@ -184,7 +185,7 @@ La page **Réglages** s'applique au flux suivant : arrêtez puis regardez à nou
 
 La ligne sous ces réglages indique ce que le décodeur de ce client sait traiter. Si un réglage va au-delà, l'app le signale et l'hôte baisse la cadence pour s'y adapter. **Valeurs par défaut** remet les valeurs d'origine de cette carte.
 
-Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au prochain **Regarder** : pendant un flux, la page le rappelle. **Tout réinitialiser**, en bas de la page, remet le flux vidéo, la fenêtre et le réseau à leurs valeurs d'origine ; les hôtes ajoutés et la langue sont gardés.
+Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au prochain **Regarder** : pendant un flux, la page le rappelle. **Tout réinitialiser**, en bas de la page, remet le flux vidéo, la fenêtre et le réseau à leurs valeurs d'origine ; les hôtes ajoutés, les commandes et la langue sont gardés.
 
 ### Fenêtre du flux
 
@@ -198,6 +199,25 @@ Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au p
 | **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
 | **Durée minimale de l'animation de connexion** | 2,5 s par défaut. L'animation de connexion reste au moins ce temps, même quand le flux est prêt avant. Réglez 0 pour voir le flux dès qu'il est prêt. |
 | **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
+
+### Prendre le contrôle de l'hôte
+
+Miroar n'envoie ni clavier ni souris à l'hôte. Il peut en revanche lancer une commande quand vous cliquez sur l'image, pour qu'un outil de partage du clavier et de la souris (Baskul, un script, Raccourcis…) les fasse passer sur l'hôte regardé.
+
+| Réglage | Ce qu'il fait |
+|---|---|
+| **Déclencheur sur l'image** | **Clic** (par défaut) : un clic sur l'image, sans ⌘, ⌃, ⌥ ni ⇧. **Double-clic**, **⌥ clic**, ou **Aucun** : l'image ne réagit plus aux clics. Le bouton **Contrôler** du bandeau et ⌘ ↩ marchent toujours. |
+| **Commande pour prendre le contrôle** | Lancée au clic, au bouton **Contrôler** ou à ⌘ ↩. Une seule à la fois, puis une seconde de pause : des clics répétés ne la lancent pas plusieurs fois. |
+| **Commande pour rendre le contrôle** | Lancée à la fin du flux (arrêt, coupure, fenêtre fermée), si le contrôle a été pris pendant ce flux, pour ne pas garder la main sur un hôte qui n'est plus visible. Pendant le flux, revenez sur le client avec le raccourci de votre outil. |
+| **Nom des hôtes pour les commandes** | Le nom de chaque hôte pour l'outil, s'il le connaît sous un autre nom (avec Baskul : le nom affiché de la machine pilotée). Vide : le nom de l'hôte. |
+| **Autres événements** | **Flux démarré** et **Flux arrêté** : une commande lancée au début et à la fin de chaque flux. |
+
+**Remplir pour Baskul** règle les deux commandes pour Baskul : `/Applications/Baskul.app/Contents/MacOS/baskul switch "$MIROAR_HOST_ALIAS"` pour prendre le contrôle, `… switch here` pour le rendre. **Tester** lance la commande tout de suite avec l'hôte regardé, sinon le premier hôte, et affiche son résultat.
+
+- Les commandes passent par votre shell de session (zsh, avec votre `PATH`), en arrière-plan, et sont arrêtées au bout de 5 secondes. Leur sortie va dans les journaux du client. Quand une commande échoue, un message apparaît en haut de la fenêtre du flux, avec la première ligne de son erreur.
+- Les informations sur l'hôte arrivent par variables d'environnement, jamais collées dans la commande : `MIROAR_EVENT`, `MIROAR_TRIGGER`, `MIROAR_HOST_NAME`, `MIROAR_HOST_ALIAS`, `MIROAR_HOST_ID`, `MIROAR_HOST_ADDRESS`, `MIROAR_DISPLAY`, et `MIROAR_X` et `MIROAR_Y`, la position du clic dans l'image, de 0 à 1 depuis le coin haut gauche. Un nom d'hôte ne peut donc rien exécuter. La liste complète est dans les réglages.
+- Le clic ne gêne pas la fenêtre : elle se déplace par le nom de l'hôte dans le bandeau et se redimensionne par ses bords. Les clics dans la zone du bandeau, pendant la connexion, avec ⌘, ⌃ ou ⇧, ou les glissés, ne lancent rien. Pour seulement passer la fenêtre devant les autres, cliquez sur son bandeau.
+- Seuls ces réglages règlent les commandes : ni l'hôte ni la commande `miroar` ne peuvent les changer.
 
 ### Réseau
 

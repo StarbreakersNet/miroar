@@ -21,22 +21,27 @@ use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSApplication, NSApplicationPresentationOptions, NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSCursor,
-    NSEvent, NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
-    NSWindowCollectionBehavior, NSWindowDelegate, NSWindowDidChangeBackingPropertiesNotification,
+    NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSResponder, NSScreen,
+    NSView, NSWindow, NSWindowCollectionBehavior, NSWindowDelegate, NSWindowDidChangeBackingPropertiesNotification,
     NSWindowDidExitFullScreenNotification, NSWindowDidMoveNotification, NSWindowDidResizeNotification,
     NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillEnterFullScreenNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGColor;
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSRect, NSString, NSTimer};
+use objc2_foundation::{
+    NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSPoint, NSRect, NSString, NSTimer,
+};
 use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction, kCAFilterNearest};
 
 use super::audio;
 use super::loader::Loader;
 use super::main_thread::OnMain;
 use super::menu::{Menu, MenuCommand};
+use super::notice::Notice;
 use super::render::{Device, Output, configure_layer};
 use super::stats_view::StatsView;
+use super::surface::{ClickHandler, StreamSurface};
+use crate::actions::{self, ActionTrigger, Point, TakeTrigger};
 use crate::placement::{self, Rect, Screen};
 use crate::platform::{
     ConnectStep, LoaderInfo, OutputError, Scaling, ViewAction, ViewHandler, WindowMode, WindowOptions, WindowPlacement,
@@ -46,6 +51,7 @@ use crate::stats::{Quality, StreamFormat, StreamStats};
 /// The stream has no translatable title: it is the app's name.
 const TITLE: &str = "Miroar";
 const ESCAPE_KEY: u16 = 53;
+const RETURN_KEYS: [u16; 2] = [36, 76];
 const FRAME_NAME_WINDOWED: &str = "MiroarStream.windowed";
 const FRAME_NAME_BORDERLESS: &str = "MiroarStream.borderless";
 const CURSOR_HIDE_DELAY_S: f64 = 2.5;
@@ -53,6 +59,8 @@ const CURSOR_HIDE_DELAY_S: f64 = 2.5;
 #[derive(Default)]
 pub struct NativeIvars {
     cursor_timer: RefCell<Option<Retained<NSTimer>>>,
+    /// ⌘↩, when the window offers to take control of the host.
+    on_take_shortcut: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 define_class!(
@@ -79,12 +87,17 @@ define_class!(
             self.close();
         }
 
-        /// Viewing only: keys are not sent to the host. Escape leaves fullscreen.
+        /// Viewing only: keys are not sent to the host. Escape leaves fullscreen, ⌘↩ takes control.
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
             let is_fullscreen = self.styleMask().contains(NSWindowStyleMask::FullScreen);
             if event.keyCode() == ESCAPE_KEY && is_fullscreen {
                 self.toggleFullScreen(None);
+            } else if is_take_shortcut(event) {
+                let take = self.ivars().on_take_shortcut.borrow().clone();
+                if let Some(take) = take {
+                    take();
+                }
             }
         }
 
@@ -142,6 +155,7 @@ type Observer = Retained<ProtocolObject<dyn NSObjectProtocol>>;
 pub struct StreamWindow {
     window: Retained<NativeWindow>,
     controls: Rc<Controls>,
+    notice: Rc<Notice>,
     /// The size the window was opened for, until the stream's is known.
     size: Cell<Resolution>,
     container: Retained<CALayer>,
@@ -181,7 +195,7 @@ impl StreamWindow {
 
         let view = NSView::initWithFrame(mtm.alloc(), bounds);
         view.setWantsLayer(true);
-        let video = NSView::initWithFrame(mtm.alloc(), bounds);
+        let video = StreamSurface::new(mtm, bounds);
         video.setLayer(Some(&container));
         video.setWantsLayer(true);
         video.setAutoresizingMask(
@@ -199,10 +213,12 @@ impl StreamWindow {
             restore_frame(&window, name, options.scaling, size);
         }
         let controls = Controls::new(mtm, &window, &view, options, info, stats, on_action.clone());
+        let notice = Rc::new(Notice::new(mtm, &view));
         let content_size = window.contentRectForFrameRect(window.frame()).size;
         loader.layout(content_size);
         controls.menu.layout(content_size);
         controls.stats.layout(content_size);
+        notice.layout(content_size);
         log::info!(
             "Stream window frame {:?}, screen {:?} at {}x",
             window.frame(),
@@ -210,12 +226,22 @@ impl StreamWindow {
             screen.backingScaleFactor()
         );
         let picture = Rc::new(RefCell::new(None::<Picture>));
+        if let Some(trigger) = info.take_control {
+            video.set_handler(take_on_click(trigger, &controls, &picture));
+            let shortcut = Rc::downgrade(&controls);
+            *window.ivars().on_take_shortcut.borrow_mut() = Some(Rc::new(move || {
+                if let Some(controls) = shortcut.upgrade() {
+                    controls.take_control(ActionTrigger::Shortcut, None);
+                }
+            }));
+        }
         let is_closing = Rc::new(Cell::new(false));
         let mut observers = vec![closed_observer(&window, is_closed, is_closing.clone(), on_action)];
         // SAFETY: AppKit constants, valid for the whole run.
         let resized = unsafe { [NSWindowDidResizeNotification, NSWindowDidChangeBackingPropertiesNotification] };
         observers.extend(resized.into_iter().map(|name| {
-            let (picture, loader, controls) = (picture.clone(), loader.clone(), controls.clone());
+            let (picture, loader, controls, notice) =
+                (picture.clone(), loader.clone(), controls.clone(), notice.clone());
             observe(&window, name, move |window| {
                 if let Some(picture) = picture.borrow().as_ref() {
                     picture.place(window);
@@ -225,6 +251,7 @@ impl StreamWindow {
                 loader.layout(size);
                 controls.menu.layout(size);
                 controls.stats.layout(size);
+                notice.layout(size);
             })
         }));
         observers.extend(fullscreen_observers(&window, &controls));
@@ -239,6 +266,7 @@ impl StreamWindow {
         Ok(Self {
             window,
             controls,
+            notice,
             size: Cell::new(size),
             container,
             loader,
@@ -281,6 +309,7 @@ impl StreamWindow {
 
     /// The stream plays: the progress fades out over it, once it has been shown long enough.
     pub fn hide_loader(&self) {
+        self.controls.is_playing.set(true);
         let remaining = self.loader_until.saturating_duration_since(Instant::now());
         if remaining == Duration::ZERO {
             return self.loader.hide();
@@ -291,6 +320,10 @@ impl StreamWindow {
                 loader.hide();
             }
         });
+    }
+
+    pub fn show_notice(&self, text: &str) {
+        self.notice.show(text);
     }
 
     /// The statistics panel, shown if the menu says so, and the menu's connection quality.
@@ -501,6 +534,13 @@ struct Picture {
 }
 
 impl Picture {
+    /// Where `point`, in the content's coordinates, falls on the host's picture.
+    fn point_at(&self, point: NSPoint) -> Point {
+        let frame = self.layer.frame();
+        let image = Rect::new(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height);
+        placement::point_in_image(image, point.x, point.y)
+    }
+
     fn place(&self, window: &NSWindow) {
         let content = window.contentRectForFrameRect(window.frame()).size;
         let scale = window.backingScaleFactor();
@@ -592,6 +632,8 @@ struct Controls {
     menu: Menu,
     /// The stream's place when the window opened, where "Reset position" puts it back.
     opening: Cell<NSRect>,
+    /// The stream shows: the progress is gone.
+    is_playing: Cell<bool>,
     on_action: ViewHandler,
 }
 
@@ -619,8 +661,17 @@ impl Controls {
                 options: Rc::new(Cell::new(*options)),
                 windowed_mode: Cell::new(windowed_mode),
                 stats,
-                menu: Menu::new(mtm, content, &info.host_name, &info.texts.menu, options, handler),
+                menu: Menu::new(
+                    mtm,
+                    content,
+                    &info.host_name,
+                    &info.texts.menu,
+                    options,
+                    info.take_control.is_some(),
+                    handler,
+                ),
                 opening: Cell::new(window.contentRectForFrameRect(window.frame())),
+                is_playing: Cell::new(false),
                 on_action,
             }
         })
@@ -660,6 +711,14 @@ impl Controls {
             MenuCommand::ResetPosition => self.reset_position(),
             MenuCommand::Reconnect => (self.on_action)(ViewAction::Reconnect),
             MenuCommand::More => self.menu.pop_more(&options),
+            MenuCommand::TakeControl => self.take_control(ActionTrigger::Button, None),
+        }
+    }
+
+    /// Nothing to control before the stream shows.
+    fn take_control(&self, trigger: ActionTrigger, point: Option<Point>) {
+        if self.is_playing.get() {
+            (self.on_action)(ViewAction::TakeControl { trigger, point });
         }
     }
 
@@ -735,6 +794,30 @@ impl Controls {
             .currentEvent()
             .is_some_and(|event| event.r#type() == NSEventType::LeftMouseDragged)
     }
+}
+
+/// A click on the picture takes control if it is the one the settings chose, away from the menu.
+fn take_on_click(
+    trigger: TakeTrigger,
+    controls: &Rc<Controls>,
+    picture: &Rc<RefCell<Option<Picture>>>,
+) -> ClickHandler {
+    let (controls, picture) = (Rc::downgrade(controls), picture.clone());
+    Rc::new(move |point, count, modifiers| {
+        let Some(controls) = controls.upgrade() else {
+            return;
+        };
+        if actions::is_take_click(trigger, count, modifiers) && !controls.menu.covers(point) {
+            let at = picture.borrow().as_ref().map(|picture| picture.point_at(point));
+            controls.take_control(ActionTrigger::Click, at);
+        }
+    })
+}
+
+/// ⌘↩, with no other modifier.
+fn is_take_shortcut(event: &NSEvent) -> bool {
+    let flags = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
+    RETURN_KEYS.contains(&event.keyCode()) && flags == NSEventModifierFlags::Command
 }
 
 /// Runs `action` on every `name` notification of `window`: the picture follows the window's size and

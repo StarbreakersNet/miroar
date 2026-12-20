@@ -110,6 +110,7 @@ mod tests {
             is_paired: server_id.is_some(),
             displays: Vec::new(),
             display: None,
+            action_name: None,
         }
     }
 

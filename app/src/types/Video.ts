@@ -1,3 +1,5 @@
+import type { ActionSettings } from "@/types/Action";
+
 export interface Resolution {
   width: number;
   height: number;
@@ -55,4 +57,5 @@ export interface StreamSettings {
   parityPercent: number;
   /** `null`: the system's choice */
   networkInterface: string | null;
+  actions: ActionSettings;
 }

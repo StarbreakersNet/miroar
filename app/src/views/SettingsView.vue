@@ -13,6 +13,7 @@ import HText from "@/components/c/hText.vue";
 import LanguageCard from "@/components/LanguageCard.vue";
 import NetworkInterfaceSelect from "@/components/NetworkInterfaceSelect.vue";
 import SettingRow from "@/components/SettingRow.vue";
+import StreamActionsSettings from "@/components/StreamActionsSettings.vue";
 import UpdateCard from "@/components/UpdateCard.vue";
 import {
   BITRATE_MAX_MBPS,
@@ -236,6 +237,7 @@ onMounted(() => {
         <h-switch v-model:value="streamStore.settings.audio" />
       </setting-row>
     </h-card>
+    <stream-actions-settings />
     <h-card v-if="streamStore.settings" size="small" :title="t('network.title')">
       <setting-row :help="t('network.clientHelp')" :label="t('network.interface')">
         <network-interface-select

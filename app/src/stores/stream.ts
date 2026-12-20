@@ -1,8 +1,11 @@
 import { defineStore } from "pinia";
 import { computed, ref, toRaw, watch } from "vue";
+import { useAppMessage } from "@/composables/useAppMessage";
 import { useAppStore } from "@/stores/app";
-import { clientCore } from "@/utils/clientCore";
+import { clientCore, isCommandError } from "@/utils/clientCore";
+import { i18n } from "@/utils/locale";
 import { pixelRate } from "@/utils/videoFormat";
+import type { ActionEvent, ActionResult } from "@/types/Action";
 import type { NetworkInterface } from "@/types/Network";
 import type { StreamSettings } from "@/types/Video";
 
@@ -11,6 +14,7 @@ const SAVE_DELAY_MS = 400;
 // Stream settings, saved by the Rust core with the known hosts
 export const useStreamStore = defineStore("stream", () => {
   const appStore = useAppStore();
+  const message = useAppMessage();
 
   const settings = ref<StreamSettings>();
   const networkInterfaces = ref<NetworkInterface[]>([]);
@@ -53,15 +57,34 @@ export const useStreamStore = defineStore("stream", () => {
     }
   }
 
+  // The commands are the user's own, like the hosts: kept
   function resetAll() {
-    if (appStore.info) {
-      settings.value = structuredClone(toRaw(appStore.info.defaultSettings));
+    if (appStore.info && settings.value) {
+      settings.value = {
+        ...structuredClone(toRaw(appStore.info.defaultSettings)),
+        actions: settings.value.actions,
+      };
     }
   }
 
   function scheduleSave(value: StreamSettings) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => void clientCore.saveStreamSettings(value), SAVE_DELAY_MS);
+  }
+
+  // The command is read from the saved settings: the one being typed is saved first
+  async function testAction(event: ActionEvent, address: string): Promise<ActionResult | null> {
+    try {
+      if (settings.value) {
+        clearTimeout(saveTimer);
+        await clientCore.saveStreamSettings(settings.value);
+      }
+      return await clientCore.testAction(event, address);
+    } catch (error) {
+      const key = isCommandError(error) ? `errors.${error.kind}` : "errors.unknown";
+      message.error(i18n.global.t(key, { address }));
+      return null;
+    }
   }
 
   watch(
@@ -85,5 +108,6 @@ export const useStreamStore = defineStore("stream", () => {
     loadNetworkInterfaces,
     resetFormat,
     resetAll,
+    testAction,
   };
 });

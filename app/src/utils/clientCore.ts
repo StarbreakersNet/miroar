@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { ActionEvent, ActionResult } from "@/types/Action";
 import type { AppInfo, CommandError } from "@/types/App";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStats, HostStatus, TrayTexts } from "@/types/Hosting";
@@ -25,6 +26,8 @@ export const clientCore = {
   removeHost: (address: string) => invoke<HostEntry[]>("remove_host", { address }),
   chooseHostDisplay: (address: string, display: string | null) =>
     invoke<HostEntry[]>("choose_host_display", { address, display }),
+  setHostActionName: (address: string, name: string | null) =>
+    invoke<HostEntry[]>("set_host_action_name", { address, name }),
   discoveredHosts: () => invoke<DiscoveredHost[]>("discovered_hosts"),
   searchHosts: () => invoke<void>("search_hosts"),
   listenDiscoveredHosts: (handler: (hosts: DiscoveredHost[]) => void) =>
@@ -34,6 +37,8 @@ export const clientCore = {
   streamSettings: () => invoke<StreamSettings>("stream_settings"),
   saveStreamSettings: (settings: StreamSettings) =>
     invoke<void>("save_stream_settings", { settings }),
+  testAction: (event: ActionEvent, address: string) =>
+    invoke<ActionResult>("test_action", { event, address }),
   networkInterfaces: () => invoke<NetworkInterface[]>("network_interfaces"),
   connect: (address: string) => invoke<void>("connect", { address }),
   sessionState: () => invoke<SessionState>("session_state"),

@@ -112,6 +112,11 @@ export const useSessionStore = defineStore("session", () => {
         alwaysOnTop: t("streamWindow.menu.alwaysOnTop"),
         resetPosition: t("streamWindow.menu.resetPosition"),
         detailedStats: t("streamWindow.menu.detailedStats"),
+        takeControl: t("streamWindow.menu.takeControl"),
+        takeControlLong: t("settings.actions.title"),
+        actionFailed: t("streamWindow.menu.actionFailed", { code: "{code}" }),
+        actionTimedOut: t("streamWindow.menu.actionTimedOut"),
+        actionNotStarted: t("streamWindow.menu.actionNotStarted"),
         quality: [
           t("streamWindow.menu.quality.good"),
           t("streamWindow.menu.quality.fair"),

@@ -25,7 +25,7 @@ Miroar shows the screen of a **host** (a Windows computer) on a **client** (a Ma
 
 Miroar is for **watching** a screen, not for controlling a computer:
 
-- **Viewing only.** No keyboard, mouse or gamepad input goes from the client to the host. Use the host's own keyboard, mouse and controllers; the client only shows the picture and plays the sound.
+- **Viewing only.** No keyboard, mouse or gamepad input goes from the client to the host. Use the host's own keyboard, mouse and controllers; the client only shows the picture and plays the sound. A tool that shares the keyboard and mouse between machines (Baskul…) can take over with a click on the picture: see [Take control of the host](#take-control-of-the-host).
 - **Protected content shows black.** Video protected by DRM (streaming services, some players and games) is blacked out by Windows when the screen is captured, as in every capture tool. Miroar does not work around it: watch such content directly on the client instead.
 - **One client at a time.** While a client watches the host, another client that tries to connect is told the host is busy.
 - **Local network first.** The host and the client must reach each other directly, on the same network. To watch from elsewhere, connect the client to your home network through a VPN (WireGuard, Tailscale…); Miroar does not cross routers on its own.
@@ -144,8 +144,9 @@ Move the pointer near the top center of the stream: a bar appears over the pictu
 - The red, yellow and green lights, in **No title bar** and **Full screen**: close the window (which stops the stream), put it in the Dock, enter or leave full screen.
 - The dot next to the host's name shows the connection's quality and its latency: **Excellent**, **Fair** or **Poor**.
 - **Statistics** shows or hides the statistics over the picture. **Mute** and the slider set the stream's volume, without changing the client's.
+- **Control**, when a command to take control is set, runs it like a click on the picture (see [Take control of the host](#take-control-of-the-host)).
 - **Reconnect** connects to the host again. **Stop** ends the stream, like closing the window.
-- **More options** (**…**): **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
+- **More options** (**…**): **Take control of the host** (⌘ ↩), when a command is set, **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
 
 The presentation, the statistics and their detail, the volume and **Always on top** chosen here are kept for the next streams, like the settings. In full screen, macOS's menu bar stays hidden so that it does not cover the bar.
 
@@ -184,7 +185,7 @@ The **Settings** page applies to the next stream: stop and watch again to use ne
 
 The line under these settings tells what this client's decoder can handle. If a setting goes beyond it, the app says so and the host lowers the frame rate to fit. **Defaults** restores the default values of this card.
 
-The stream settings are saved as you change them and apply at the next **Watch**: while a stream runs, the page says so. **Reset all**, at the bottom of the page, puts the video stream, the window and the network back to their original values; the added hosts and the language are kept.
+The stream settings are saved as you change them and apply at the next **Watch**: while a stream runs, the page says so. **Reset all**, at the bottom of the page, puts the video stream, the window and the network back to their original values; the added hosts, the commands and the language are kept.
 
 ### Stream window
 
@@ -198,6 +199,25 @@ The stream settings are saved as you change them and apply at the next **Watch**
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
 | **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
+
+### Take control of the host
+
+Miroar sends no keyboard or mouse to the host. It can however run a command when you click the picture, so that a tool that shares the keyboard and mouse (Baskul, a script, Shortcuts…) moves them to the watched host.
+
+| Setting | What it does |
+|---|---|
+| **Trigger on the picture** | **Click** (default): a click on the picture, without ⌘, ⌃, ⌥ or ⇧. **Double-click**, **⌥ click**, or **None**: the picture ignores clicks. The bar's **Control** button and ⌘ ↩ always work. |
+| **Command to take control** | Runs on a click, the **Control** button or ⌘ ↩. Only one at a time, then a one-second pause: repeated clicks don't run it several times. |
+| **Command to give control back** | Runs when the stream ends (stopped, dropped, window closed), if control was taken during it, so the keyboard and mouse never stay on a host you no longer see. During the stream, come back to the client with your tool's shortcut. |
+| **Host names for the commands** | Each host's name for the tool, when it knows the host by another name (with Baskul: the controlled machine's displayed name). Empty: the host's name. |
+| **Other events** | **Stream started** and **Stream stopped**: a command run at the start and the end of each stream. |
+
+**Fill in for Baskul** sets both commands for Baskul: `/Applications/Baskul.app/Contents/MacOS/baskul switch "$MIROAR_HOST_ALIAS"` to take control, `… switch here` to give it back. **Test** runs the command right away with the watched host, otherwise the first host, and shows its result.
+
+- Commands run through your login shell (zsh, with your `PATH`), in the background, and are stopped after 5 seconds. Their output goes to the client logs. When a command fails, a message appears at the top of the stream window, with the first line of its error.
+- The host's details come as environment variables, never pasted into the command: `MIROAR_EVENT`, `MIROAR_TRIGGER`, `MIROAR_HOST_NAME`, `MIROAR_HOST_ALIAS`, `MIROAR_HOST_ID`, `MIROAR_HOST_ADDRESS`, `MIROAR_DISPLAY`, and `MIROAR_X` and `MIROAR_Y`, where the click was in the picture, from 0 to 1 from the top left corner. So a host name cannot run anything. The full list is in the settings.
+- The click doesn't get in the way of the window: it moves by the host's name in the bar and resizes by its edges. Clicks in the bar's area, while connecting, with ⌘, ⌃ or ⇧, or drags, run nothing. To only bring the window forward, click its bar.
+- Only these settings set the commands: neither the host nor the `miroar` command can change them.
 
 ### Network
 

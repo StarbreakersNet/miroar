@@ -20,6 +20,8 @@ export interface HostEntry {
   displays: HostDisplay[];
   // The chosen display, otherwise the last one watched
   display: string | null;
+  // Given to the stream's commands instead of the name; `null`: the name
+  actionName: string | null;
 }
 
 export interface DiscoveredHost {

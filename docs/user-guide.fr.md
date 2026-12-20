@@ -135,7 +135,7 @@ Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout
 - En plein écran, **Échap** quitte le plein écran. Aucune autre touche ne fait rien : les touches ne sont pas envoyées à l'hôte.
 - **Écran** : quand l'hôte a plusieurs écrans, un menu **Écran** apparaît sur la carte de l'hôte (après une première connexion). Choisissez l'écran à regarder ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
 - Pendant le visionnage, une carte de la page Hôtes montre le format reçu, les statistiques et l'**Encodeur de l'hôte**. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.
-- **Statistiques sur le flux** (voir plus bas) affiche les cadences, le débit, la latence et les pertes par-dessus l'image.
+- **Statistiques sur le flux** (voir plus bas) affiche un panneau en haut à gauche de l'image : la qualité de la connexion et sa latence en grand, puis les images, le débit, les pertes et le son. Avec **Statistiques détaillées**, il affiche plutôt toutes les mesures, étape par étape : **Hôte**, **Lien**, **Client** et **Son**. Ce qui demande attention est en orange.
 
 ### Le menu de la fenêtre du flux
 
@@ -145,9 +145,9 @@ Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-d
 - La pastille à côté du nom de l'hôte montre la qualité de la connexion et sa latence : **Excellente**, **Moyenne** ou **Mauvaise**.
 - **Statistiques** affiche ou cache les statistiques sur l'image. **Couper le son** et le curseur règlent le volume du flux, sans toucher à celui du client.
 - **Reconnecter** relance la connexion à l'hôte. **Arrêter** met fin au flux, comme la fermeture de la fenêtre.
-- **Plus d'options** (**…**) : **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, et **Replacer la fenêtre**, qui la remet là où elle s'est ouverte.
+- **Plus d'options** (**…**) : **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
 
-La présentation, les statistiques, le volume et **Toujours au premier plan** choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau.
+La présentation, les statistiques et leur détail, le volume et **Toujours au premier plan** choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau.
 
 ## Commandes pour d'autres applications
 
@@ -194,6 +194,7 @@ Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au p
 | **Position** | **Dernière position** (par défaut) : la fenêtre s'ouvre là où vous l'avez laissée, retenue séparément pour chaque présentation. Avec **Échelle entière** et **1:1**, seule la position est reprise : la taille suit les pixels du flux. **Centre**, **Moitié haute**, **Moitié basse** : la fenêtre est placée là sur l'écran. |
 | **Adaptation de l'image** | **Échelle entière** (par défaut) : chaque pixel de l'hôte devient 1, 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2), bandes noires autour. **Ajuster** : l'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent ; la fenêtre garde les proportions du flux. **Remplir** : l'image couvre toute la fenêtre, les bords qui dépassent sont coupés. **Étirer** : l'image couvre toute la fenêtre en se déformant. **1:1** : un pixel de l'hôte pour un pixel de l'écran, bords coupés si l'image est plus grande que la fenêtre. |
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
+| **Statistiques détaillées** | Désactivé par défaut. Le panneau des statistiques affiche toutes les mesures, de l'hôte au client, au lieu des principales. |
 | **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
 | **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
 
@@ -288,7 +289,7 @@ Changer la **définition** de l'écran de l'hôte, ou activer ou désactiver le 
 
 - Regardez **Images perdues / réparées** dans les statistiques. Des pertes veulent dire que le réseau ne suit pas : baissez le **Débit**, préférez un câble au Wi-Fi, ou vérifiez les câbles et le switch entre les deux. Avec un hôte NVIDIA, une image perdue est réparée par la suivante et l'image ne se fige que quelques millisecondes ; les hôtes AMD et Intel envoient à la place une image clé complète, ce qui peut se voir comme un court à-coup.
 - Une cadence **hôte** basse quand le bureau est immobile est normale : Windows ne produit une image que quand quelque chose change à l'écran.
-- Craquements du son : regardez **Coupures du son** et **Plus longue attente du son** dans les statistiques (aussi sur la ligne du son de la surcouche), et copiez les journaux des deux côtés (page Journaux) quand vous signalez le problème. Une longue attente entre les arrivées désigne l'hôte ou le réseau, une longue attente entre les rendus le client. Pour chaque longue attente entre les arrivées, le journal du client indique l'âge du son et de la dernière image à leur arrivée, ce qui dit si l'hôte a retenu le son ou si tout le flux était en retard ; le journal de l'hôte signale le son lu ou envoyé en retard.
+- Craquements du son : regardez **Coupures du son** et **Plus longue attente du son** dans les statistiques (aussi sous **Son** dans les statistiques détaillées sur le flux : **Manques** et **Écart max**), et copiez les journaux des deux côtés (page Journaux) quand vous signalez le problème. Une longue attente entre les arrivées désigne l'hôte ou le réseau, une longue attente entre les rendus le client. Pour chaque longue attente entre les arrivées, le journal du client indique l'âge du son et de la dernière image à leur arrivée, ce qui dit si l'hôte a retenu le son ou si tout le flux était en retard ; le journal de l'hôte signale le son lu ou envoyé en retard.
 
 ### Appairage
 

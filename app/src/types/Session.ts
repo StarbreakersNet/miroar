@@ -118,6 +118,7 @@ export interface StreamTexts {
   retry: string;
   errors: Record<string, string>;
   menu: StreamMenuTexts;
+  stats: StreamStatsTexts;
 }
 
 export interface StreamMenuTexts {
@@ -137,6 +138,42 @@ export interface StreamMenuTexts {
   borderless: string;
   alwaysOnTop: string;
   resetPosition: string;
+  detailedStats: string;
   /** Good, fair, poor */
   quality: [string, string, string];
+}
+
+export interface StreamStatsTexts {
+  decimalSeparator: string;
+  fps: string;
+  host: string;
+  link: string;
+  client: string;
+  sound: string;
+  frames: string;
+  bitrate: string;
+  latency: string;
+  losses: string;
+  repaired: string;
+  screen: string;
+  encoded: string;
+  encoding: string;
+  sending: string;
+  gpu: string;
+  gpuNormal: string;
+  received: string;
+  decoded: string;
+  shown: string;
+  decoding: string;
+  buffer: string;
+  drift: string;
+  underruns: string;
+  overflows: string;
+  longestGap: string;
+  max: string;
+  output: string;
+  render: string;
+  peak: string;
+  hostHdr: string;
+  hostSdr: string;
 }

@@ -71,10 +71,11 @@ pub enum MenuCommand {
     Mode(WindowMode),
     ToggleAlwaysOnTop,
     ResetPosition,
+    ToggleDetailedStats,
 }
 
 impl MenuCommand {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::Close,
         Self::Minimize,
         Self::ToggleFullscreen,
@@ -89,6 +90,7 @@ impl MenuCommand {
         Self::Mode(WindowMode::Fullscreen),
         Self::ToggleAlwaysOnTop,
         Self::ResetPosition,
+        Self::ToggleDetailedStats,
     ];
 
     fn tag(self) -> NSInteger {
@@ -430,7 +432,7 @@ impl Menu {
         }
         row.setCustomSpacing_afterView(LIGHTS_SPACING, &lights);
 
-        let material = material(mtm, &row);
+        let material = material(mtm, &row, BAR_RADIUS);
         let bar = NSView::new(mtm);
         bar.setWantsLayer(true);
         if let Some(layer) = bar.layer() {
@@ -535,6 +537,10 @@ impl Menu {
         let on_top = &self.texts.always_on_top;
         menu.addItem(&self.item(on_top, "pin", MenuCommand::ToggleAlwaysOnTop, options.is_always_on_top));
         menu.addItem(&self.item(&self.texts.reset_position, "scope", MenuCommand::ResetPosition, false));
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let detailed = &self.texts.detailed_stats;
+        let is_detailed = options.show_stats && options.show_detailed_stats;
+        menu.addItem(&self.item(detailed, "list.bullet.rectangle", MenuCommand::ToggleDetailedStats, is_detailed));
         let below = if self.more.isFlipped() { self.more.bounds().size.height + 4.0 } else { -4.0 };
         set_toggled(&self.more, true);
         menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(0.0, below), Some(&self.more));
@@ -580,14 +586,13 @@ impl Drop for Menu {
     }
 }
 
-/// Liquid Glass where the system has it (macOS 26), a blurred backdrop before. Its top corners
-/// go past the bar, so that only the bottom ones are round.
-fn material(mtm: MainThreadMarker, row: &NSView) -> Retained<NSView> {
+/// Liquid Glass where the system has it (macOS 26), a blurred backdrop before, around `row`.
+pub(super) fn material(mtm: MainThreadMarker, row: &NSView, radius: CGFloat) -> Retained<NSView> {
     if has_glass() {
         let glass = NSGlassEffectView::new(mtm);
         glass.setStyle(NSGlassEffectViewStyle::Clear);
         glass.setTintColor(Some(&NSColor::blackColor().colorWithAlphaComponent(GLASS_DIM)));
-        glass.setCornerRadius(BAR_RADIUS);
+        glass.setCornerRadius(radius);
         let content = NSView::new(mtm);
         content.setAutoresizingMask(
             NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
@@ -602,7 +607,7 @@ fn material(mtm: MainThreadMarker, row: &NSView) -> Retained<NSView> {
         blur.setState(NSVisualEffectState::Active);
         blur.setWantsLayer(true);
         if let Some(layer) = blur.layer() {
-            layer.setCornerRadius(BAR_RADIUS);
+            layer.setCornerRadius(radius);
             layer.setMasksToBounds(true);
         }
         blur.addSubview(row);
@@ -679,7 +684,7 @@ fn handle(
     (handle, dot, quality)
 }
 
-fn symbol_view(mtm: MainThreadMarker, symbol: &str, color: &NSColor) -> Retained<NSImageView> {
+pub(super) fn symbol_view(mtm: MainThreadMarker, symbol: &str, color: &NSColor) -> Retained<NSImageView> {
     let view = NSImageView::new(mtm);
     view.setImage(symbol_image(symbol, "").as_deref());
     view.setContentTintColor(Some(color));
@@ -807,7 +812,7 @@ fn spacer(mtm: MainThreadMarker) -> Retained<NSView> {
     view
 }
 
-fn label(mtm: MainThreadMarker, text: &str, size: CGFloat, color: &NSColor) -> Retained<NSTextField> {
+pub(super) fn label(mtm: MainThreadMarker, text: &str, size: CGFloat, color: &NSColor) -> Retained<NSTextField> {
     let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
     label.setFont(Some(&NSFont::systemFontOfSize(size)));
     label.setTextColor(Some(color));
@@ -818,15 +823,15 @@ fn label(mtm: MainThreadMarker, text: &str, size: CGFloat, color: &NSColor) -> R
     label
 }
 
-fn fix_width(view: &NSView, width: CGFloat) {
+pub(super) fn fix_width(view: &NSView, width: CGFloat) {
     view.widthAnchor().constraintEqualToConstant(width).setActive(true);
 }
 
-fn fix_height(view: &NSView, height: CGFloat) {
+pub(super) fn fix_height(view: &NSView, height: CGFloat) {
     view.heightAnchor().constraintEqualToConstant(height).setActive(true);
 }
 
-fn symbol_image(symbol: &str, description: &str) -> Option<Retained<NSImage>> {
+pub(super) fn symbol_image(symbol: &str, description: &str) -> Option<Retained<NSImage>> {
     NSImage::imageWithSystemSymbolName_accessibilityDescription(
         &NSString::from_str(symbol),
         Some(&NSString::from_str(description)),
@@ -838,13 +843,13 @@ fn nscolor(rgb: u32) -> Retained<NSColor> {
     NSColor::colorWithSRGBRed_green_blue_alpha(channel(16), channel(8), channel(0), 1.0)
 }
 
-fn semibold() -> NSFontWeight {
+pub(super) fn semibold() -> NSFontWeight {
     // SAFETY: an AppKit constant, valid for the whole run.
     unsafe { NSFontWeightSemibold }
 }
 
 /// Animates `view`'s opacity to `alpha`, then runs `done`.
-fn fade(view: &NSView, alpha: CGFloat, done: Option<&block2::DynBlock<dyn Fn()>>) {
+pub(super) fn fade(view: &NSView, alpha: CGFloat, done: Option<&block2::DynBlock<dyn Fn()>>) {
     let view = view.retain();
     let changes = RcBlock::new(move |context: NonNull<NSAnimationContext>| {
         // SAFETY: AppKit hands a valid context for the duration of the call.

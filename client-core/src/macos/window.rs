@@ -25,30 +25,27 @@ use objc2_app_kit::{
     NSWindowDidExitFullScreenNotification, NSWindowDidMoveNotification, NSWindowDidResizeNotification,
     NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillEnterFullScreenNotification,
 };
-use objc2_core_foundation::{CFString, CGFloat, CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGColor;
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSRect, NSString, NSTimer};
-use objc2_quartz_core::{CAAutoresizingMask, CALayer, CAMetalLayer, CATextLayer, CATransaction, kCAFilterNearest};
+use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction, kCAFilterNearest};
 
 use super::audio;
 use super::loader::Loader;
 use super::menu::{Menu, MenuCommand};
 use super::render::{Device, Output, configure_layer};
+use super::stats_view::StatsView;
 use crate::placement::{self, Rect, Screen};
 use crate::platform::{
     ConnectStep, LoaderInfo, OutputError, Scaling, ViewAction, ViewHandler, WindowMode, WindowOptions, WindowPlacement,
 };
-use crate::stats::Quality;
+use crate::stats::{Quality, StreamFormat, StreamStats};
 
 /// The stream has no translatable title: it is the app's name.
 const TITLE: &str = "Miroar";
 const ESCAPE_KEY: u16 = 53;
 const FRAME_NAME_WINDOWED: &str = "MiroarStream.windowed";
 const FRAME_NAME_BORDERLESS: &str = "MiroarStream.borderless";
-const STATS_MARGIN: CGFloat = 8.0;
-const STATS_HEIGHT: CGFloat = 66.0;
-const STATS_WIDTH: CGFloat = 840.0;
-const STATS_FONT_SIZE: CGFloat = 12.0;
 const CURSOR_HIDE_DELAY_S: f64 = 2.5;
 
 #[derive(Default)]
@@ -177,9 +174,6 @@ impl StreamWindow {
         container.setFrame(bounds);
         container.setBackgroundColor(Some(&CGColor::new_srgb(0.0, 0.0, 0.0, 1.0)));
         container.setMasksToBounds(true);
-        let stats = stats_layer(window.backingScaleFactor(), content.size.height);
-        stats.setHidden(!options.show_stats);
-        container.addSublayer(&stats);
 
         let view = NSView::initWithFrame(mtm.alloc(), bounds);
         view.setWantsLayer(true);
@@ -190,6 +184,7 @@ impl StreamWindow {
             NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
         );
         view.addSubview(&video);
+        let stats = StatsView::new(mtm, &view, &info.texts, options);
         let loader = Rc::new(Loader::new(mtm, &view, info, &on_action));
         loader.set_scale(window.backingScaleFactor());
         window.setContentView(Some(&view));
@@ -203,6 +198,7 @@ impl StreamWindow {
         let content_size = window.contentRectForFrameRect(window.frame()).size;
         loader.layout(content_size);
         controls.menu.layout(content_size);
+        controls.stats.layout(content_size);
         log::info!(
             "Stream window frame {:?}, screen {:?} at {}x",
             window.frame(),
@@ -224,6 +220,7 @@ impl StreamWindow {
                 loader.set_scale(window.backingScaleFactor());
                 loader.layout(size);
                 controls.menu.layout(size);
+                controls.stats.layout(size);
             })
         }));
         observers.extend(fullscreen_observers(&window, &controls));
@@ -282,22 +279,10 @@ impl StreamWindow {
         self.loader.hide();
     }
 
-    /// The statistics overlay, shown if the menu says so, and the menu's connection quality.
-    pub fn show_stats(&self, text: &str, quality: Option<Quality>, latency_ms: Option<f64>) {
-        self.controls.menu.show_quality(quality, latency_ms);
-        let stats = &self.controls.stats;
-        let text = NSString::from_str(text);
-        let object: &AnyObject = &text;
-        CATransaction::begin();
-        CATransaction::setDisableActions(true);
-        // SAFETY: a CATextLayer's `string` accepts an NSString.
-        unsafe { stats.setString(Some(object)) };
-        if let Some(parent) = stats.superlayer() {
-            let size = stats.preferredFrameSize();
-            let top = parent.bounds().size.height - STATS_MARGIN;
-            stats.setFrame(CGRect::new(CGPoint::new(STATS_MARGIN, top - size.height), size));
-        }
-        CATransaction::commit();
+    /// The statistics panel, shown if the menu says so, and the menu's connection quality.
+    pub fn show_stats(&self, stats: &StreamStats, stream: &StreamFormat, quality: Option<Quality>) {
+        self.controls.menu.show_quality(quality, stats.network_latency_ms);
+        self.controls.stats.show(stats, stream, quality);
     }
 
     pub fn close(&self) {
@@ -483,26 +468,6 @@ fn level(options: &WindowOptions) -> isize {
     if options.is_always_on_top { NSFloatingWindowLevel } else { NSNormalWindowLevel }
 }
 
-/// Statistics at the top left of the stream, above the image.
-fn stats_layer(scale: CGFloat, height: CGFloat) -> Retained<CATextLayer> {
-    let layer = CATextLayer::new();
-    let frame = CGRect::new(
-        CGPoint::new(STATS_MARGIN, height - STATS_MARGIN - STATS_HEIGHT),
-        CGSize::new(STATS_WIDTH, STATS_HEIGHT),
-    );
-    layer.setFrame(frame);
-    layer.setAutoresizingMask(CAAutoresizingMask::LayerMaxXMargin | CAAutoresizingMask::LayerMinYMargin);
-    layer.setContentsScale(scale);
-    layer.setFontSize(STATS_FONT_SIZE);
-    // SAFETY: a CATextLayer's `font` accepts a font name (CFString).
-    unsafe { layer.setFont(Some(&CFString::from_static_str("Menlo"))) };
-    layer.setForegroundColor(Some(&CGColor::new_srgb(1.0, 1.0, 1.0, 0.95)));
-    let background: &CALayer = &layer;
-    background.setBackgroundColor(Some(&CGColor::new_srgb(0.0, 0.0, 0.0, 0.6)));
-    background.setCornerRadius(4.0);
-    layer
-}
-
 /// Sharp pixels when they are shown whole.
 fn set_filter(layer: &CAMetalLayer, scaling: Scaling) {
     if matches!(scaling, Scaling::Integer | Scaling::Native) {
@@ -609,7 +574,7 @@ struct Controls {
     options: Rc<Cell<WindowOptions>>,
     /// The mode fullscreen goes back to.
     windowed_mode: Cell<WindowMode>,
-    stats: Retained<CATextLayer>,
+    stats: StatsView,
     menu: Menu,
     /// The stream's place when the window opened, where "Reset position" puts it back.
     opening: Cell<NSRect>,
@@ -623,7 +588,7 @@ impl Controls {
         content: &NSView,
         options: &WindowOptions,
         info: &LoaderInfo,
-        stats: Retained<CATextLayer>,
+        stats: StatsView,
         on_action: ViewHandler,
     ) -> Rc<Self> {
         let windowed_mode =
@@ -657,7 +622,11 @@ impl Controls {
             MenuCommand::Mode(mode) => self.set_mode(mode),
             MenuCommand::ToggleStats => {
                 options.show_stats = !options.show_stats;
-                self.stats.setHidden(!options.show_stats);
+                self.change(options, true);
+            }
+            MenuCommand::ToggleDetailedStats => {
+                options.show_detailed_stats = !(options.show_stats && options.show_detailed_stats);
+                options.show_stats = true;
                 self.change(options, true);
             }
             MenuCommand::ToggleMute => {
@@ -685,6 +654,7 @@ impl Controls {
         self.options.set(options);
         audio::set_gain(options.gain());
         self.menu.show_options(&options);
+        self.stats.show_options(&options);
         if is_final {
             (self.on_action)(ViewAction::Changed(options));
         }

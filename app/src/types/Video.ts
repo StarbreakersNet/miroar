@@ -36,6 +36,7 @@ export interface WindowOptions {
   mode: WindowMode;
   placement: WindowPlacement;
   showStats: boolean;
+  showDetailedStats: boolean;
   hdrPeakNits: number;
   scaling: Scaling;
   isAlwaysOnTop: boolean;

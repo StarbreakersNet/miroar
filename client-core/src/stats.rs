@@ -3,8 +3,10 @@
 use std::time::{Duration, Instant};
 
 use miroar_protocol::control::HostStats;
-use miroar_protocol::video::{BitDepth, ChromaSampling, SourceColor, VideoFormat};
+use miroar_protocol::video::{BitDepth, ChromaSampling, Codec, SourceColor, VideoFormat};
 use serde::Serialize;
+
+use crate::platform::StatsTexts;
 
 const WINDOW: Duration = Duration::from_secs(1);
 
@@ -146,68 +148,143 @@ fn milliseconds(us: u32) -> f64 {
     f64::from(us) / 1000.0
 }
 
-/// Overlay lines, from host to client: where the rate drops from one line to the next, that step is stuck.
-pub fn overlay_text(stats: &StreamStats) -> String {
-    let mut lines = Vec::new();
+/// One line of the statistics panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatsRow {
+    pub label: String,
+    pub value: String,
+    /// Something went wrong: shown in orange.
+    pub is_warning: bool,
+}
+
+/// A step of the stream, in the detailed panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatsSection {
+    pub title: String,
+    pub rows: Vec<StatsRow>,
+}
+
+/// The statistics panel over the stream, in the user's language.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StatsPanel {
+    /// The latency of the last second, with its unit; empty before the first one.
+    pub latency: String,
+    pub format: String,
+    pub detailed_format: String,
+    pub rows: Vec<StatsRow>,
+    /// From host to client: where the rate drops from one step to the next, that step is stuck.
+    pub sections: Vec<StatsSection>,
+}
+
+/// What the stream is: its format, and the host display's color.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StreamFormat {
+    pub format: VideoFormat,
+    pub color: Option<SourceColor>,
+    pub hdr_peak_nits: u16,
+}
+
+pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsTexts) -> StatsPanel {
+    let number = |value: f64, digits: usize| decimal(value, digits, texts);
+    let fps = |value: f64| format!("{value:.0} {}", texts.fps);
+    let ms = |value: f64| format!("{} ms", number(value, 1));
+    let count = |label: &str, value: u64| row(label, value.to_string(), value > 0);
+
+    let mut frames = fps(stats.presented_fps.unwrap_or(stats.fps));
+    if let Some(hz) = stats.display_hz {
+        frames = format!("{frames} · {hz} Hz");
+    }
+    let bitrate = format!("{:.0} Mbit/s", stats.bitrate_mbps);
+    let mut rows = vec![
+        row(&texts.frames, frames, false),
+        row(&texts.bitrate, bitrate.clone(), false),
+        count(&texts.losses, stats.frames_lost),
+    ];
+    if let Some(audio) = &stats.audio {
+        rows.push(row(&texts.sound, format!("{:.0} ms", audio.buffer_ms), audio.glitches() > 0));
+    }
+
+    let mut sections = Vec::new();
     if let Some(host) = &stats.host {
-        let mut parts = Vec::new();
+        let mut rows = Vec::new();
         if let Some(screen) = host.screen_fps {
-            parts.push(format!("écran {screen}"));
+            rows.push(row(&texts.screen, fps(f64::from(screen)), false));
         }
-        parts.push(format!("encodé {} i/s", host.encoded_fps));
-        let (average, max) = (milliseconds(host.encode_us), milliseconds(host.encode_us_max));
-        parts.push(format!("encodage {average:.1} ms (max {max:.1})"));
-        parts.push(format!("envoi {:.1} ms", milliseconds(host.send_us)));
+        rows.push(row(&texts.encoded, fps(f64::from(host.encoded_fps)), false));
+        let encoding = format!(
+            "{} · {} {}",
+            ms(milliseconds(host.encode_us)),
+            texts.max,
+            number(milliseconds(host.encode_us_max), 1)
+        );
+        rows.push(row(&texts.encoding, encoding, false));
+        rows.push(row(&texts.sending, ms(milliseconds(host.send_us)), false));
         if let (Some(average), Some(max)) = (host.qp_average, host.qp_max) {
-            parts.push(format!("QP {average} (max {max})"));
+            rows.push(row("QP", format!("{average} · {} {max}", texts.max), false));
         }
         if !host.has_gpu_priority {
-            parts.push("priorité GPU normale".to_owned());
+            rows.push(row(&texts.gpu, texts.gpu_normal.clone(), true));
         }
-        lines.push(format!("Hôte   {}", parts.join(" · ")));
+        sections.push(StatsSection { title: texts.host.clone(), rows });
     }
-    let mut client = vec![format!("reçu {:.0}", stats.fps)];
+
+    let mut link = vec![row(&texts.bitrate, bitrate, false)];
+    if let Some(latency) = stats.network_latency_ms {
+        link.push(row(&texts.latency, ms(latency), false));
+    }
+    link.push(count(&texts.losses, stats.frames_lost));
+    link.push(row(&texts.repaired, stats.frames_recovered.to_string(), false));
+    sections.push(StatsSection { title: texts.link.clone(), rows: link });
+
+    let mut client = vec![row(&texts.received, fps(stats.fps), false)];
     if let Some(decoded) = stats.decoded_fps {
-        client.push(format!("décodé {decoded:.0}"));
+        client.push(row(&texts.decoded, fps(decoded), false));
     }
     if let Some(presented) = stats.presented_fps {
-        client.push(format!("affiché {presented:.0}"));
+        client.push(row(&texts.shown, fps(presented), false));
     }
-    let mut client = vec![format!("{} i/s", client.join(" · "))];
     if let Some(hz) = stats.display_hz {
-        client.push(format!("écran {hz} Hz"));
+        client.push(row(&texts.screen, format!("{hz} Hz"), false));
     }
     if let Some(decode) = stats.decode_ms {
-        client.push(format!("déc. {decode:.1} ms"));
+        client.push(row(&texts.decoding, ms(decode), false));
     }
-    lines.push(format!("Client {}", client.join(" · ")));
-    let mut network = vec![format!("{:.0} Mbit/s", stats.bitrate_mbps)];
-    if let Some(latency) = stats.network_latency_ms {
-        network.push(format!("{latency:.1} ms"));
-    }
-    network.push(format!("pertes {}", stats.frames_lost));
-    lines.push(format!("Lien   {}", network.join(" · ")));
+    sections.push(StatsSection { title: texts.client.clone(), rows: client });
+
     if let Some(audio) = &stats.audio {
-        lines.push(format!("Son    {}", audio_text(audio)));
+        sections.push(StatsSection { title: texts.sound.clone(), rows: audio_rows(audio, texts) });
     }
-    lines.join("\n")
+
+    StatsPanel {
+        latency: stats.network_latency_ms.map(ms).unwrap_or_default(),
+        format: format_text(stream, false, texts),
+        detailed_format: format_text(stream, true, texts),
+        rows,
+        sections,
+    }
 }
 
-fn audio_text(audio: &AudioStats) -> String {
-    let output = audio.output_ms.map(|output| format!(" (+{output:.0} sortie)")).unwrap_or_default();
-    let mut parts = vec![
-        format!("{:.0} ms{output}", audio.buffer_ms),
-        format!("{:+.0} ppm", audio.drift_ppm),
-        format!("manques {} · trop-pleins {} · pertes {}", audio.underruns, audio.overflows, audio.packets_lost),
+fn audio_rows(audio: &AudioStats, texts: &StatsTexts) -> Vec<StatsRow> {
+    let mut buffer = format!("{:.0} ms", audio.buffer_ms);
+    if let Some(output) = audio.output_ms {
+        buffer = format!("{buffer} · +{output:.0} {}", texts.output);
+    }
+    let mut rows = vec![
+        row(&texts.buffer, buffer, false),
+        row(&texts.drift, format!("{:+.0} ppm", audio.drift_ppm), false),
+        row(&texts.underruns, audio.underruns.to_string(), audio.underruns > 0),
+        row(&texts.overflows, audio.overflows.to_string(), audio.overflows > 0),
+        row(&texts.losses, audio.packets_lost.to_string(), audio.packets_lost > 0),
     ];
     if let (Some(arrival), Some(render)) = (audio.arrival_gap_ms, audio.render_gap_ms) {
-        parts.push(format!("écart max arrivée {arrival:.0} ms · rendu {render:.0} ms"));
+        rows.push(row(&texts.longest_gap, format!("{arrival:.0} ms · {} {render:.0} ms", texts.render), false));
     }
-    parts.join(" · ")
+    rows
 }
 
-/// Last overlay line: what is shown, and the state of the host's display.
-pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>, hdr_peak_nits: u16) -> String {
+/// The stream's format; in detail, the signal and the state of the host's display.
+fn format_text(stream: &StreamFormat, is_detailed: bool, texts: &StatsTexts) -> String {
+    let format = &stream.format;
     let chroma = match format.chroma {
         ChromaSampling::Yuv444 => "4:4:4",
         ChromaSampling::Yuv420 => "4:2:0",
@@ -216,24 +293,48 @@ pub fn color_text(format: &VideoFormat, color: Option<&SourceColor>, hdr_peak_ni
         BitDepth::Eight => 8,
         BitDepth::Ten => 10,
     };
-    let signal = if format.hdr { "HDR10 PQ BT.2020" } else { "SDR sRGB BT.709" };
-    let mut parts = vec![format!("{signal} {chroma} {bits} bits")];
-    if format.hdr {
-        parts.push(format!("crête annoncée {hdr_peak_nits} nits"));
+    let signal = match (format.hdr, is_detailed) {
+        (true, true) => "HDR10 PQ BT.2020",
+        (true, false) => "HDR10",
+        (false, true) => "SDR sRGB BT.709",
+        (false, false) => "SDR",
+    };
+    let codec = match format.codec {
+        Codec::Hevc => "HEVC",
+    };
+    let mut parts = vec![codec.to_owned(), chroma.to_owned(), format!("{bits} bits"), signal.to_owned()];
+    if !format.resolution.is_native() {
+        parts.push(format!("{} × {}", format.resolution.width, format.resolution.height));
     }
-    if let Some(color) = color {
-        let capture = if color.is_hdr_capture { "HDR" } else { "8 bits" };
+    if !is_detailed {
+        return parts.join(" · ");
+    }
+    if format.hdr {
+        parts.push(texts.peak.replace("{nits}", &stream.hdr_peak_nits.to_string()));
+    }
+    if let Some(color) = &stream.color {
         parts.push(if color.is_hdr_display {
-            format!("hôte en HDR, capture {capture}, blanc SDR {} nits", color.sdr_white_nits)
+            let capture = if color.is_hdr_capture { "HDR" } else { "8 bits" };
+            texts.host_hdr.replace("{capture}", capture).replace("{nits}", &color.sdr_white_nits.to_string())
         } else {
-            "hôte en SDR".to_owned()
+            texts.host_sdr.clone()
         });
     }
     parts.join(" · ")
 }
 
+fn row(label: &str, value: String, is_warning: bool) -> StatsRow {
+    StatsRow { label: label.to_owned(), value, is_warning }
+}
+
+fn decimal(value: f64, digits: usize, texts: &StatsTexts) -> String {
+    format!("{value:.digits$}").replace('.', &texts.decimal_separator)
+}
+
 #[cfg(test)]
 mod tests {
+    use miroar_protocol::video::Resolution;
+
     use super::*;
 
     #[test]
@@ -268,11 +369,44 @@ mod tests {
         assert_eq!(window.take(start + Duration::from_secs(2)).unwrap().fps, 0.0);
     }
 
+    fn values(rows: &[StatsRow]) -> Vec<(&str, &str, bool)> {
+        rows.iter().map(|row| (row.label.as_str(), row.value.as_str(), row.is_warning)).collect()
+    }
+
+    fn stream() -> StreamFormat {
+        StreamFormat { format: VideoFormat::default(), color: None, hdr_peak_nits: 1000 }
+    }
+
     #[test]
-    fn overlay_follows_the_frames_from_pc_to_mac() {
-        let stats =
-            StreamStats { fps: 164.6, bitrate_mbps: 498.2, network_latency_ms: Some(4.25), ..Default::default() };
-        assert_eq!(overlay_text(&stats), "Client reçu 165 i/s\nLien   498 Mbit/s · 4.2 ms · pertes 0");
+    fn panel_shows_the_main_figures_then_each_step() {
+        let stats = StreamStats {
+            fps: 164.6,
+            bitrate_mbps: 498.2,
+            network_latency_ms: Some(4.25),
+            frames_recovered: 3,
+            ..Default::default()
+        };
+        let panel = stats_panel(&stats, &stream(), &StatsTexts::default());
+        assert_eq!(panel.latency, "4.2 ms");
+        assert_eq!(
+            values(&panel.rows),
+            [("Frames", "165 fps", false), ("Bitrate", "498 Mbit/s", false), ("Lost", "0", false)]
+        );
+        let titles: Vec<_> = panel.sections.iter().map(|section| section.title.as_str()).collect();
+        assert_eq!(titles, ["Link", "Client"]);
+        assert_eq!(
+            values(&panel.sections[0].rows),
+            [
+                ("Bitrate", "498 Mbit/s", false),
+                ("Latency", "4.2 ms", false),
+                ("Lost", "0", false),
+                ("Repaired", "3", false)
+            ]
+        );
+    }
+
+    #[test]
+    fn panel_follows_the_frames_from_host_to_client() {
         let host = HostStats {
             screen_fps: Some(165),
             encoded_fps: 120,
@@ -283,58 +417,86 @@ mod tests {
             qp_max: Some(21),
             has_gpu_priority: false,
         };
-        let full = StreamStats {
+        let stats = StreamStats {
             fps: 119.6,
             decoded_fps: Some(119.6),
             presented_fps: Some(118.9),
             display_hz: Some(165),
             decode_ms: Some(2.14),
+            frames_lost: 2,
             host: Some(host),
-            ..stats
+            ..Default::default()
         };
+        let texts = StatsTexts { decimal_separator: ",".to_owned(), ..StatsTexts::default() };
+        let panel = stats_panel(&stats, &stream(), &texts);
+        assert_eq!(values(&panel.rows)[..1], [("Frames", "119 fps · 165 Hz", false)]);
+        assert_eq!(values(&panel.rows)[2], ("Lost", "2", true));
         assert_eq!(
-            overlay_text(&full),
-            "Hôte   écran 165 · encodé 120 i/s · encodage 6.8 ms (max 9.1) · envoi 2.1 ms · QP 14 (max 21) · priorité GPU normale\n\
-             Client reçu 120 · décodé 120 · affiché 119 i/s · écran 165 Hz · déc. 2.1 ms\n\
-             Lien   498 Mbit/s · 4.2 ms · pertes 0"
+            values(&panel.sections[0].rows),
+            [
+                ("Display", "165 fps", false),
+                ("Encoded", "120 fps", false),
+                ("Encoding", "6,8 ms · max 9,1", false),
+                ("Sending", "2,1 ms", false),
+                ("QP", "14 · max 21", false),
+                ("GPU", "normal priority", true),
+            ]
+        );
+        assert_eq!(
+            values(&panel.sections[2].rows),
+            [
+                ("Received", "120 fps", false),
+                ("Decoded", "120 fps", false),
+                ("Shown", "119 fps", false),
+                ("Display", "165 Hz", false),
+                ("Decoding", "2,1 ms", false),
+            ]
         );
     }
 
     #[test]
-    fn color_line_describes_signal_and_pc_display() {
-        let color = SourceColor { is_hdr_display: true, is_hdr_capture: true, sdr_white_nits: 240 };
-        let hdr = VideoFormat { hdr: true, ..VideoFormat::default() };
-        assert_eq!(
-            color_text(&hdr, Some(&color), 1000),
-            "HDR10 PQ BT.2020 4:4:4 10 bits · crête annoncée 1000 nits · hôte en HDR, capture HDR, blanc SDR 240 nits"
-        );
-        assert_eq!(color_text(&VideoFormat::default(), None, 1000), "SDR sRGB BT.709 4:4:4 10 bits");
-    }
-
-    #[test]
-    fn overlay_shows_audio_on_its_own_line() {
-        let audio =
-            AudioStats { buffer_ms: 25.4, drift_ppm: -42.4, underruns: 1, packets_lost: 2, ..Default::default() };
-        let stats = StreamStats { fps: 60.0, audio: Some(audio), ..Default::default() };
-        assert_eq!(
-            overlay_text(&stats),
-            "Client reçu 60 i/s\nLien   0 Mbit/s · pertes 0\nSon    25 ms · -42 ppm · manques 1 · trop-pleins 0 · pertes 2"
-        );
-    }
-
-    #[test]
-    fn audio_line_adds_the_output_latency_and_the_gaps_when_known() {
+    fn panel_adds_the_sound_with_its_glitches() {
         let audio = AudioStats {
             buffer_ms: 17.6,
             drift_ppm: 12.0,
+            underruns: 1,
             output_ms: Some(9.2),
             arrival_gap_ms: Some(16.4),
             render_gap_ms: Some(10.7),
             ..Default::default()
         };
+        let stats = StreamStats { fps: 60.0, audio: Some(audio), ..Default::default() };
+        let panel = stats_panel(&stats, &stream(), &StatsTexts::default());
+        assert_eq!(panel.rows.last().map(|row| (row.value.as_str(), row.is_warning)), Some(("18 ms", true)));
+        let sound = panel.sections.last().unwrap();
+        assert_eq!(sound.title, "Sound");
         assert_eq!(
-            audio_text(&audio),
-            "18 ms (+9 sortie) · +12 ppm · manques 0 · trop-pleins 0 · pertes 0 · écart max arrivée 16 ms · rendu 11 ms"
+            values(&sound.rows),
+            [
+                ("Buffer", "18 ms · +9 output", false),
+                ("Drift", "+12 ppm", false),
+                ("Dropouts", "1", true),
+                ("Overflows", "0", false),
+                ("Lost", "0", false),
+                ("Longest wait", "16 ms · render 11 ms", false),
+            ]
         );
+    }
+
+    #[test]
+    fn format_describes_the_signal_and_in_detail_the_host_display() {
+        let color = SourceColor { is_hdr_display: true, is_hdr_capture: true, sdr_white_nits: 240 };
+        let format =
+            VideoFormat { hdr: true, resolution: Resolution { width: 3840, height: 1080 }, ..VideoFormat::default() };
+        let hdr = StreamFormat { format, color: Some(color), hdr_peak_nits: 1000 };
+        let panel = stats_panel(&StreamStats::default(), &hdr, &StatsTexts::default());
+        assert_eq!(panel.format, "HEVC · 4:4:4 · 10 bits · HDR10 · 3840 × 1080");
+        assert_eq!(
+            panel.detailed_format,
+            "HEVC · 4:4:4 · 10 bits · HDR10 PQ BT.2020 · 3840 × 1080 · 1000 nits peak · host in HDR, HDR capture, SDR white 240 nits"
+        );
+        let sdr = stats_panel(&StreamStats::default(), &stream(), &StatsTexts::default());
+        assert_eq!(sdr.latency, "");
+        assert_eq!(sdr.detailed_format, "HEVC · 4:4:4 · 10 bits · SDR sRGB BT.709");
     }
 }

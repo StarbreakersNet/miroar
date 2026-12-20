@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-20
+
 ### Fixed
 
 - The detailed statistics keep their columns in place from one second to the next, and the format line is no longer cut off

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-20
+
 ### Fixed
 
 - The stream window's menu and statistics panel use macOS's regular glass again, easier to read over bright pictures than the clear glass of 0.5.2

@@ -3,6 +3,7 @@
 //! Everything here runs on the main thread.
 
 use std::cell::Cell;
+use std::ptr;
 
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -20,7 +21,7 @@ use crate::stats::{Quality, StatsRow, StatsSection, StreamFormat, StreamStats, s
 
 const MARGIN: CGFloat = 12.0;
 const RADIUS: CGFloat = 16.0;
-const PADDING_X: CGFloat = 14.0;
+const PADDING_X: CGFloat = 16.0;
 const PADDING_Y: CGFloat = 12.0;
 const DOT: CGFloat = 8.0;
 const NAME_SIZE: CGFloat = 13.0;
@@ -29,7 +30,7 @@ const TEXT_SIZE: CGFloat = 12.0;
 const SMALL_SIZE: CGFloat = 11.0;
 const ROW_SPACING: CGFloat = 3.0;
 const COLUMN_SPACING: CGFloat = 16.0;
-const SECTION_SPACING: CGFloat = 12.0;
+const SECTION_SPACING: CGFloat = 14.0;
 const SECTION_COLUMNS: usize = 2;
 
 pub struct StatsView {
@@ -41,6 +42,8 @@ pub struct StatsView {
     is_detailed: Cell<bool>,
     has_figures: Cell<bool>,
     content_size: Cell<CGSize>,
+    /// The panel only widens while the stream plays, so that it does not shift with its figures.
+    width: Cell<CGFloat>,
 }
 
 impl StatsView {
@@ -48,7 +51,7 @@ impl StatsView {
     pub fn new(mtm: MainThreadMarker, parent: &NSView, texts: &LoaderTexts, options: &WindowOptions) -> Self {
         let content = NSStackView::new(mtm);
         content.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        content.setAlignment(NSLayoutAttribute::Width);
+        content.setAlignment(NSLayoutAttribute::Leading);
         content.setSpacing(8.0);
         content.setEdgeInsets(NSEdgeInsets { top: PADDING_Y, left: PADDING_X, bottom: PADDING_Y, right: PADDING_X });
         let material = material(mtm, &content, RADIUS);
@@ -66,6 +69,7 @@ impl StatsView {
             is_detailed: Cell::new(false),
             has_figures: Cell::new(false),
             content_size: Cell::new(parent.bounds().size),
+            width: Cell::new(0.0),
         };
         view.show_options(options);
         view
@@ -79,8 +83,10 @@ impl StatsView {
     }
 
     pub fn show_options(&self, options: &WindowOptions) {
+        if self.is_detailed.replace(options.show_detailed_stats) != options.show_detailed_stats {
+            self.width.set(0.0);
+        }
         self.is_shown.set(options.show_stats);
-        self.is_detailed.set(options.show_detailed_stats);
         self.fade();
     }
 
@@ -98,7 +104,8 @@ impl StatsView {
             Some(Quality::Poor) => NSColor::systemRedColor(),
             None => NSColor::tertiaryLabelColor(),
         };
-        let views: Vec<Retained<NSView>> = if self.is_detailed.get() {
+        let is_detailed = self.is_detailed.get();
+        let views: Vec<Retained<NSView>> = if is_detailed {
             let headline = [name, panel.latency.as_str()].into_iter().filter(|part| !part.is_empty());
             vec![
                 header(mtm, &dot_color, &headline.collect::<Vec<_>>().join(" · "), None),
@@ -117,16 +124,31 @@ impl StatsView {
         for view in &views {
             self.content.addView_inGravity(view, NSStackViewGravity::Top);
         }
-        self.fit();
+        self.fit(&views, is_detailed);
         self.has_figures.set(true);
         self.fade();
     }
 
-    fn fit(&self) {
-        let size = self.content.fittingSize();
-        let size = CGSize::new(size.width.ceil(), size.height.ceil());
-        self.content.setFrame(CGRect::new(CGPoint::ZERO, size));
-        self.material.setFrameSize(size);
+    /// Sizes the panel to its content, then stretches what sits above the steps to its width, so
+    /// that the figures line up on its right edge.
+    fn fit(&self, views: &[Retained<NSView>], is_detailed: bool) {
+        let fitting = self.content.fittingSize();
+        let width = fitting.width.ceil().max(self.width.get());
+        self.width.set(width);
+        let bounds = CGRect::new(CGPoint::ZERO, CGSize::new(width, fitting.height.ceil()));
+        self.material.setFrameSize(bounds.size);
+        // SAFETY: the content's superview, read on the main thread while the panel holds it.
+        let holder = unsafe { self.content.superview() };
+        if let Some(holder) = holder.filter(|holder| !ptr::eq::<NSView>(&**holder, &*self.material)) {
+            holder.setFrame(bounds);
+        }
+        self.content.setFrame(bounds);
+        let inner = width - 2.0 * PADDING_X;
+        let stretched = if is_detailed { &views[..3] } else { views };
+        for view in stretched {
+            view.widthAnchor().constraintEqualToConstant(inner).setActive(true);
+        }
+        self.content.layoutSubtreeIfNeeded();
         self.layout(self.content_size.get());
     }
 
@@ -174,24 +196,25 @@ fn header(mtm: MainThreadMarker, dot_color: &NSColor, title: &str, latency: Opti
     Retained::into_super(row)
 }
 
-/// Labels on the left, figures on the right.
+/// Labels on the left, figures on the right edge, whatever the list's width.
 fn rows(mtm: MainThreadMarker, rows: &[StatsRow]) -> Retained<NSView> {
-    let cells: Vec<Retained<NSArray<NSView>>> = rows
-        .iter()
-        .map(|row| {
-            let name = label(mtm, &row.label, TEXT_SIZE, &NSColor::secondaryLabelColor());
-            let color = if row.is_warning { NSColor::systemOrangeColor() } else { NSColor::labelColor() };
-            let value = figure(mtm, &row.value, TEXT_SIZE, medium(), &color);
-            NSArray::from_retained_slice(&[Retained::into_super(Retained::into_super(name)), value])
-        })
-        .collect();
-    let grid = NSGridView::gridViewWithViews(&NSArray::from_retained_slice(&cells), mtm);
-    grid.setRowSpacing(ROW_SPACING);
-    grid.setColumnSpacing(COLUMN_SPACING);
-    if grid.numberOfColumns() > 1 {
-        grid.columnAtIndex(1).setXPlacement(NSGridCellPlacement::Trailing);
+    let list = NSStackView::new(mtm);
+    list.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    list.setAlignment(NSLayoutAttribute::Leading);
+    list.setSpacing(ROW_SPACING);
+    for row in rows {
+        let name = label(mtm, &row.label, TEXT_SIZE, &NSColor::secondaryLabelColor());
+        let color = if row.is_warning { NSColor::systemOrangeColor() } else { NSColor::labelColor() };
+        let value = figure(mtm, &row.value, TEXT_SIZE, medium(), &color);
+        let line = NSStackView::new(mtm);
+        line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+        line.setSpacing(COLUMN_SPACING);
+        line.addView_inGravity(&name, NSStackViewGravity::Leading);
+        line.addView_inGravity(&value, NSStackViewGravity::Trailing);
+        list.addView_inGravity(&line, NSStackViewGravity::Top);
+        line.widthAnchor().constraintEqualToAnchor(&list.widthAnchor()).setActive(true);
     }
-    Retained::into_super(grid)
+    Retained::into_super(list)
 }
 
 /// The stream's steps, two by two, each with its title over its rows.
@@ -216,10 +239,12 @@ fn section_view(mtm: MainThreadMarker, section: &StatsSection) -> Retained<NSVie
     title.setFont(Some(&NSFont::systemFontOfSize_weight(SMALL_SIZE, semibold())));
     let stack = NSStackView::new(mtm);
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::Width);
+    stack.setAlignment(NSLayoutAttribute::Leading);
     stack.setSpacing(5.0);
+    let list = rows(mtm, &section.rows);
     stack.addView_inGravity(&title, NSStackViewGravity::Top);
-    stack.addView_inGravity(&rows(mtm, &section.rows), NSStackViewGravity::Top);
+    stack.addView_inGravity(&list, NSStackViewGravity::Top);
+    list.widthAnchor().constraintEqualToAnchor(&stack.widthAnchor()).setActive(true);
     Retained::into_super(stack)
 }
 

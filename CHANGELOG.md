@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The stream window's menu and statistics panel use macOS's regular glass again, easier to read over bright pictures than the clear glass of 0.5.2
+- The detailed statistics no longer shift or overflow the panel, which keeps its width while the figures change
+- More room around the statistics and between the volume slider and its value
+
 ## [0.5.2] - 2026-12-20
 
 ### Added

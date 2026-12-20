@@ -41,7 +41,8 @@ const HANDLE_PADDING: CGFloat = 10.0;
 const DOT: CGFloat = 8.0;
 const QUALITY_WIDTH: CGFloat = 124.0;
 const SLIDER_WIDTH: CGFloat = 96.0;
-const VOLUME_LABEL_WIDTH: CGFloat = 40.0;
+const VOLUME_LABEL_WIDTH: CGFloat = 44.0;
+const VOLUME_SPACING: CGFloat = 10.0;
 const DIVIDER_HEIGHT: CGFloat = 18.0;
 const NAME_SIZE: CGFloat = 13.0;
 const DETAIL_SIZE: CGFloat = 12.0;
@@ -51,8 +52,6 @@ const FADE_S: f64 = 0.15;
 /// Miroar's accent, on what is turned on.
 const DAWN_LIGHT: u32 = 0xF9A8D4;
 const TOGGLED_ALPHA: CGFloat = 0.22;
-/// Clear glass lets the stream through: a slight dimming keeps the labels readable over bright images.
-const GLASS_DIM: CGFloat = 0.18;
 
 /// What a control of the menu asks for: its tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -431,6 +430,7 @@ impl Menu {
             row.addView_inGravity(view, NSStackViewGravity::Leading);
         }
         row.setCustomSpacing_afterView(LIGHTS_SPACING, &lights);
+        row.setCustomSpacing_afterView(VOLUME_SPACING, &slider);
 
         let material = material(mtm, &row, BAR_RADIUS);
         let bar = NSView::new(mtm);
@@ -590,8 +590,7 @@ impl Drop for Menu {
 pub(super) fn material(mtm: MainThreadMarker, row: &NSView, radius: CGFloat) -> Retained<NSView> {
     if has_glass() {
         let glass = NSGlassEffectView::new(mtm);
-        glass.setStyle(NSGlassEffectViewStyle::Clear);
-        glass.setTintColor(Some(&NSColor::blackColor().colorWithAlphaComponent(GLASS_DIM)));
+        glass.setStyle(NSGlassEffectViewStyle::Regular);
         glass.setCornerRadius(radius);
         let content = NSView::new(mtm);
         content.setAutoresizingMask(

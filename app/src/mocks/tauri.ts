@@ -272,6 +272,8 @@ async function openSession(address: string): Promise<ConnectedInfo> {
         networkLatencyMs: 0.8 + Math.random() * 0.4,
         transferMs: 0.4 + Math.random() * 0.1,
         decodeMs: 2.1 + Math.random() * 0.3,
+        displayMs: 5.5 + Math.random() * 1.5,
+        totalLatencyMs: 14 + Math.random() * 2,
         rttMs: 0.3 + Math.random() * 0.1,
         host: {
           screenFps: 165,

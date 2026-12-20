@@ -29,11 +29,23 @@ pub struct StreamStats {
     pub network_latency_ms: Option<f64>,
     /// From a frame's first datagram to the one that completes it: its time on the wire.
     pub transfer_ms: Option<f64>,
+    /// From the frame received to the frame decoded.
     pub decode_ms: Option<f64>,
+    /// From the frame decoded to the frame on the client's screen.
+    pub display_ms: Option<f64>,
+    /// From the image shown on the host to the same image on the client's screen (synced clocks).
+    pub total_latency_ms: Option<f64>,
     pub rtt_ms: Option<f64>,
     /// The host over the last second: display rate, encoding, sending.
     pub host: Option<HostStats>,
     pub audio: Option<AudioStats>,
+}
+
+impl StreamStats {
+    /// The latency the user sees: up to the client's screen, else up to the frame received.
+    pub fn headline_latency_ms(&self) -> Option<f64> {
+        self.total_latency_ms.or(self.network_latency_ms)
+    }
 }
 
 /// Audio state on the client; counters run since the stream started.
@@ -294,6 +306,9 @@ pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsText
     if let Some(decode) = stats.decode_ms {
         client.push(row(&texts.decoding, ms(decode), false));
     }
+    if let Some(display) = stats.display_ms {
+        client.push(row(&texts.displaying, ms(display), false));
+    }
     sections.push(StatsSection { title: texts.client.clone(), rows: client });
 
     if let Some(audio) = &stats.audio {
@@ -301,7 +316,7 @@ pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsText
     }
 
     StatsPanel {
-        latency: stats.network_latency_ms.map(ms).unwrap_or_default(),
+        latency: stats.headline_latency_ms().map(ms).unwrap_or_default(),
         format: format_text(stream, false, texts),
         detailed_format: format_text(stream, true, texts),
         rows,
@@ -463,7 +478,7 @@ mod tests {
             values(&panel.sections[0].rows),
             [
                 ("Bitrate", "498 Mbit/s", false),
-                ("Latency", "4.2 ms", false),
+                ("Received after", "4.2 ms", false),
                 ("Transfer", "1.4 ms", false),
                 ("Round trip", "0.4 ms", false),
                 ("Lost", "0", false),
@@ -490,12 +505,16 @@ mod tests {
             presented_fps: Some(118.9),
             display_hz: Some(165),
             decode_ms: Some(2.14),
+            display_ms: Some(6.38),
+            total_latency_ms: Some(15.2),
+            network_latency_ms: Some(6.9),
             frames_lost: 2,
             host: Some(host),
             ..Default::default()
         };
         let texts = StatsTexts { decimal_separator: ",".to_owned(), ..StatsTexts::default() };
         let panel = stats_panel(&stats, &stream(), &texts);
+        assert_eq!(panel.latency, "15,2 ms", "up to the client's screen");
         assert_eq!(values(&panel.rows)[..1], [("Frames", "119 fps · 165 Hz", false)]);
         assert_eq!(values(&panel.rows)[2], ("Lost", "2", true));
         assert_eq!(
@@ -517,6 +536,7 @@ mod tests {
                 ("Shown", "119 fps", false),
                 ("Display", "165 Hz", false),
                 ("Decoding", "2,1 ms", false),
+                ("To screen", "6,4 ms", false),
             ]
         );
     }

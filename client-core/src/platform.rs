@@ -158,12 +158,25 @@ impl fmt::Display for OutputError {
 
 impl std::error::Error for OutputError {}
 
+/// When a frame reached the client, on the client clock (`now_us`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FrameTimes {
+    /// When the host showed the image; `None` until the clocks are synced.
+    pub host_shown_us: Option<u64>,
+    /// When its last datagram arrived.
+    pub received_us: u64,
+}
+
 /// What the video output did since the last reading.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct OutputCounts {
     pub decoded: u64,
-    /// Average decode time.
+    /// Average time from the frame received to the frame decoded.
     pub decode_ms: Option<f64>,
+    /// Average time from the frame decoded to the frame on the client's screen.
+    pub display_ms: Option<f64>,
+    /// Average time from the image shown on the host to the same image on the client's screen.
+    pub total_latency_ms: Option<f64>,
     pub presented: u64,
     /// Maximum refresh rate of the display showing the stream.
     pub display_hz: Option<u32>,
@@ -172,7 +185,7 @@ pub struct OutputCounts {
 /// Decoding and display. Called from the receive thread, which also carries the sound: `submit`
 /// returns at once, and may report a decoder failure one frame late.
 pub trait VideoOutput: Send {
-    fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError>;
+    fn submit(&mut self, frame: CompleteFrame, times: FrameTimes) -> Result<(), OutputError>;
 
     /// `None` if the system counts nothing.
     fn take_counts(&mut self) -> Option<OutputCounts> {
@@ -317,6 +330,8 @@ pub struct StatsTexts {
     pub decoded: String,
     pub shown: String,
     pub decoding: String,
+    /// From the frame decoded to the frame on screen.
+    pub displaying: String,
     pub buffer: String,
     pub drift: String,
     pub underruns: String,
@@ -344,7 +359,7 @@ impl Default for StatsTexts {
             sound: "Sound".to_owned(),
             frames: "Frames".to_owned(),
             bitrate: "Bitrate".to_owned(),
-            latency: "Latency".to_owned(),
+            latency: "Received after".to_owned(),
             transfer: "Transfer".to_owned(),
             round_trip: "Round trip".to_owned(),
             losses: "Lost".to_owned(),
@@ -359,6 +374,7 @@ impl Default for StatsTexts {
             decoded: "Decoded".to_owned(),
             shown: "Shown".to_owned(),
             decoding: "Decoding".to_owned(),
+            displaying: "To screen".to_owned(),
             buffer: "Buffer".to_owned(),
             drift: "Drift".to_owned(),
             underruns: "Dropouts".to_owned(),
@@ -487,7 +503,7 @@ pub struct NullPlatform {
 struct NullVideo(NullPlatform);
 
 impl VideoOutput for NullVideo {
-    fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError> {
+    fn submit(&mut self, frame: CompleteFrame, _times: FrameTimes) -> Result<(), OutputError> {
         self.0.frames.fetch_add(1, Ordering::Relaxed);
         if frame.is_keyframe {
             self.0.keyframes.fetch_add(1, Ordering::Relaxed);

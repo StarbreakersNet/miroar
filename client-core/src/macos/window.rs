@@ -281,7 +281,7 @@ impl StreamWindow {
 
     /// The statistics panel, shown if the menu says so, and the menu's connection quality.
     pub fn show_stats(&self, stats: &StreamStats, stream: &StreamFormat, quality: Option<Quality>) {
-        self.controls.menu.show_quality(quality, stats.network_latency_ms);
+        self.controls.menu.show_quality(quality, stats.headline_latency_ms());
         self.controls.stats.show(stats, stream, quality);
     }
 

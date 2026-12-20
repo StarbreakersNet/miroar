@@ -20,9 +20,9 @@ use objc2_quartz_core::CAMetalLayer;
 use super::decoder::{DecodeCounts, Decoder};
 use super::frame::FrameSlot;
 use super::main_thread::OnMain;
-use super::render::{Device, Output, Renderer};
+use super::render::{Device, Output, Renderer, ScreenTimes};
 use super::window::StreamWindow;
-use crate::platform::{self, ConnectStep, OutputCounts, OutputError, VideoOutput, WindowOptions};
+use crate::platform::{self, ConnectStep, FrameTimes, OutputCounts, OutputError, VideoOutput, WindowOptions};
 use crate::stats::{Quality, StreamFormat, StreamStats};
 
 /// Frames waiting for the decoder (66 ms at 120 fps): beyond that, it is stuck and frames are dropped.
@@ -46,6 +46,7 @@ pub struct MacVideo {
     frames_lost: u64,
     stream: StreamFormat,
     presented: Arc<AtomicU64>,
+    screen_times: Arc<ScreenTimes>,
     display_hz: Option<u32>,
     progress: Progress,
 }
@@ -78,8 +79,9 @@ impl MacVideo {
             })
         };
         let presented = Arc::new(AtomicU64::new(0));
+        let screen_times = Arc::new(ScreenTimes::default());
         let display_hz = attached.display_hz;
-        let renderer = Renderer::new(device, attached.layer, output, presented.clone())?;
+        let renderer = Renderer::new(device, attached.layer, output, presented.clone(), screen_times.clone())?;
         let slot = Arc::new(FrameSlot::default());
         let render_slot = slot.clone();
         let renderer = thread::Builder::new()
@@ -99,6 +101,7 @@ impl MacVideo {
             frames_lost: 0,
             stream: StreamFormat { format: *format, color: color.copied(), hdr_peak_nits: options.hdr_peak_nits() },
             presented,
+            screen_times,
             display_hz,
             progress: Progress { is_shown: true, ..Progress::default() },
         })
@@ -139,16 +142,17 @@ impl MacVideo {
 }
 
 impl VideoOutput for MacVideo {
-    fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError> {
+    fn submit(&mut self, frame: CompleteFrame, times: FrameTimes) -> Result<(), OutputError> {
         self.follow_progress(true);
-        self.decoding.submit(frame)
+        self.decoding.submit(frame, times)
     }
 
     fn take_counts(&mut self) -> Option<OutputCounts> {
         self.follow_progress(false);
         let (decoded, decode_ms) = self.counts.take();
         let presented = self.presented.swap(0, Ordering::Relaxed);
-        Some(OutputCounts { decoded, decode_ms, presented, display_hz: self.display_hz })
+        let (display_ms, total_latency_ms) = self.screen_times.take();
+        Some(OutputCounts { decoded, decode_ms, display_ms, total_latency_ms, presented, display_hz: self.display_hz })
     }
 
     fn show_stats(&mut self, stats: &StreamStats) {
@@ -181,7 +185,7 @@ impl Drop for MacVideo {
 
 /// The decoder on its own thread. A failure it meets is reported by the next `submit`.
 struct DecodeThread {
-    frames: Option<SyncSender<CompleteFrame>>,
+    frames: Option<SyncSender<(CompleteFrame, FrameTimes)>>,
     needs_keyframe: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
@@ -198,14 +202,14 @@ impl DecodeThread {
         Ok(Self { frames: Some(frames), needs_keyframe, handle: Some(handle) })
     }
 
-    fn submit(&self, frame: CompleteFrame) -> Result<(), OutputError> {
+    fn submit(&self, frame: CompleteFrame, times: FrameTimes) -> Result<(), OutputError> {
         let is_keyframe = frame.is_keyframe;
         let has_failed = self.needs_keyframe.swap(false, Ordering::AcqRel) && !is_keyframe;
         let frames = self.frames.as_ref().ok_or_else(|| OutputError::Failed("decoder stopped".to_owned()))?;
-        match frames.try_send(frame) {
+        match frames.try_send((frame, times)) {
             Ok(()) if has_failed => Err(OutputError::NeedKeyframe),
             Ok(()) => Ok(()),
-            Err(TrySendError::Full(frame)) => {
+            Err(TrySendError::Full((frame, _))) => {
                 log::warn!("Decoder {DECODE_QUEUE} frames behind: frame {} dropped", frame.frame_index);
                 Err(OutputError::NeedKeyframe)
             }
@@ -224,16 +228,16 @@ impl Drop for DecodeThread {
 }
 
 /// After a failure, frames wait for a keyframe here too: the receive thread hears of it one frame late.
-fn decode_loop(mut decoder: Decoder, queue: &Receiver<CompleteFrame>, needs_keyframe: &AtomicBool) {
+fn decode_loop(mut decoder: Decoder, queue: &Receiver<(CompleteFrame, FrameTimes)>, needs_keyframe: &AtomicBool) {
     platform::raise_thread_priority();
     let mut is_waiting_keyframe = false;
     let mut slow_calls = SlowCalls::new(Instant::now());
-    for frame in queue {
+    for (frame, times) in queue {
         if is_waiting_keyframe && !frame.is_keyframe {
             continue;
         }
         let start = Instant::now();
-        let result = decoder.decode(&frame);
+        let result = decoder.decode(&frame, times);
         slow_calls.record(start, Instant::now());
         is_waiting_keyframe = false;
         match result {

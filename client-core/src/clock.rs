@@ -1,6 +1,6 @@
 //! Offset between the server clock and the client clock, estimated from the control channel's ping/pong.
 //!
-//! The displayed latency (image shown on the host → frame received on the client) compares
+//! The displayed latencies (image shown on the host → frame received, then shown, on the client) compare
 //! two clocks: we keep the exchange with the shortest round trip over the last
 //! seconds, whose estimate is the most precise.
 
@@ -43,6 +43,12 @@ impl ClockSync {
         let offset = self.best()?.offset_us;
         Some(client_now_us as i64 + offset - server_time_us as i64)
     }
+
+    /// An instant on the server clock, on the client clock.
+    pub fn to_client_us(&self, server_time_us: u64) -> Option<u64> {
+        let offset = self.best()?.offset_us;
+        u64::try_from(server_time_us as i64 - offset).ok()
+    }
 }
 
 #[cfg(test)]
@@ -56,6 +62,7 @@ mod tests {
         clock.record(10_000, 510_200, 10_200);
         assert_eq!(clock.rtt_us(), Some(200));
         assert_eq!(clock.age_us(520_000, 20_500), Some(600));
+        assert_eq!(clock.to_client_us(520_000), Some(19_900));
     }
 
     #[test]

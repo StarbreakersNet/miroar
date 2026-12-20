@@ -142,6 +142,7 @@ export const useSessionStore = defineStore("session", () => {
         decoded: t("streamWindow.stats.decoded"),
         shown: t("streamWindow.stats.shown"),
         decoding: t("streamWindow.stats.decoding"),
+        displaying: t("streamWindow.stats.displaying"),
         buffer: t("streamWindow.stats.buffer"),
         drift: t("streamWindow.stats.drift"),
         underruns: t("streamWindow.stats.underruns"),

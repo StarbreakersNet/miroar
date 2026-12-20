@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
 ### Changed
 
 - The stream window's menu follows macOS's look: Liquid Glass on macOS 26 and later (a blurred backdrop before), the system's colors and separators, a pink tint on what is turned on, including **…** while its menu is open

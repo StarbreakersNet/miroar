@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
 ### Added
 
 - A menu at the top of the stream window, shown when the pointer comes near it: the window's lights, the connection's quality, the statistics, the stream's volume and mute, **Reconnect**, **Stop**, and under **…** the presentation, **Always on top** and **Reset window position**. Its choices are kept for the next streams

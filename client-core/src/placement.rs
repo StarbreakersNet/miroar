@@ -5,6 +5,7 @@
 //! Main use case: a 3840 × 1080 stream placed borderless on the bottom half of a
 //! 3840 × 2160 display, pixel-exact.
 
+use crate::actions::Point;
 use crate::platform::{Scaling, WindowMode, WindowPlacement};
 
 /// Largest share of the display taken by a centered window.
@@ -123,6 +124,14 @@ pub fn image_rect(
     Rect::new(snap((view.width - width) / 2.0), snap((view.height - height) / 2.0), snap(width), snap(height))
 }
 
+/// Where a point of the content (origin at the bottom left) falls on the picture placed at `image`:
+/// from 0 to 1, from the picture's top left corner. A point beside the picture (black bars) is brought
+/// back to its nearest edge.
+pub fn point_in_image(image: Rect, x: f64, y: f64) -> Point {
+    let fraction = |value: f64, start: f64, length: f64| ((value - start) / length.max(f64::EPSILON)).clamp(0.0, 1.0);
+    Point { x: fraction(x, image.x, image.width), y: 1.0 - fraction(y, image.y, image.height) }
+}
+
 /// Where the pointer shows the stream window's menu, centered at the top of a `view_width` × `view_height`
 /// content: the menu of `menu_width` × `menu_height` with a margin, never wider or taller than the content.
 pub fn menu_zone(view_width: f64, view_height: f64, menu_width: f64, menu_height: f64) -> Rect {
@@ -187,6 +196,14 @@ fn cover(aspect: f64, width: f64, height: f64) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_maps_to_the_host_picture_from_its_top_left() {
+        let image = Rect::new(100.0, 0.0, 800.0, 400.0);
+        assert_eq!(point_in_image(image, 500.0, 300.0), Point { x: 0.5, y: 0.25 });
+        assert_eq!(point_in_image(image, 20.0, 0.0), Point { x: 0.0, y: 1.0 });
+        assert_eq!(point_in_image(image, 990.0, 500.0), Point { x: 1.0, y: 0.0 });
+    }
 
     #[test]
     fn menu_zone_is_the_menu_and_a_margin_at_the_top_center() {

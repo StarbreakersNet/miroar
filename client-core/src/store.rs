@@ -13,6 +13,7 @@ use miroar_protocol::handshake::Identity;
 use miroar_protocol::video::{HostDisplay, VideoFormat};
 use serde::{Deserialize, Serialize};
 
+use crate::actions::ActionSettings;
 use crate::platform::{DEFAULT_HDR_PEAK_NITS, Scaling, WindowMode, WindowOptions, WindowPlacement};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +34,9 @@ struct StoredHost {
     /// Display watched at the last connection.
     #[serde(default)]
     last_display: Option<String>,
+    /// Given to the commands of [`ActionSettings`] instead of its name.
+    #[serde(default)]
+    action_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -56,6 +60,7 @@ pub struct StreamSettings {
     /// [`NetworkInterface::name`](crate::network::NetworkInterface) to watch through; `None`: the
     /// system's choice.
     pub network_interface: Option<String>,
+    pub actions: ActionSettings,
 }
 
 impl Default for StreamSettings {
@@ -73,6 +78,7 @@ impl Default for StreamSettings {
             audio: true,
             parity_percent: 10,
             network_interface: None,
+            actions: ActionSettings::default(),
         }
     }
 }
@@ -90,6 +96,8 @@ pub struct HostEntry {
     pub displays: Vec<HostDisplay>,
     /// The chosen display, otherwise the last one watched.
     pub display: Option<String>,
+    /// Given to the stream's commands instead of its name; `None`: its name.
+    pub action_name: Option<String>,
 }
 
 pub struct ClientStore {
@@ -129,6 +137,7 @@ impl ClientStore {
                 is_paired: host.secret.is_some(),
                 displays: host.displays.clone(),
                 display: host.display.clone().or_else(|| host.last_display.clone()),
+                action_name: host.action_name.clone(),
             })
             .collect()
     }
@@ -151,6 +160,7 @@ impl ClientStore {
                 displays: Vec::new(),
                 display: None,
                 last_display: None,
+                action_name: None,
             }),
         }
         self.persist();
@@ -212,6 +222,14 @@ impl ClientStore {
         if let Some(host) = self.find_mut(address) {
             host.displays = displays;
             host.last_display = watched;
+            self.persist();
+        }
+    }
+
+    /// `None` or blank: the commands get the host's name.
+    pub fn set_action_name(&mut self, address: SocketAddr, name: Option<&str>) {
+        if let Some(host) = self.find_mut(address) {
+            host.action_name = name.map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned);
             self.persist();
         }
     }
@@ -311,11 +329,24 @@ mod tests {
                 is_paired: true,
                 displays: Vec::new(),
                 display: None,
+                action_name: None,
             }]
         );
         assert_eq!(store.secret(address()), Some([3; 32]));
         store.forget_pairing(address());
         assert_eq!(store.secret(address()), None);
+    }
+
+    #[test]
+    fn a_blank_action_name_falls_back_to_the_host_name() {
+        let mut store = ClientStore::open(None);
+        store.add_host("NZXT", address(), None);
+        store.set_action_name(address(), Some(" Atelier "));
+        assert_eq!(store.hosts()[0].action_name.as_deref(), Some("Atelier"));
+        store.add_host("NZXT-renamed", address(), None);
+        assert_eq!(store.hosts()[0].action_name.as_deref(), Some("Atelier"));
+        store.set_action_name(address(), Some("  "));
+        assert_eq!(store.hosts()[0].action_name, None);
     }
 
     #[test]

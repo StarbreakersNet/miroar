@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod actions;
 mod cli;
 mod commands;
 mod discovery;
@@ -49,6 +50,7 @@ fn main() {
                 AppMode::Client => {
                     app.manage(commands::Store::open());
                     app.manage(session::ActiveSession::default());
+                    app.manage(actions::StreamActions::default());
                     app.manage(discovery::LocalNetwork::start(app.handle()));
                     local_api::start(app.handle());
                     if let Some(resume) = &resume {
@@ -87,6 +89,8 @@ fn main() {
             session::disconnect,
             session::session_state,
             session::set_stream_texts,
+            actions::test_action,
+            actions::set_host_action_name,
             logs::read_logs,
             update::update_info,
             update::update_check,

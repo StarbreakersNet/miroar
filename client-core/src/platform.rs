@@ -10,6 +10,7 @@ use miroar_protocol::fec::CompleteFrame;
 use miroar_protocol::video::{Resolution, SourceColor, VideoFormat};
 use serde::{Deserialize, Serialize};
 
+use crate::actions::{ActionTrigger, Point, TakeTrigger};
 use crate::stats::{AudioStats, StreamStats};
 
 /// Stream window presentation. `Borderless` places an ultrawide stream
@@ -258,6 +259,14 @@ pub struct MenuTexts {
     pub always_on_top: String,
     pub reset_position: String,
     pub detailed_stats: String,
+    /// The bar's button that takes control of the host.
+    pub take_control: String,
+    /// Its tooltip, and the "…" menu's item.
+    pub take_control_long: String,
+    /// `{code}` stands for the command's exit code.
+    pub action_failed: String,
+    pub action_timed_out: String,
+    pub action_not_started: String,
     /// In the order of [`Quality`](crate::stats::Quality): good, fair, poor.
     pub quality: [String; 3],
 }
@@ -282,6 +291,11 @@ impl Default for MenuTexts {
             always_on_top: "Always on top".to_owned(),
             reset_position: "Reset window position".to_owned(),
             detailed_stats: "Detailed statistics".to_owned(),
+            take_control: "Control".to_owned(),
+            take_control_long: "Take control of the host".to_owned(),
+            action_failed: "The command failed (code {code})".to_owned(),
+            action_timed_out: "The command did not end within 5 s".to_owned(),
+            action_not_started: "The command could not start".to_owned(),
             quality: ["Excellent", "Fair", "Poor"].map(str::to_owned),
         }
     }
@@ -398,17 +412,20 @@ impl LoaderTexts {
     }
 }
 
-/// What the stream window shows until the stream plays.
+/// What the stream window shows besides the stream.
 #[derive(Debug, Clone)]
 pub struct LoaderInfo {
     pub host_name: String,
     /// Shown under the host's name, in a corner.
     pub address: String,
     pub texts: LoaderTexts,
+    /// The window offers to take control of the host, and which click does: `None` without a
+    /// command for it.
+    pub take_control: Option<TakeTrigger>,
 }
 
 /// What the user did in the stream window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ViewAction {
     /// Closed it: with its button, its close button, its menu's Stop or ⌘W. Not sent when the app closes it.
     Closed,
@@ -418,6 +435,8 @@ pub enum ViewAction {
     Reconnect,
     /// Changed a choice of the menu (mode, statistics, volume…), to keep for the next streams.
     Changed(WindowOptions),
+    /// Asked to take control of the host; `point`: where the picture was clicked.
+    TakeControl { trigger: ActionTrigger, point: Option<Point> },
 }
 
 /// Called on the main thread: hand any long work to another thread.
@@ -441,6 +460,9 @@ pub trait StreamView: Send + Sync {
     fn is_closed(&self) -> bool;
 
     fn close(&self);
+
+    /// A short message over the stream, which goes away by itself.
+    fn show_notice(&self, _text: &str) {}
 
     /// Whether a window is on screen: not on systems without native display yet.
     fn is_shown(&self) -> bool {

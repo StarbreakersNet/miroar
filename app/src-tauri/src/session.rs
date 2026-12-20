@@ -16,8 +16,8 @@ use std::time::Duration;
 use miroar_client_core::hosts;
 use miroar_client_core::network;
 use miroar_client_core::platform::{
-    ConnectStep, LoaderInfo, LoaderTexts, OutputError, Platform, StreamView, VideoOutput, ViewAction, ViewHandler,
-    WindowMode, WindowOptions,
+    ConnectStep, LoaderInfo, LoaderTexts, MenuTexts, OutputError, Platform, StreamView, VideoOutput, ViewAction,
+    ViewHandler, WindowMode, WindowOptions,
 };
 use miroar_client_core::protocol::control::HostUpdate;
 use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
@@ -217,6 +217,7 @@ fn try_watch_in(
             crate::hide_main_window(app);
         }
         emit(app, EVENT_CONNECTED, info);
+        crate::actions::stream_started(app, info.address, info.display.clone());
     }
     result
 }
@@ -228,7 +229,7 @@ fn open_view(
     address: SocketAddr,
     options: &WatchOptions,
 ) -> Result<Arc<dyn StreamView>, CommandError> {
-    let (window, expected, host_name) = {
+    let (window, expected, host_name, take_control) = {
         let store = app.state::<Store>();
         let store = store.lock();
         let settings = store.settings();
@@ -243,12 +244,13 @@ fn open_view(
             Some(shown.resolution.fit_within(settings.format.resolution))
         });
         let host_name = host.map_or_else(|| address.to_string(), |host| host.name);
-        (window_options(settings.window, options), expected, host_name)
+        (window_options(settings.window, options), expected, host_name, settings.actions.take_trigger())
     };
     let loader = LoaderInfo {
         host_name,
         address: address.to_string(),
         texts: lock(&app.state::<ActiveSession>().texts).clone(),
+        take_control,
     };
     let on_action = view_actions(app, address, options.clone());
     let platform = native_platform().map_err(|error| CommandError::new("output", error))?;
@@ -257,6 +259,7 @@ fn open_view(
     if view.is_shown() {
         crate::hide_main_window(app);
     }
+    crate::actions::set_view(app, &view);
     Ok(view)
 }
 
@@ -303,6 +306,7 @@ fn view_actions(app: &AppHandle, address: SocketAddr, options: WatchOptions) -> 
                 let _ = watch(&app, address, &options);
             }
             ViewAction::Changed(window) => keep_menu_choices(&app, &window),
+            ViewAction::TakeControl { trigger, point } => crate::actions::take_control(&app, trigger, point),
         });
     })
 }
@@ -378,6 +382,12 @@ impl StreamView for LateView {
     fn is_shown(&self) -> bool {
         self.opened.get().is_some_and(|view| view.is_shown())
     }
+
+    fn show_notice(&self, text: &str) {
+        if let Some(view) = self.opened.get() {
+            view.show_notice(text);
+        }
+    }
 }
 
 /// Stopping waits for the session's threads to end, and the stream window closes on the
@@ -395,7 +405,7 @@ pub fn is_idle(app: &AppHandle) -> bool {
             && lock(&active.connecting).is_none()
             && lock(&active.failed).is_none()
             && !active.host_updates.is_busy()
-    })
+    }) && !crate::actions::is_busy(app)
 }
 
 /// The window was closed while a PIN was asked: pairing is abandoned.
@@ -405,6 +415,11 @@ pub fn cancel_pin(app: &AppHandle) {
     {
         let _ = sender.send(None);
     }
+}
+
+/// The stream window's menu texts, in the language of the main window.
+pub fn menu_texts(app: &AppHandle) -> MenuTexts {
+    lock(&app.state::<ActiveSession>().texts).menu.clone()
 }
 
 pub fn watched(app: &AppHandle) -> Option<ConnectedInfo> {
@@ -617,6 +632,7 @@ fn session_events(
                 host_update::host_restarting(&app, id, address, options);
             }
             has_ended.store(true, Ordering::Release);
+            crate::actions::stream_ended(&app);
             release(app.clone(), id, *end != EndReason::HostUpdating);
         }
     })

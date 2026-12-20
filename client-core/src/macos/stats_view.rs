@@ -9,11 +9,11 @@ use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSBox, NSBoxType, NSColor, NSFont, NSFontWeight,
-    NSFontWeightMedium, NSGridCellPlacement, NSGridView, NSImageScaling, NSLayoutAttribute, NSStackView,
-    NSStackViewGravity, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSFontWeightMedium, NSImageScaling, NSLayoutAttribute, NSStackView, NSStackViewDistribution, NSStackViewGravity,
+    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
-use objc2_foundation::{NSArray, NSEdgeInsets};
+use objc2_foundation::NSEdgeInsets;
 
 use super::menu::{fade, fix_height, fix_width, label, material, semibold, symbol_view};
 use crate::platform::{LoaderTexts, StatsTexts, WindowOptions};
@@ -104,8 +104,7 @@ impl StatsView {
             Some(Quality::Poor) => NSColor::systemRedColor(),
             None => NSColor::tertiaryLabelColor(),
         };
-        let is_detailed = self.is_detailed.get();
-        let views: Vec<Retained<NSView>> = if is_detailed {
+        let views: Vec<Retained<NSView>> = if self.is_detailed.get() {
             let headline = [name, panel.latency.as_str()].into_iter().filter(|part| !part.is_empty());
             vec![
                 header(mtm, &dot_color, &headline.collect::<Vec<_>>().join(" · "), None),
@@ -124,18 +123,21 @@ impl StatsView {
         for view in &views {
             self.content.addView_inGravity(view, NSStackViewGravity::Top);
         }
-        self.fit(&views, is_detailed);
+        self.fit(&views);
         self.has_figures.set(true);
         self.fade();
     }
 
-    /// Sizes the panel to its content, then stretches what sits above the steps to its width, so
-    /// that the figures line up on its right edge.
-    fn fit(&self, views: &[Retained<NSView>], is_detailed: bool) {
-        let fitting = self.content.fittingSize();
-        let width = fitting.width.ceil().max(self.width.get());
+    /// Gives every part the width of the widest one, and the panel the width it ever needed, so
+    /// that nothing moves when the figures change.
+    fn fit(&self, views: &[Retained<NSView>]) {
+        let widest = views.iter().map(|view| view.fittingSize().width).fold(0.0, CGFloat::max);
+        let width = (widest + 2.0 * PADDING_X).ceil().max(self.width.get());
         self.width.set(width);
-        let bounds = CGRect::new(CGPoint::ZERO, CGSize::new(width, fitting.height.ceil()));
+        for view in views {
+            view.widthAnchor().constraintEqualToConstant(width - 2.0 * PADDING_X).setActive(true);
+        }
+        let bounds = CGRect::new(CGPoint::ZERO, CGSize::new(width, self.content.fittingSize().height.ceil()));
         self.material.setFrameSize(bounds.size);
         // SAFETY: the content's superview, read on the main thread while the panel holds it.
         let holder = unsafe { self.content.superview() };
@@ -143,11 +145,6 @@ impl StatsView {
             holder.setFrame(bounds);
         }
         self.content.setFrame(bounds);
-        let inner = width - 2.0 * PADDING_X;
-        let stretched = if is_detailed { &views[..3] } else { views };
-        for view in stretched {
-            view.widthAnchor().constraintEqualToConstant(inner).setActive(true);
-        }
         self.content.layoutSubtreeIfNeeded();
         self.layout(self.content_size.get());
     }
@@ -219,19 +216,25 @@ fn rows(mtm: MainThreadMarker, rows: &[StatsRow]) -> Retained<NSView> {
 
 /// The stream's steps, two by two, each with its title over its rows.
 fn sections(mtm: MainThreadMarker, sections: &[StatsSection]) -> Retained<NSView> {
-    let cells: Vec<Retained<NSArray<NSView>>> = sections
-        .chunks(SECTION_COLUMNS)
-        .map(|line| {
-            let mut views: Vec<Retained<NSView>> = line.iter().map(|section| section_view(mtm, section)).collect();
-            views.resize_with(SECTION_COLUMNS, || NSView::new(mtm));
-            NSArray::from_retained_slice(&views)
-        })
-        .collect();
-    let grid = NSGridView::gridViewWithViews(&NSArray::from_retained_slice(&cells), mtm);
-    grid.setRowSpacing(SECTION_SPACING);
-    grid.setColumnSpacing(SECTION_SPACING * 2.0);
-    grid.setYPlacement(NSGridCellPlacement::Top);
-    Retained::into_super(grid)
+    let list = NSStackView::new(mtm);
+    list.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    list.setAlignment(NSLayoutAttribute::Leading);
+    list.setSpacing(SECTION_SPACING);
+    for line in sections.chunks(SECTION_COLUMNS) {
+        let row = NSStackView::new(mtm);
+        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+        row.setAlignment(NSLayoutAttribute::Top);
+        row.setDistribution(NSStackViewDistribution::FillEqually);
+        row.setSpacing(SECTION_SPACING * 2.0);
+        let mut cells: Vec<Retained<NSView>> = line.iter().map(|section| section_view(mtm, section)).collect();
+        cells.resize_with(SECTION_COLUMNS, || NSView::new(mtm));
+        for cell in &cells {
+            row.addView_inGravity(cell, NSStackViewGravity::Leading);
+        }
+        list.addView_inGravity(&row, NSStackViewGravity::Top);
+        row.widthAnchor().constraintEqualToAnchor(&list.widthAnchor()).setActive(true);
+    }
+    Retained::into_super(list)
 }
 
 fn section_view(mtm: MainThreadMarker, section: &StatsSection) -> Retained<NSView> {

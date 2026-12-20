@@ -1,6 +1,6 @@
 //! Offset between the server clock and the client clock, estimated from the control channel's ping/pong.
 //!
-//! The displayed latency (capture on the host → decoded frame on the client) compares
+//! The displayed latency (image shown on the host → frame received on the client) compares
 //! two clocks: we keep the exchange with the shortest round trip over the last
 //! seconds, whose estimate is the most precise.
 

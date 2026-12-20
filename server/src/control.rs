@@ -31,7 +31,7 @@ const BUSY_GRACE: Duration = Duration::from_secs(2);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(120);
 /// Connections not yet authenticated; the others are dropped at once.
 const MAX_HANDSHAKES: usize = 8;
-/// The client pings every second: a longer silence means it is gone (sleep, network lost).
+/// The client pings several times per second: a longer silence means it is gone (sleep, network lost).
 const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 /// A log page fits in one control message, even as JSON.
 const LOG_PAGE_BYTES: usize = 24 * 1024;

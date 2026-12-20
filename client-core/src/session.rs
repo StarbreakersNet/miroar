@@ -37,9 +37,11 @@ use crate::recovery::{FrameRecovery, Request};
 use crate::stats::{AudioStats, StatsWindow, StreamStats};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-/// Without a message from the server for this long (it answers one ping per second), the session is lost.
+/// Without a message from the server for this long (it answers every ping), the session is lost.
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
-const PING_INTERVAL: Duration = Duration::from_secs(1);
+/// The clock offset comes from one of the last exchanges (see [`ClockSync`]): at this pace, a few
+/// seconds old at most, before the two clocks drift apart.
+const PING_INTERVAL: Duration = Duration::from_millis(250);
 const LOG_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const UDP_POLL: Duration = Duration::from_millis(50);
 /// At most one keyframe request per interval: the encoder takes a frame to produce it.

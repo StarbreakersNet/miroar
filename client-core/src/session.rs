@@ -31,15 +31,17 @@ use serde::Serialize;
 use crate::capabilities;
 use crate::clock::ClockSync;
 use crate::network::{self, Binding};
-use crate::platform::{self, AudioOutput, ConnectStep, OutputError, Platform, StreamView, VideoOutput};
+use crate::platform::{self, AudioOutput, ConnectStep, FrameTimes, OutputError, Platform, StreamView, VideoOutput};
 use crate::receive_drops::{self, ReceiveDrops};
 use crate::recovery::{FrameRecovery, Request};
-use crate::stats::{AudioStats, StatsWindow, StreamStats};
+use crate::stats::{AudioStats, StatsWindow, StreamStats, TransferClock};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-/// Without a message from the server for this long (it answers one ping per second), the session is lost.
+/// Without a message from the server for this long (it answers every ping), the session is lost.
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
-const PING_INTERVAL: Duration = Duration::from_secs(1);
+/// The clock offset comes from one of the last exchanges (see [`ClockSync`]): at this pace, a few
+/// seconds old at most, before the two clocks drift apart.
+const PING_INTERVAL: Duration = Duration::from_millis(250);
 const LOG_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const UDP_POLL: Duration = Duration::from_millis(50);
 /// At most one keyframe request per interval: the encoder takes a frame to produce it.
@@ -344,6 +346,7 @@ impl Session {
             recovery: FrameRecovery::new(can_invalidate_frames),
             loss_report: LossReport::new(Instant::now()),
             audio_gaps: AudioGaps::default(),
+            transfer: TransferClock::default(),
             last_publish: Instant::now(),
         };
         let threads = vec![
@@ -525,6 +528,7 @@ struct MediaReceiver {
     recovery: FrameRecovery,
     loss_report: LossReport,
     audio_gaps: AudioGaps,
+    transfer: TransferClock,
     last_publish: Instant,
 }
 
@@ -557,15 +561,19 @@ impl MediaReceiver {
         };
         match header.kind {
             PacketKind::Video => {
+                let now = Instant::now();
+                self.transfer.datagram(header.frame_index, now);
                 let complete = self.assembler.push(&header, payload);
                 if let Some(first) = self.assembler.take_first_lost() {
                     self.report_loss(first);
                 }
                 if let Some(frame) = complete {
-                    let age = self.capture_age_us(frame.capture_time_us);
-                    window.record_frame(frame.data.len(), age);
+                    let received_us = now_us();
+                    let host_shown_us = self.client_time_us(frame.capture_time_us);
+                    let age = host_shown_us.map(|shown| received_us as i64 - shown as i64);
+                    window.record_frame(frame.data.len(), age, self.transfer.completed(frame.frame_index, now));
                     self.audio_gaps.video_arrived(age);
-                    self.show(frame);
+                    self.show(frame, FrameTimes { host_shown_us, received_us });
                 }
             }
             PacketKind::Audio => {
@@ -585,7 +593,11 @@ impl MediaReceiver {
         self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).age_us(capture_time_us, now_us())
     }
 
-    fn show(&mut self, frame: CompleteFrame) {
+    fn client_time_us(&self, server_time_us: u64) -> Option<u64> {
+        self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).to_client_us(server_time_us)
+    }
+
+    fn show(&mut self, frame: CompleteFrame, times: FrameTimes) {
         if !self.recovery.accepts(frame.frame_index, frame.is_keyframe, frame.is_recovery) {
             if self.recovery.needs_keyframe(Instant::now()) {
                 self.request_keyframe();
@@ -593,7 +605,7 @@ impl MediaReceiver {
             return;
         }
         let frame_index = frame.frame_index;
-        match self.video.submit(frame) {
+        match self.video.submit(frame, times) {
             Ok(()) => {}
             Err(OutputError::NeedKeyframe) => {
                 self.recovery.decoder_failed();
@@ -664,6 +676,8 @@ impl MediaReceiver {
             stats.decoded_fps = Some(counts.decoded as f64 / seconds);
             stats.presented_fps = Some(counts.presented as f64 / seconds);
             stats.decode_ms = counts.decode_ms;
+            stats.display_ms = counts.display_ms;
+            stats.total_latency_ms = counts.total_latency_ms;
             stats.display_hz = counts.display_hz;
         }
         stats.rtt_ms =

@@ -11,9 +11,10 @@
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use block2::RcBlock;
+use miroar_protocol::now_us;
 use miroar_protocol::video::{BitDepth, VideoFormat};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
@@ -29,14 +30,14 @@ use objc2_core_video::{
 };
 use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary,
-    MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
+    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLDrawable,
+    MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
     MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStoreAction,
 };
-use objc2_quartz_core::{CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResize};
+use objc2_quartz_core::{CACurrentMediaTime, CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResize};
 
 use super::frame::{DecodedFrame, FrameSlot};
-use crate::platform::OutputError;
+use crate::platform::{FrameTimes, OutputError};
 
 const SHADER: &str = include_str!("ycbcr.metal");
 
@@ -108,6 +109,38 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     }
 }
 
+/// When frames reached the client's screen, summed until the statistics read them.
+#[derive(Default)]
+pub struct ScreenTimes {
+    display_us: AtomicU64,
+    displayed: AtomicU64,
+    total_us: AtomicI64,
+    totals: AtomicU64,
+}
+
+impl ScreenTimes {
+    fn record(&self, times: FrameTimes, decoded_us: u64, on_screen_us: u64) {
+        self.display_us.fetch_add(on_screen_us.saturating_sub(decoded_us), Ordering::Relaxed);
+        self.displayed.fetch_add(1, Ordering::Relaxed);
+        if let Some(shown_us) = times.host_shown_us {
+            self.total_us.fetch_add(on_screen_us as i64 - shown_us as i64, Ordering::Relaxed);
+            self.totals.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Averages since the last call: from decoded to on screen, then from shown on the host to on screen.
+    pub fn take(&self) -> (Option<f64>, Option<f64>) {
+        let displayed = self.displayed.swap(0, Ordering::AcqRel);
+        let display_us = self.display_us.swap(0, Ordering::AcqRel);
+        let totals = self.totals.swap(0, Ordering::AcqRel);
+        let total_us = self.total_us.swap(0, Ordering::AcqRel);
+        (
+            (displayed > 0).then(|| display_us as f64 / displayed as f64 / 1000.0),
+            (totals > 0).then(|| total_us as f64 / totals as f64 / 1000.0),
+        )
+    }
+}
+
 pub struct Renderer {
     layer: Retained<CAMetalLayer>,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
@@ -115,6 +148,7 @@ pub struct Renderer {
     cache: CFRetained<CVMetalTextureCache>,
     is_hdr: bool,
     presented: Arc<AtomicU64>,
+    screen_times: Arc<ScreenTimes>,
 }
 
 // SAFETY: Metal objects can be used from any thread, and `nextDrawable` too;
@@ -123,12 +157,13 @@ pub struct Renderer {
 unsafe impl Send for Renderer {}
 
 impl Renderer {
-    /// `presented` counts the frames handed to the display.
+    /// `presented` counts the frames handed to the display, `screen_times` times those it showed.
     pub fn new(
         device: &Device,
         layer: Retained<CAMetalLayer>,
         output: Output,
         presented: Arc<AtomicU64>,
+        screen_times: Arc<ScreenTimes>,
     ) -> Result<Self, OutputError> {
         let failed = |what: &str| OutputError::Failed(format!("Metal : {what}"));
         let queue = device.newCommandQueue().ok_or_else(|| failed("command queue"))?;
@@ -139,7 +174,7 @@ impl Renderer {
         let cache = NonNull::new(cache).filter(|_| status == 0).ok_or_else(|| failed("texture cache"))?;
         // SAFETY: cache created above, to be released by the caller.
         let cache = unsafe { CFRetained::from_raw(cache) };
-        Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, presented })
+        Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, presented, screen_times })
     }
 
     /// Renders each frame as soon as it arrives, until the stream stops.
@@ -167,6 +202,7 @@ impl Renderer {
         let Some(command) = self.encode(&drawable, &luma, &chroma, &conversion) else {
             return;
         };
+        self.time_on_screen(&drawable, &frame);
         let keep_alive = (luma, chroma, frame);
         let completed = RcBlock::new(move |_: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
             let _ = &keep_alive;
@@ -178,6 +214,20 @@ impl Renderer {
         command.commit();
         self.presented.fetch_add(1, Ordering::Relaxed);
         self.cache.flush(0);
+    }
+
+    fn time_on_screen(&self, drawable: &ProtocolObject<dyn CAMetalDrawable>, frame: &DecodedFrame) {
+        let (screen_times, times, decoded_us) = (self.screen_times.clone(), frame.times, frame.decoded_us);
+        let presented = RcBlock::new(move |drawable: NonNull<ProtocolObject<dyn MTLDrawable>>| {
+            // SAFETY: Metal passes the drawable it presented, valid during the call.
+            let presented_time = unsafe { drawable.as_ref() }.presentedTime();
+            if presented_time > 0.0 {
+                let ago_us = ((CACurrentMediaTime() - presented_time) * 1_000_000.0).max(0.0) as u64;
+                screen_times.record(times, decoded_us, now_us().saturating_sub(ago_us));
+            }
+        });
+        // SAFETY: Metal retains the block until the drawable is presented or dropped.
+        unsafe { drawable.addPresentedHandler(RcBlock::as_ptr(&presented)) };
     }
 
     fn encode(

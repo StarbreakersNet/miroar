@@ -135,7 +135,7 @@ Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout
 - En plein écran, **Échap** quitte le plein écran. Aucune autre touche ne fait rien : les touches ne sont pas envoyées à l'hôte.
 - **Écran** : quand l'hôte a plusieurs écrans, un menu **Écran** apparaît sur la carte de l'hôte (après une première connexion). Choisissez l'écran à regarder ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
 - Pendant le visionnage, une carte de la page Hôtes montre le format reçu, les statistiques et l'**Encodeur de l'hôte**. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.
-- **Statistiques sur le flux** (voir plus bas) affiche un panneau en haut à gauche de l'image : la qualité de la connexion et sa latence en grand, puis les images, le débit, les pertes et le son. Avec **Statistiques détaillées**, il affiche plutôt toutes les mesures, étape par étape : **Hôte**, **Lien**, **Client** et **Son**. Ce qui demande attention est en orange.
+- **Statistiques sur le flux** (voir plus bas) affiche un panneau en haut à gauche de l'image : la qualité de la connexion et sa latence en grand, puis les images, le débit, les pertes et le son. Avec **Statistiques détaillées**, il affiche plutôt toutes les mesures, étape par étape : **Hôte**, **Lien**, **Client** et **Son**. Ce qui demande attention est en orange. La latence en grand est la latence totale : de l'image sur l'écran de l'hôte à la même image sur l'écran du client. Le panneau détaillé en montre les étapes : **Encodage** et **Envoi** sur l'hôte ; dans **Lien**, **Reçue après** (de l'écran de l'hôte à l'image reçue par le client), dont **Transfert** est le temps passé sur le réseau, plus court sur un réseau filaire plus rapide (2,5 ou 10 Gbit/s), et **Aller-retour** le trajet d'un petit message jusqu'à l'hôte et retour ; dans **Client**, **Décodage** et **Affichage**, qui comprend l'attente du prochain rafraîchissement de l'écran du client.
 
 ### Le menu de la fenêtre du flux
 
@@ -197,6 +197,7 @@ Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au p
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
 | **Statistiques détaillées** | Désactivé par défaut. Le panneau des statistiques affiche toutes les mesures, de l'hôte au client, au lieu des principales. |
 | **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
+| **Durée minimale de l'animation de connexion** | 2,5 s par défaut. L'animation de connexion reste au moins ce temps, même quand le flux est prêt avant. Réglez 0 pour voir le flux dès qu'il est prêt. |
 | **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
 
 ### Prendre le contrôle de l'hôte

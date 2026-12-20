@@ -32,7 +32,7 @@ use objc2_video_toolbox::{
 
 use super::frame::{DecodedFrame, FrameSlot};
 use crate::annexb::{self, LENGTH_PREFIX, ParameterSets};
-use crate::platform::OutputError;
+use crate::platform::{FrameTimes, OutputError};
 
 /// Shared with the VideoToolbox callback, which runs on a system thread.
 struct Shared {
@@ -45,7 +45,7 @@ struct Shared {
 pub struct DecodeCounts(Arc<Shared>);
 
 impl DecodeCounts {
-    /// Frames decoded since the last call, and average time between submission to the decoder and output.
+    /// Frames decoded since the last call, and average time from the frame received to the frame decoded.
     pub fn take(&self) -> (u64, Option<f64>) {
         let count = self.0.decoded.swap(0, Ordering::AcqRel);
         let total = self.0.decode_us.swap(0, Ordering::AcqRel);
@@ -78,7 +78,7 @@ impl Decoder {
         }
     }
 
-    pub fn decode(&mut self, frame: &CompleteFrame) -> Result<(), OutputError> {
+    pub fn decode(&mut self, frame: &CompleteFrame, times: FrameTimes) -> Result<(), OutputError> {
         if self.shared.has_failed.swap(false, Ordering::AcqRel) && !frame.is_keyframe {
             return Err(OutputError::NeedKeyframe);
         }
@@ -93,7 +93,7 @@ impl Decoder {
             return Ok(());
         }
         let sample = sample_buffer(&self.sample, &active.format)?;
-        match active.decode(&sample) {
+        match active.decode(&sample, times) {
             0 => Ok(()),
             status if status == kVTInvalidSessionErr => {
                 log::warn!("VideoToolbox session invalidated by the system, recreating it");
@@ -177,16 +177,17 @@ impl ActiveSession {
         Ok(Self { session, format, refcon })
     }
 
-    fn decode(&self, sample: &CMSampleBuffer) -> i32 {
+    /// The output callback takes `times` back; after an error it may not run, and leaks them.
+    fn decode(&self, sample: &CMSampleBuffer, times: FrameTimes) -> i32 {
         let mut info = VTDecodeInfoFlags(0);
-        let submitted = now_us() as usize as *mut c_void;
+        let times = Box::into_raw(Box::new(times));
         // SAFETY: `sample` is a ready buffer, retained by VideoToolbox until the frame comes out;
         // asynchronous decoding returns right away, without holding up packet reception.
         unsafe {
             self.session.decode_frame(
                 sample,
                 VTDecodeFrameFlags::Frame_EnableAsynchronousDecompression,
-                submitted,
+                times.cast(),
                 &mut info,
             )
         }
@@ -217,7 +218,10 @@ unsafe extern "C-unwind" fn on_decoded(
 ) {
     // SAFETY: `refcon` is the `Arc<Shared>` kept by `ActiveSession` while the session lives.
     let shared = unsafe { &*refcon.cast::<Shared>() };
-    let elapsed = now_us().saturating_sub(submitted as usize as u64);
+    // SAFETY: `submitted` is the box made by `ActiveSession::decode` for this frame, called back once.
+    let times = *unsafe { Box::from_raw(submitted.cast::<FrameTimes>()) };
+    let decoded_us = now_us();
+    let elapsed = decoded_us.saturating_sub(times.received_us);
     let is_dropped = flags.0 & VTDecodeInfoFlags::FrameDropped.0 != 0;
     match NonNull::new(image) {
         Some(image) if status == 0 && !is_dropped => {
@@ -225,7 +229,7 @@ unsafe extern "C-unwind" fn on_decoded(
             shared.decoded.fetch_add(1, Ordering::Relaxed);
             // SAFETY: the image is only lent during the call; retaining it keeps it for rendering.
             let image = unsafe { CFRetained::retain(image) };
-            shared.slot.put(DecodedFrame::new(image));
+            shared.slot.put(DecodedFrame::new(image, times, decoded_us));
         }
         _ => shared.has_failed.store(true, Ordering::Release),
     }

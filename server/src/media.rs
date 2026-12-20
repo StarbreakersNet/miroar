@@ -38,7 +38,8 @@ pub struct EncodedFrame<'a> {
     pub is_keyframe: bool,
     /// Answers [`Recovery::Invalidate`]: references none of the invalidated frames.
     pub is_recovery: bool,
-    /// Server clock (`miroar_protocol::now_us`), at capture time.
+    /// Server clock (`miroar_protocol::now_us`), when the host showed the image (or at capture
+    /// time, when the system does not say).
     pub capture_time_us: u64,
     /// Average QP reported by the encoder: the lower, the more faithful the frame.
     pub qp: Option<u32>,

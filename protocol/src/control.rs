@@ -210,7 +210,8 @@ pub struct HostStats {
     /// Absent when the source does not know it (test pattern).
     pub screen_fps: Option<u16>,
     pub encoded_fps: u16,
-    /// From captured frame to encoded frame (conversion, copy, NVENC), average and maximum.
+    /// From the image shown on the host to the encoded frame (capture, conversion, copy, NVENC),
+    /// average and maximum.
     pub encode_us: u32,
     pub encode_us_max: u32,
     /// Splitting, FEC, encryption and UDP send of one frame, on average.

@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Take control of the watched host with a click: Miroar runs a command of your choice (for example Baskul's `switch`) when you click the stream, press the bar's new "Control" button or ⌘ ↩, and another one to give control back when the stream ends. Commands for when a stream starts and stops, a name per host for the commands, and a "Test" button are in the settings
 
+## [0.5.5] - 2026-12-20
+
+### Added
+
+- The statistics' latency is now the total one, from the image on the host's screen to the same image on the client's screen, decoding and display included
+- A setting for the minimum time the connection animation stays on screen, 2.5 s by default (0 removes it as soon as the stream is ready)
+- The detailed statistics break it down step by step: under **Link**, when the frame is received, its **Transfer** over the network and the **Round trip** to the host; under **Client**, the time to reach the screen (**To screen**)
+
+### Changed
+
+- Every latency now starts when the host's screen shows the image, not when Miroar picks it up, so the host's encoding time is a little higher than before for the same stream
+- Decoding time now runs from the frame received, including its wait for the decoder
+- The host and client clocks are compared four times per second instead of once, for steadier latency figures
+
 ## [0.5.4] - 2026-12-20
 
 ### Fixed

@@ -46,6 +46,8 @@ export interface WindowOptions {
   volume: number;
   isMuted: boolean;
   hasOutline: boolean;
+  /** Shortest time the connection progress stays shown */
+  minLoaderMs: number;
 }
 
 export interface StreamSettings {

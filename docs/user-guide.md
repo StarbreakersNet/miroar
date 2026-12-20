@@ -135,7 +135,7 @@ Click **Watch** on a paired host. The stream window opens at once, where you lef
 - In fullscreen, **Esc** leaves fullscreen. No other key does anything: keys are not sent to the host.
 - **Display**: when the host has several displays, a **Display** menu shows on the host's card (after a first connection). Pick the display to watch; while watching, the stream switches to it right away. The choice is remembered for each host.
 - While watching, a card on the Hosts page shows the format received, the statistics and the **Host encoder**. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.
-- **Stats over the stream** (see below) shows a panel at the top left of the picture: the connection's quality and latency in large, then the frames, bitrate, losses and sound. With **Detailed stats**, it shows every measure instead, step by step: **Host**, **Link**, **Client** and **Sound**. What needs attention is in orange.
+- **Stats over the stream** (see below) shows a panel at the top left of the picture: the connection's quality and latency in large, then the frames, bitrate, losses and sound. With **Detailed stats**, it shows every measure instead, step by step: **Host**, **Link**, **Client** and **Sound**. What needs attention is in orange. The latency in large is the total one: from the image on the host's screen to the same image on the client's screen. The detailed panel shows its steps: **Encoding** and **Sending** on the host; in **Link**, **Received after** (from the host's screen to the frame received by the client), of which **Transfer** is the time on the network, shorter on a faster wired network (2.5 or 10 Gbit/s), and **Round trip** a small message's trip to the host and back; in **Client**, **Decoding** and **To screen**, which includes the wait for the client display's next refresh.
 
 ### The stream window's menu
 
@@ -197,6 +197,7 @@ The stream settings are saved as you change them and apply at the next **Watch**
 | **Stats over the stream** | Shows the statistics on top of the picture. |
 | **Detailed stats** | Off by default. The statistics panel shows every measure, from host to client, instead of the main ones. |
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
+| **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
 | **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 
 ### Take control of the host

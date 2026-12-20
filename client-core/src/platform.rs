@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::fec::CompleteFrame;
@@ -56,6 +57,8 @@ pub enum Scaling {
 pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
 pub const HDR_PEAK_RANGE_NITS: (u16, u16) = (100, 10000);
 pub const MAX_VOLUME: u8 = 100;
+pub const DEFAULT_MIN_LOADER_MS: u16 = 2500;
+pub const MAX_MIN_LOADER_MS: u16 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,11 +87,18 @@ pub struct WindowOptions {
     /// Without a title bar, the shadow and thin outline of the system's other windows.
     #[serde(default = "default_has_outline")]
     pub has_outline: bool,
+    /// Shortest time the connection progress stays on screen, even if the stream is ready sooner.
+    #[serde(default = "default_min_loader_ms")]
+    pub min_loader_ms: u16,
 }
 
 impl WindowOptions {
     pub fn hdr_peak_nits(&self) -> u16 {
         self.hdr_peak_nits.clamp(HDR_PEAK_RANGE_NITS.0, HDR_PEAK_RANGE_NITS.1)
+    }
+
+    pub fn min_loader(&self) -> Duration {
+        Duration::from_millis(u64::from(self.min_loader_ms.min(MAX_MIN_LOADER_MS)))
     }
 
     /// Factor applied to the samples: the volume follows the ear, which hears a sound's power.
@@ -123,6 +133,7 @@ impl Default for WindowOptions {
             volume: MAX_VOLUME,
             is_muted: false,
             has_outline: true,
+            min_loader_ms: DEFAULT_MIN_LOADER_MS,
         }
     }
 }
@@ -137,6 +148,10 @@ fn default_hdr_peak_nits() -> u16 {
 
 fn default_volume() -> u8 {
     MAX_VOLUME
+}
+
+fn default_min_loader_ms() -> u16 {
+    DEFAULT_MIN_LOADER_MS
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,12 +173,25 @@ impl fmt::Display for OutputError {
 
 impl std::error::Error for OutputError {}
 
+/// When a frame reached the client, on the client clock (`now_us`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FrameTimes {
+    /// When the host showed the image; `None` until the clocks are synced.
+    pub host_shown_us: Option<u64>,
+    /// When its last datagram arrived.
+    pub received_us: u64,
+}
+
 /// What the video output did since the last reading.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct OutputCounts {
     pub decoded: u64,
-    /// Average decode time.
+    /// Average time from the frame received to the frame decoded.
     pub decode_ms: Option<f64>,
+    /// Average time from the frame decoded to the frame on the client's screen.
+    pub display_ms: Option<f64>,
+    /// Average time from the image shown on the host to the same image on the client's screen.
+    pub total_latency_ms: Option<f64>,
     pub presented: u64,
     /// Maximum refresh rate of the display showing the stream.
     pub display_hz: Option<u32>,
@@ -172,7 +200,7 @@ pub struct OutputCounts {
 /// Decoding and display. Called from the receive thread, which also carries the sound: `submit`
 /// returns at once, and may report a decoder failure one frame late.
 pub trait VideoOutput: Send {
-    fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError>;
+    fn submit(&mut self, frame: CompleteFrame, times: FrameTimes) -> Result<(), OutputError>;
 
     /// `None` if the system counts nothing.
     fn take_counts(&mut self) -> Option<OutputCounts> {
@@ -301,6 +329,9 @@ pub struct StatsTexts {
     pub frames: String,
     pub bitrate: String,
     pub latency: String,
+    /// From a frame's first datagram to its last one, on the client.
+    pub transfer: String,
+    pub round_trip: String,
     pub losses: String,
     pub repaired: String,
     pub screen: String,
@@ -314,6 +345,8 @@ pub struct StatsTexts {
     pub decoded: String,
     pub shown: String,
     pub decoding: String,
+    /// From the frame decoded to the frame on screen.
+    pub displaying: String,
     pub buffer: String,
     pub drift: String,
     pub underruns: String,
@@ -341,7 +374,9 @@ impl Default for StatsTexts {
             sound: "Sound".to_owned(),
             frames: "Frames".to_owned(),
             bitrate: "Bitrate".to_owned(),
-            latency: "Latency".to_owned(),
+            latency: "Received after".to_owned(),
+            transfer: "Transfer".to_owned(),
+            round_trip: "Round trip".to_owned(),
             losses: "Lost".to_owned(),
             repaired: "Repaired".to_owned(),
             screen: "Display".to_owned(),
@@ -354,6 +389,7 @@ impl Default for StatsTexts {
             decoded: "Decoded".to_owned(),
             shown: "Shown".to_owned(),
             decoding: "Decoding".to_owned(),
+            displaying: "To screen".to_owned(),
             buffer: "Buffer".to_owned(),
             drift: "Drift".to_owned(),
             underruns: "Dropouts".to_owned(),
@@ -482,7 +518,7 @@ pub struct NullPlatform {
 struct NullVideo(NullPlatform);
 
 impl VideoOutput for NullVideo {
-    fn submit(&mut self, frame: CompleteFrame) -> Result<(), OutputError> {
+    fn submit(&mut self, frame: CompleteFrame, _times: FrameTimes) -> Result<(), OutputError> {
         self.0.frames.fetch_add(1, Ordering::Relaxed);
         if frame.is_keyframe {
             self.0.keyframes.fetch_add(1, Ordering::Relaxed);
@@ -567,6 +603,18 @@ mod tests {
         assert!((WindowOptions::default().gain() - 1.0).abs() < f32::EPSILON);
         assert_eq!(WindowOptions { is_muted: true, ..WindowOptions::default() }.gain(), 0.0);
         assert!((WindowOptions { volume: 250, ..WindowOptions::default() }.gain() - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn loader_lasts_at_least_the_chosen_time_within_bounds() {
+        assert_eq!(WindowOptions::default().min_loader(), Duration::from_millis(2500));
+        assert_eq!(WindowOptions { min_loader_ms: 0, ..WindowOptions::default() }.min_loader(), Duration::ZERO);
+        let long = WindowOptions { min_loader_ms: 60_000, ..WindowOptions::default() };
+        assert_eq!(long.min_loader(), Duration::from_secs(10));
+        let older: WindowOptions =
+            serde_json::from_str(r#"{"mode":"windowed","placement":"center","showStats":false}"#)
+                .expect("settings saved before the option");
+        assert_eq!(older.min_loader_ms, DEFAULT_MIN_LOADER_MS);
     }
 
     #[test]

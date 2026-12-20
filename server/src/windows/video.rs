@@ -300,7 +300,7 @@ impl VideoStream for WindowsVideo {
     fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError> {
         let wait = if recovery.is_needed() && self.has_image { Duration::ZERO } else { timeout };
         let update = self.capture.acquire(wait)?;
-        let capture_time_us = now_us();
+        let capture_time_us = update.shown_at_us.unwrap_or_else(now_us);
         if update.shape {
             self.encoder.converter().set_cursor(self.capture.pointer().shape.as_ref())?;
         }

@@ -5,7 +5,7 @@ resolver = "3"
 # Version shared by the crates: a server and a client of the same version always
 # understand each other (see protocol::PROTOCOL_VERSION for compatibility).
 [workspace.package]
-version = "0.5.4"
+version = "0.5.5"
 edition = "2024"
 license = "MIT"
 publish = false

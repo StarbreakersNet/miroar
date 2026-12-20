@@ -27,10 +27,10 @@ use windows::Win32::Media::Audio::{
 };
 use windows::Win32::Media::Multimedia::WAVE_FORMAT_IEEE_FLOAT;
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
-use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 use super::priority::ProAudioPriority;
+use super::qpc::QpcClock;
 use crate::audio_packets::PacketSplitter;
 use crate::media::{AudioStream, MediaError};
 
@@ -303,7 +303,7 @@ impl Capture {
         // SAFETY: all output pointers are valid; the returned buffer stays readable
         // until ReleaseBuffer, called before asking for another packet.
         unsafe { self.capture.GetBuffer(&mut data, &mut frames, &mut flags, None, Some(&mut qpc_position))? };
-        let capture_time_us = self.clock.to_server_time(qpc_position);
+        let capture_time_us = self.clock.hns_to_server_time(qpc_position);
         if self.has_read.replace(true) {
             self.record_read(flags, capture_time_us);
         }
@@ -432,29 +432,5 @@ fn wave_format() -> WAVEFORMATEX {
         nBlockAlign: block_align,
         wBitsPerSample: 32,
         cbSize: 0,
-    }
-}
-
-/// Converts a WASAPI packet's QPC timestamp (100 ns units) to the server clock (`now_us`).
-struct QpcClock {
-    ticks_per_second: i64,
-}
-
-impl QpcClock {
-    fn new() -> windows::core::Result<Self> {
-        let mut ticks_per_second = 0;
-        // SAFETY: valid output pointer.
-        unsafe { QueryPerformanceFrequency(&mut ticks_per_second)? };
-        Ok(Self { ticks_per_second })
-    }
-
-    fn to_server_time(&self, qpc_position_hns: u64) -> u64 {
-        let mut ticks = 0;
-        // SAFETY: valid output pointer.
-        if unsafe { QueryPerformanceCounter(&mut ticks) }.is_err() || self.ticks_per_second <= 0 {
-            return now_us();
-        }
-        let now_hns = (ticks as i128 * 10_000_000 / i128::from(self.ticks_per_second)) as u64;
-        now_us().saturating_sub(now_hns.saturating_sub(qpc_position_hns) / 10)
     }
 }

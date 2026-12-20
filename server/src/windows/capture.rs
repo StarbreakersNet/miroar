@@ -30,6 +30,7 @@ use windows::core::Interface;
 
 use super::cursor::{self, CursorImage, RawShape, ShapeKind};
 use super::d3d::{Gpu, capture_error};
+use super::qpc::QpcClock;
 use super::{desktop, display};
 use crate::media::MediaError;
 
@@ -46,6 +47,8 @@ pub struct Update {
     pub image: bool,
     pub pointer: bool,
     pub shape: bool,
+    /// When Windows showed the new image or moved the pointer, on the server clock.
+    pub shown_at_us: Option<u64>,
 }
 
 struct Desktop {
@@ -67,12 +70,14 @@ pub struct DesktopCapture {
     shape_buffer: Vec<u8>,
     is_waiting_for_access: bool,
     screen_frames: u32,
+    clock: QpcClock,
 }
 
 impl DesktopCapture {
     pub fn new(gpu: &Gpu, is_hdr_display: bool) -> Result<Self, MediaError> {
         let (duplication, is_linear) = duplicate(&gpu.output, &gpu.device, is_hdr_display)?;
         let (width, height) = duplication_size(&duplication);
+        let clock = QpcClock::new().map_err(capture_error("QueryPerformanceFrequency"))?;
         Ok(Self {
             output: gpu.output.clone(),
             device: gpu.device.clone(),
@@ -87,6 +92,7 @@ impl DesktopCapture {
             shape_buffer: Vec::new(),
             is_waiting_for_access: false,
             screen_frames: 0,
+            clock,
         })
     }
 
@@ -165,6 +171,10 @@ impl DesktopCapture {
             update.shape = true;
             update.pointer |= self.pointer.visible;
         }
+        let image_qpc = if update.image { info.LastPresentTime } else { 0 };
+        let pointer_qpc = if update.pointer { info.LastMouseUpdateTime } else { 0 };
+        let shown_qpc = image_qpc.max(pointer_qpc);
+        update.shown_at_us = (shown_qpc > 0).then(|| self.clock.ticks_to_server_time(shown_qpc));
         Ok(update)
     }
 

@@ -6,8 +6,9 @@
 //! both. Here, the release is sent asynchronously.
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use dispatch2::DispatchQueue;
+use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::MainThreadMarker;
 
 /// Value created and used on the main thread only, released there.
@@ -32,6 +33,17 @@ impl<T: 'static> OnMain<T> {
     pub fn run_later(this: &Arc<Self>, work: impl FnOnce(&T) + Send + 'static) {
         let this = this.clone();
         DispatchQueue::main().exec_async(move || {
+            // SAFETY: GCD's main queue runs on the main thread.
+            let mtm = unsafe { MainThreadMarker::new_unchecked() };
+            work(this.get(mtm));
+        });
+    }
+
+    /// Runs `work` on the main thread after `delay`, if the value is still alive.
+    pub fn run_after(this: &Arc<Self>, delay: Duration, work: impl FnOnce(&T) + Send + 'static) {
+        let this = this.clone();
+        let when = DispatchTime::try_from(delay).unwrap_or(DispatchTime::NOW);
+        let _ = DispatchQueue::main().after(when, move || {
             // SAFETY: GCD's main queue runs on the main thread.
             let mtm = unsafe { MainThreadMarker::new_unchecked() };
             work(this.get(mtm));

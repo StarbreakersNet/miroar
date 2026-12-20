@@ -9,19 +9,26 @@ use std::time::Duration;
 use objc2_core_foundation::CFRetained;
 use objc2_core_video::CVImageBuffer;
 
-pub struct DecodedFrame(CFRetained<CVImageBuffer>);
+use crate::platform::FrameTimes;
+
+pub struct DecodedFrame {
+    image: CFRetained<CVImageBuffer>,
+    pub times: FrameTimes,
+    /// Client clock (`now_us`).
+    pub decoded_us: u64,
+}
 
 // SAFETY: a CVPixelBuffer is atomically reference-counted; once decoded, it is only
 // read (by the GPU), from one thread at a time.
 unsafe impl Send for DecodedFrame {}
 
 impl DecodedFrame {
-    pub fn new(image: CFRetained<CVImageBuffer>) -> Self {
-        Self(image)
+    pub fn new(image: CFRetained<CVImageBuffer>, times: FrameTimes, decoded_us: u64) -> Self {
+        Self { image, times, decoded_us }
     }
 
     pub fn image(&self) -> &CVImageBuffer {
-        &self.0
+        &self.image
     }
 }
 

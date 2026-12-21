@@ -380,6 +380,18 @@ impl Drop for StreamWindow {
     }
 }
 
+/// Takes the stream window out of the Dock. `false`: it was not there.
+pub fn restore_minimized(mtm: MainThreadMarker) -> bool {
+    let windows = NSApplication::sharedApplication(mtm).windows();
+    let minimized =
+        windows.iter().find(|window| window.isMiniaturized() && window.downcast_ref::<NativeWindow>().is_some());
+    if let Some(window) = &minimized {
+        window.deminiaturize(None);
+        window.makeKeyAndOrderFront(None);
+    }
+    minimized.is_some()
+}
+
 /// Borderless can still go to the Dock, from the menu's yellow light.
 fn style_mask(mode: WindowMode) -> NSWindowStyleMask {
     match mode {

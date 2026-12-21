@@ -7,11 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-20
+## [0.6.0] - 2026-12-21
 
 ### Added
 
 - Take control of the watched host with a click: Miroar runs a command of your choice (for example Baskul's `switch`) when you click the stream, press the bar's new "Control" button or ⌘ ↩, and another one to give control back when the stream ends. Commands for when a stream starts and stops, a name per host for the commands, and a "Test" button are in the settings
+
+### Fixed
+
+- Clicking Miroar's icon in the Dock brings back a minimized stream window, instead of only the app's window. With macOS set to minimize windows into the app's icon, the stream could not be brought back
 
 ## [0.5.5] - 2026-12-20
 

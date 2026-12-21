@@ -61,6 +61,8 @@ struct Current {
     id: u64,
     /// Shared with an ongoing host log read, which can delay its end by a few seconds.
     session: Arc<Session>,
+    /// The stream window's messages go through it while the stream plays.
+    view: Arc<dyn StreamView>,
     info: ConnectedInfo,
 }
 
@@ -185,7 +187,7 @@ pub fn watch(app: &AppHandle, address: SocketAddr, options: &WatchOptions) -> Re
     if let Some(previous) = previous {
         previous.close();
     }
-    let result = try_watch_in(app, address, options, view.as_ref());
+    let result = try_watch_in(app, address, options, &view);
     if let Err(error) = &result {
         show_failure(app, address, view, error);
     }
@@ -195,7 +197,8 @@ pub fn watch(app: &AppHandle, address: SocketAddr, options: &WatchOptions) -> Re
 /// `watch` without announcing a failure, the caller deciding whether to try again: the stream
 /// window only opens once the stream starts.
 pub fn try_watch(app: &AppHandle, address: SocketAddr, options: &WatchOptions) -> Result<ConnectedInfo, CommandError> {
-    let view = LateView { app: app.clone(), address, options: options.clone(), opened: OnceLock::new() };
+    let view: Arc<dyn StreamView> =
+        Arc::new(LateView { app: app.clone(), address, options: options.clone(), opened: OnceLock::new() });
     try_watch_in(app, address, options, &view)
 }
 
@@ -203,7 +206,7 @@ fn try_watch_in(
     app: &AppHandle,
     address: SocketAddr,
     options: &WatchOptions,
-    view: &dyn StreamView,
+    view: &Arc<dyn StreamView>,
 ) -> Result<ConnectedInfo, CommandError> {
     let active = app.state::<ActiveSession>();
     let _turn = lock(&active.turn);
@@ -259,7 +262,6 @@ fn open_view(
     if view.is_shown() {
         crate::hide_main_window(app);
     }
-    crate::actions::set_view(app, &view);
     Ok(view)
 }
 
@@ -435,6 +437,11 @@ pub fn current(app: &AppHandle) -> Option<Arc<Session>> {
     lock(&app.state::<ActiveSession>().current).as_ref().map(|current| current.session.clone())
 }
 
+/// The window of the stream being watched.
+pub fn stream_view(app: &AppHandle) -> Option<Arc<dyn StreamView>> {
+    lock(&app.state::<ActiveSession>().current).as_ref().map(|current| current.view.clone())
+}
+
 /// The current session with its id, which tells sessions apart.
 pub fn current_with_id(app: &AppHandle) -> Option<(u64, Arc<Session>)> {
     lock(&app.state::<ActiveSession>().current).as_ref().map(|current| (current.id, current.session.clone()))
@@ -481,7 +488,7 @@ fn connect_blocking(
     address: SocketAddr,
     options: &WatchOptions,
     app: &AppHandle,
-    view: &dyn StreamView,
+    view: &Arc<dyn StreamView>,
 ) -> Result<ConnectedInfo, CommandError> {
     let announced = announced_elsewhere(app, address);
     if let Some(announced) = announced.filter(|announced| is_on_chosen_interface(app, *announced, address)) {
@@ -528,7 +535,7 @@ fn connect_to(
     target: SocketAddr,
     options: &WatchOptions,
     app: &AppHandle,
-    view: &dyn StreamView,
+    view: &Arc<dyn StreamView>,
 ) -> Result<ConnectedInfo, CommandError> {
     let can_pair = saved == target;
     let store = app.state::<Store>();
@@ -570,7 +577,7 @@ fn connect_to(
     let on_event = session_events(app, id, has_ended.clone(), (target, options.clone()));
 
     let platform = native_platform().map_err(|error| CommandError::new("output", error))?;
-    let result = Session::connect(config, view, platform.as_ref(), &mut ask_pin, on_event);
+    let result = Session::connect(config, view.as_ref(), platform.as_ref(), &mut ask_pin, on_event);
     lock(&active.pin).take();
     lock(&active.pin_request).take();
     let (session, connected) = result.map_err(|error| {
@@ -600,7 +607,7 @@ fn connect_to(
         encoder: connected.encoder,
         limits: connected.limits,
     };
-    *lock(&active.current) = Some(Current { id, session: Arc::new(session), info: info.clone() });
+    *lock(&active.current) = Some(Current { id, session: Arc::new(session), view: view.clone(), info: info.clone() });
     if has_ended.load(Ordering::Acquire) {
         release(app.clone(), id, true);
     }

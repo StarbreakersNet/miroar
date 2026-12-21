@@ -11,6 +11,7 @@ mod logs;
 mod mode;
 mod session;
 mod update;
+mod window_look;
 
 use miroar_logging::Side;
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};

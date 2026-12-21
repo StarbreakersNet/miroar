@@ -66,6 +66,8 @@ const APP_INFO: AppInfo = {
     },
   },
   logDir: "~/Library/Logs/Miroar",
+  hasBackdrop: false,
+  hasTitleBar: true,
 };
 
 let hosts: HostEntry[] = [

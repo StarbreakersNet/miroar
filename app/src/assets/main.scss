@@ -5,6 +5,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+// Naive UI sets the page color on the body itself
+.has-backdrop body {
+  background: transparent !important;
+}
+
 .mono,
 .mono input,
 code {

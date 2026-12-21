@@ -46,7 +46,7 @@
       "formatTitle": "Flux vidéo",
       "resolution": "Définition maximale",
       "resolutionNative": "Native (celle de l'écran de l'hôte)",
-      "resolutionHelp": "Un écran de l'hôte plus grand est réduit par l'hôte avant l'envoi, en gardant ses proportions : moins de débit, image plus douce. Jamais agrandi.",
+      "resolutionHelp": "Réduite par l'hôte avant l'envoi, jamais agrandie.",
       "fps": "Images par seconde",
       "chroma": "Couleur",
       "chroma444": "4:4:4 (texte net)",
@@ -54,15 +54,14 @@
       "bitDepth": "Profondeur",
       "bits": "{bits} bits",
       "hdr": "HDR",
-      "hdrHelp": "Le HDR suit l'écran de l'hôte : il faut l'activer dans Windows (Paramètres > Affichage > Utiliser le HDR), sinon le flux reste en SDR.",
+      "hdrHelp": "À activer aussi sur l'hôte (Paramètres > Affichage > Utiliser le HDR), sinon le flux reste en SDR.",
       "hdrPeak": "Crête HDR annoncée",
-      "hdrPeakHelp": "La crête annoncée au système du client (1000 nits par défaut) : jusqu'à la crête de l'écran du client, les hautes lumières sont affichées telles quelles et écrêtées à la crête de l'écran ; au-delà, le système les compresse pour garder des nuances.",
+      "hdrPeakHelp": "1000 nits par défaut. Au-delà de ce que l'écran du client sait afficher, le système compresse les hautes lumières au lieu de les écrêter.",
       "bitrate": "Débit",
       "decoder": "Décodeur de ce client : {fps} i/s au plus, {chroma}, {bits} bits.",
       "exceedsDecoder": "Au-delà de ce que ce client décode : l'hôte baissera la cadence.",
       "reset": "Valeurs par défaut",
       "appliesNextTime": "Un flux est en cours : ces réglages s'appliqueront au prochain Regarder.",
-      "resetAllTitle": "Réinitialisation",
       "resetAllLabel": "Tous les réglages du flux",
       "resetAllHelp": "Remet le flux vidéo, la fenêtre et le réseau à leurs valeurs d'origine. Les hôtes ajoutés, les commandes et la langue sont gardés.",
       "resetAll": "Tout réinitialiser",
@@ -109,8 +108,8 @@
         "native": "Un pixel de l'hôte pour un pixel de l'écran, sans mise à l'échelle. Les bords sont coupés si l'image est plus grande que la fenêtre."
       },
       "actions": {
-        "title": "Prendre le contrôle de l'hôte",
-        "intro": "Miroar reste en lecture seule : il lance une commande, et l'outil qui partage le clavier et la souris (Baskul, un script, Raccourcis…) fait la bascule.",
+        "title": "Pendant un flux",
+        "intro": "Miroar ne fait que regarder. À chaque moment du flux, il peut lancer une commande : c'est elle (Baskul, un script, Raccourcis…) qui bascule le clavier et la souris.",
         "trigger": "Déclencheur sur l'image",
         "triggers": {
           "click": "Clic",
@@ -134,11 +133,11 @@
             "help": "Lancée à la fin du flux, si le contrôle a été pris pendant ce flux : la main ne reste pas sur un hôte qui n'est plus visible."
           },
           "started": {
-            "label": "Flux démarré",
+            "label": "Commande au début du flux",
             "help": "Lancée quand le flux commence."
           },
           "stopped": {
-            "label": "Flux arrêté",
+            "label": "Commande à la fin du flux",
             "help": "Lancée quand le flux s'arrête, se coupe ou que sa fenêtre se ferme."
           }
         },
@@ -167,21 +166,40 @@
         "aliasTitle": "Nom des hôtes pour les commandes",
         "aliasHelp": "Transmis en MIROAR_HOST_ALIAS, si l'outil connaît l'hôte sous un autre nom (Baskul : le nom affiché de la machine pilotée). Vide : le nom de l'hôte.",
         "noHosts": "Aucun hôte ajouté.",
-        "otherTitle": "Autres événements"
+        "moment": "Moment du flux",
+        "moments": {
+          "started": "Flux démarré",
+          "take": "Contrôle pris",
+          "release": "Contrôle rendu",
+          "stopped": "Flux arrêté"
+        },
+        "commandState": {
+          "ready": "Commande prête",
+          "tested": "Testée",
+          "failed": "En échec"
+        }
       },
-      "soundTitle": "Son",
       "statsTitle": "Statistiques",
-      "windowPreview": "Aperçu sur l'écran de ce client. Cliquez dans l'écran pour choisir la position."
+      "windowPreview": "Aperçu sur l'écran de ce client. Cliquez dans l'écran pour choisir la position.",
+      "bitDepthHelp": "En 8 bits, les dégradés peuvent montrer des bandes, et le HDR n'est pas possible.",
+      "soundNetworkTitle": "Son et réseau",
+      "preview": {
+        "received": "reçus",
+        "interval": "ms entre images",
+        "lighter": "fois plus léger que le brut",
+        "load": "du décodeur",
+        "lens": "Texte agrandi en {chroma}, cliquer pour comparer",
+        "lensHint": "Du texte agrandi. Cliquer pour comparer 4:4:4 et 4:2:0"
+      }
     },
     "network": {
-      "title": "Réseau",
       "interface": "Interface réseau",
       "automatic": "Automatique",
       "interfaceOption": "{name} ({addresses})",
       "noAddress": "sans adresse",
       "interfaceMissing": "{name} (absente)",
-      "clientHelp": "Par où passe le flux. Automatique suit la route du système ; choisissez un câble direct vers l'hôte ou un VPN pour l'imposer. L'hôte doit avoir une adresse joignable par cette interface.",
-      "hostHelp": "N'accepte que les clients arrivés par cette interface, et ne s'annonce que sur elle. Automatique : toutes les interfaces. S'applique tout de suite."
+      "clientHelp": "Automatique suit la route du système. Choisissez un câble direct ou un VPN pour l'imposer, si l'hôte est joignable par là.",
+      "hostHelp": "N'accepte que les clients arrivés par cette interface, et ne s'annonce que sur elle. Automatique : toutes."
     },
     "errors": {
       "invalidAddress": "Adresse invalide : \"{address}\"",
@@ -367,8 +385,6 @@
       }
     },
     "update": {
-      "title": "Mises à jour",
-      "current": "Version installée : {version}",
       "check": "Rechercher maintenant",
       "install": "Redémarrer pour installer",
       "readyShort": "Version {version} prête",
@@ -405,7 +421,6 @@
           "security": "Sécurité"
         }
       },
-      "hostHelp": "Sur l'hôte, une version prête s'installe d'elle-même dès qu'aucun client ne regarde, si l'installation automatique est activée dans les réglages ci-dessus.",
       "host": {
         "current": "Hôte \"{name}\" : version {version}",
         "readyShort": "Hôte : {version} prête",
@@ -423,8 +438,11 @@
           "installing": "L'hôte installe la version {version}…",
           "failed": "La mise à jour de l'hôte a échoué : voir les journaux de l'hôte.",
           "unknown": "La mise à jour de l'hôte est dans un état que ce client ne connaît pas : mettez à jour le client."
-        }
-      }
+        },
+        "title": "Miroar sur l'hôte \"{name}\""
+      },
+      "thisHost": "Miroar sur cet hôte",
+      "thisClient": "Miroar sur ce client"
     },
     "common": {
       "copied": "Copié",
@@ -477,7 +495,7 @@
       "listenError": "Impossible d'écouter sur le port {port} : un autre programme l'utilise peut-être (l'ancien serveur Miroar ?).",
       "retry": "Réessayer",
       "trayHelp": "Miroar reste dans la zone de notification quand cette fenêtre est fermée : les clients peuvent toujours regarder cet hôte. Pour l'arrêter, Quitter dans le menu de son icône.",
-      "trayHelpBoot": "Miroar démarre avec Windows : les clients peuvent regarder cet hôte dès l'écran de connexion, fenêtre fermée ou Miroar quitté. Pour l'arrêter, changez Démarrage automatique dans les réglages.",
+      "trayHelpBoot": "Miroar démarre avec Windows : les clients peuvent regarder cet hôte dès l'écran de connexion, fenêtre fermée ou Miroar quitté. Pour l'arrêter, choisissez un autre démarrage dans Réglages > Général.",
       "watchedBy": "Regardé par {name}",
       "waitingStream": "Connecté, en attente du flux…",
       "clientsTitle": "Clients appairés",
@@ -506,20 +524,31 @@
     "hostSettings": {
       "name": "Nom montré aux clients",
       "port": "Port",
-      "portHelp": "S'applique tout de suite. Autorisez le nouveau port dans le pare-feu.",
+      "portHelp": "Autorisez le nouveau port dans le pare-feu.",
       "announce": "Visible sur le réseau local",
-      "announceHelp": "Les clients trouvent l'hôte sans taper son adresse. S'applique tout de suite.",
+      "announceHelp": "Les clients trouvent l'hôte sans taper son adresse.",
       "defaults": "Valeurs par défaut",
       "maxBitrate": "Débit maximum",
-      "maxBitrateHelp": "Le plus haut débit qu'un client peut demander. S'applique à la prochaine diffusion.",
-      "audio": "Son de l'ordinateur",
-      "audioHelp": "Ce qui joue sur la sortie par défaut. S'applique à la prochaine diffusion.",
-      "startMode": "Démarrage automatique",
-      "startModeHelp": "Avec Windows : l'hôte tourne dès l'écran de connexion, avant toute ouverture de session, et suit les changements d'utilisateur. Demande une fois les droits administrateur, installe Miroar dans Program Files, puis Miroar redémarre.",
+      "maxBitrateHelp": "Le plus haut débit qu'un client peut demander.",
+      "audio": "Son de l'hôte",
+      "audioHelp": "Ce qui joue sur la sortie par défaut.",
+      "startMode": "L'hôte répond à partir de",
       "startModes": {
-        "off": "Non",
-        "signIn": "À l'ouverture de session",
-        "boot": "Avec Windows"
+        "boot": {
+          "label": "Avec Windows",
+          "note": "Écran de connexion",
+          "help": "L'hôte tourne avant toute ouverture de session et suit les changements d'utilisateur. Demande une fois les droits administrateur, installe Miroar dans Program Files, puis Miroar redémarre."
+        },
+        "signIn": {
+          "label": "À l'ouverture de session",
+          "note": "Votre bureau",
+          "help": "L'hôte démarre avec votre session. Après un redémarrage, il faut l'ouvrir pour que les clients puissent regarder."
+        },
+        "off": {
+          "label": "À la main",
+          "note": "Quand vous l'ouvrez",
+          "help": "Pas de démarrage automatique : les clients ne peuvent regarder que si vous avez lancé Miroar."
+        }
       },
       "autoUpdate": "Installer les mises à jour automatiquement",
       "testPattern": "Mire de test (sans capture)",
@@ -528,7 +557,25 @@
       "save": "Enregistrer",
       "saved": "Réglages enregistrés",
       "unsaved": "Modifications non enregistrées",
-      "startTitle": "Démarrage et mises à jour"
+      "broadcastTitle": "Ce que l'hôte envoie",
+      "appliesNextStream": "Le débit et le son s'appliquent à la prochaine diffusion.",
+      "autoUpdateHelp": "Une version prête s'installe d'elle-même dès qu'aucun client ne regarde.",
+      "broadcast": {
+        "max": "Mbit/s au plus",
+        "host": "Cet hôte",
+        "client": "Un client",
+        "idle": "Aucun client ne regarde. Cliquez sur l'écran de l'hôte pour essayer la mire.",
+        "limited": "Le flux de {name} est réglé sur {bitrate} Mbit/s : il sera limité à la prochaine diffusion.",
+        "passes": "Le flux de {name} est réglé sur {bitrate} Mbit/s : tout passe.",
+        "showPattern": "Montrer la mire de test",
+        "showScreen": "Montrer l'écran de l'hôte"
+      },
+      "seen": {
+        "title": "Ce que voient les clients",
+        "announced": "Les clients du réseau local le trouvent tout seuls",
+        "hidden": "Caché : les clients doivent taper l'adresse",
+        "interfaceMissing": "{name} est absente : aucun client ne peut se connecter"
+      }
     }
   }
 }

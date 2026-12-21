@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Each host is drawn with its displays in their real proportions: click the one to watch. The logo's sun tells its state: on the horizon when it is ready, rising during the connection, up while you watch
 - While watching, the total latency is shown in large with its last minute, and a bar shows where the time goes: encoding, network, decoding, display
 - The Window page draws this client's screen and where the stream window will open; click in it to choose the position
+- The Stream page draws what the settings do to the picture: its size, 8-bit bands, HDR highlights, and a magnifier on text to compare 4:4:4 and 4:2:0
+- The Control page shows the moments of a stream on a horizon line: a sun rises on those that have a command
+- On the host, Broadcast draws what is sent to the client (click the screen to try the test pattern), Network shows what clients see, and General shows from when the host answers
 - On the other pages, a small tile at the bottom of the menu keeps the stream in sight, to go back to it or stop it
 - A button to copy the host's address on its Status page, and a "Saved" sign when a client setting is saved
 
@@ -20,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The app follows the window's width: the menu folds to its icons in a narrow window, and hosts are side by side in a wide one
 - The statistics show the main figures first; the others unfold under "All measures"
 - On the Logs page, only the lines scroll: the filters and buttons stay in view
+- Bitrates are set with a slider as well as a number
+- On the host, the bar with Defaults, Cancel and Save floats at the bottom of the window, whatever the length of the page
+- The installed version and the updates come first on the General page, and "Start automatically" is now called "The host answers from"
 
 ## [0.6.0] - 2026-12-21
 

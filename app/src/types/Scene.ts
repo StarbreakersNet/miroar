@@ -10,3 +10,11 @@ export interface SceneScreen {
   /** Tooltip */
   note?: string;
 }
+
+/** A stop on a horizon line, lit when it is active */
+export interface HorizonStep {
+  key: string;
+  label: string;
+  isLit: boolean;
+  note?: string;
+}

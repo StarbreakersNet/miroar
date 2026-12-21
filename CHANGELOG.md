@@ -7,17 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Changed
-
-- The settings are split into sections in the side menu instead of one long page: Stream, Window, Control and General on the client; Broadcast, Network and General on the host
-- The list of command variables is folded until you open it
-- On the host, the Save button stays in view and changes are kept while you go from one section to another
-
 ## [0.6.0] - 2026-12-21
 
 ### Added
 
 - Take control of the watched host with a click: Miroar runs a command of your choice (for example Baskul's `switch`) when you click the stream, press the bar's new "Control" button or ⌘ ↩, and another one to give control back when the stream ends. Commands for when a stream starts and stops, a name per host for the commands, and a "Test" button are in the settings
+
+### Changed
+
+- The settings are split into sections in the side menu instead of one long page: Stream, Window, Control and General on the client; Broadcast, Network and General on the host
+- The list of command variables is folded until you open it
+- On the host, the Save button stays in view and changes are kept while you go from one section to another
 
 ### Fixed
 

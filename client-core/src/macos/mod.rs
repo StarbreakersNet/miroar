@@ -22,6 +22,7 @@ use dispatch2::run_on_main;
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::capabilities::DecoderCapabilities;
 use miroar_protocol::video::{BitDepth, ChromaSampling, Resolution};
+use objc2::MainThreadMarker;
 use objc2_core_media::kCMVideoCodecType_HEVC;
 use objc2_video_toolbox::VTIsHardwareDecodeSupported;
 
@@ -69,6 +70,11 @@ impl Platform for MacPlatform {
     fn create_audio(&self, format: &AudioFormat) -> Result<Box<dyn AudioOutput>, OutputError> {
         audio::create_output(format)
     }
+}
+
+/// Takes the stream window out of the Dock, on the main thread. `false`: there was none to take out.
+pub fn restore_minimized_stream() -> bool {
+    MainThreadMarker::new().is_some_and(window::restore_minimized)
 }
 
 /// The QoS class of the UI's own work: the system schedules it first, on performance cores.

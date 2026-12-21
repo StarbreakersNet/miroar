@@ -4,13 +4,12 @@
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::Instant;
 
 use miroar_client_core::actions::{self, ActionContext, ActionEvent, ActionResult, ActionTrigger, Point, TakeGate};
 use miroar_client_core::hosts;
-use miroar_client_core::platform::StreamView;
 use miroar_client_core::store::HostEntry;
 use tauri::{AppHandle, Manager, State};
 
@@ -24,8 +23,6 @@ pub struct StreamActions {
     has_taken: AtomicBool,
     /// The stream being watched, as the commands see it.
     context: Mutex<Option<ActionContext>>,
-    /// Where to tell a failure; weak, since the window closes once its last owner lets it go.
-    view: Mutex<Option<Weak<dyn StreamView>>>,
     running: AtomicUsize,
 }
 
@@ -60,11 +57,6 @@ pub fn set_host_action_name(
     let mut store = store.lock();
     store.set_action_name(address, name.as_deref());
     Ok(store.hosts())
-}
-
-/// The stream window just opened.
-pub fn set_view(app: &AppHandle, view: &Arc<dyn StreamView>) {
-    *lock(&app.state::<StreamActions>().view) = Some(Arc::downgrade(view));
 }
 
 /// The stream started: the commands will get its host, and its own command runs.
@@ -148,8 +140,7 @@ fn run_logged(event: ActionEvent, command: &str, environment: &[(&'static str, S
 
 fn show_failure(app: &AppHandle, result: &ActionResult) {
     let texts = session::menu_texts(app);
-    let view = lock(&app.state::<StreamActions>().view).as_ref().and_then(Weak::upgrade);
-    if let (Some(notice), Some(view)) = (actions::failure_notice(&texts, result), view) {
+    if let (Some(notice), Some(view)) = (actions::failure_notice(&texts, result), session::stream_view(app)) {
         view.show_notice(&notice);
     }
 }

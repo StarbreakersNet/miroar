@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
 ### Added
 
 - Each host is drawn with its displays in their real proportions: click the one to watch. The logo's sun tells its state: on the horizon when it is ready, rising during the connection, up while you watch

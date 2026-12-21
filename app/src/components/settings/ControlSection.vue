@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { useThemeVars } from "naive-ui";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import ActionCommandField from "@/components/ActionCommandField.vue";
 import HButton from "@/components/c/hButton.vue";
 import HCard from "@/components/c/hCard.vue";
+import HCollapse from "@/components/c/hCollapse.vue";
+import HCollapseItem from "@/components/c/hCollapseItem.vue";
 import HFlex from "@/components/c/hFlex.vue";
 import HInput from "@/components/c/hInput.vue";
 import HRadioButton from "@/components/c/hRadioButton.vue";
 import HRadioGroup from "@/components/c/hRadioGroup.vue";
-import HText from "@/components/c/hText.vue";
 import SettingRow from "@/components/SettingRow.vue";
 import { useLoader } from "@/composables/useLoader";
 import {
@@ -28,7 +28,6 @@ import type { HostEntry } from "@/types/Host";
 const streamStore = useStreamStore();
 const hostsStore = useHostsStore();
 const sessionStore = useSessionStore();
-const themeVars = useThemeVars();
 const { t } = useI18n();
 
 const testing = useLoader();
@@ -63,9 +62,9 @@ function saveActionName(host: HostEntry, name: string) {
 </script>
 
 <template>
-  <template v-if="streamStore.settings">
+  <h-flex v-if="streamStore.settings" vertical :size="16">
     <h-card size="small" :title="t('settings.actions.title')">
-      <p class="help-text stream-actions-intro">{{ t("settings.actions.intro") }}</p>
+      <p class="help-text control-section-intro">{{ t("settings.actions.intro") }}</p>
       <setting-row
         :help="t(`settings.actions.triggerHelp.${streamStore.settings.actions.takeTrigger}`)"
         :label="t('settings.actions.trigger')">
@@ -87,18 +86,6 @@ function saveActionName(host: HostEntry, name: string) {
           :result="results[event]"
           @tested="test(event)" />
       </setting-row>
-      <div class="stream-actions-variables">
-        <h-text strong>{{ t("settings.actions.variables") }}</h-text>
-        <p class="help-text">{{ t("settings.actions.variablesHelp") }}</p>
-        <dl class="stream-actions-variable-list">
-          <template v-for="variable in ACTION_VARIABLES" :key="variable.name">
-            <dt>
-              <code>{{ variable.name }}</code>
-            </dt>
-            <dd>{{ t(`settings.actions.variable.${variable.key}`) }}</dd>
-          </template>
-        </dl>
-      </div>
       <template #action>
         <h-flex justify="end">
           <h-button @click="fillForBaskul()">{{ t("settings.actions.fillForBaskul") }}</h-button>
@@ -106,12 +93,12 @@ function saveActionName(host: HostEntry, name: string) {
       </template>
     </h-card>
     <h-card size="small" :title="t('settings.actions.aliasTitle')">
-      <p class="help-text stream-actions-intro">{{ t("settings.actions.aliasHelp") }}</p>
+      <p class="help-text control-section-intro">{{ t("settings.actions.aliasHelp") }}</p>
       <transition mode="out-in" name="fade">
         <div v-if="hostsStore.hosts.length" :key="hostsStore.hosts.length">
           <setting-row v-for="host in hostsStore.hosts" :key="host.address" :label="host.name">
             <h-input
-              class="stream-actions-alias"
+              class="control-section-alias"
               :default-value="host.actionName ?? ''"
               :placeholder="host.name"
               @change="saveActionName(host, $event)" />
@@ -134,26 +121,36 @@ function saveActionName(host: HostEntry, name: string) {
           @tested="test(event)" />
       </setting-row>
     </h-card>
-  </template>
+    <h-card size="small">
+      <h-collapse>
+        <h-collapse-item name="variables" :title="t('settings.actions.variables')">
+          <p class="help-text">{{ t("settings.actions.variablesHelp") }}</p>
+          <dl class="control-section-variable-list">
+            <template v-for="variable in ACTION_VARIABLES" :key="variable.name">
+              <dt>
+                <code>{{ variable.name }}</code>
+              </dt>
+              <dd>{{ t(`settings.actions.variable.${variable.key}`) }}</dd>
+            </template>
+          </dl>
+        </h-collapse-item>
+      </h-collapse>
+    </h-card>
+  </h-flex>
 </template>
 
 <style scoped lang="scss">
 @use "@/assets/variables";
 
-.stream-actions-intro {
+.control-section-intro {
   margin: 0 0 12px;
 }
 
-.stream-actions-alias {
+.control-section-alias {
   width: variables.$setting-field-width;
 }
 
-.stream-actions-variables {
-  padding-top: 12px;
-  border-top: 1px solid v-bind("themeVars.dividerColor");
-}
-
-.stream-actions-variable-list {
+.control-section-variable-list {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 4px 12px;

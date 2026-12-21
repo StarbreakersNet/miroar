@@ -4,7 +4,13 @@
       "hosts": "Hosts",
       "settings": "Settings",
       "logs": "Logs",
-      "status": "Status"
+      "status": "Status",
+      "stream": "Stream",
+      "window": "Window",
+      "control": "Control",
+      "general": "General",
+      "broadcast": "Broadcast",
+      "network": "Network"
     },
     "hosts": {
       "discoveredTitle": "On the local network",
@@ -158,7 +164,9 @@
         "aliasHelp": "Given as MIROAR_HOST_ALIAS, when the tool knows the host by another name (Baskul: the controlled machine's displayed name). Empty: the host's name.",
         "noHosts": "No host added.",
         "otherTitle": "Other events"
-      }
+      },
+      "soundTitle": "Sound",
+      "statsTitle": "Statistics"
     },
     "network": {
       "title": "Network",
@@ -464,7 +472,6 @@
       "failed": "failed"
     },
     "hostSettings": {
-      "title": "Host",
       "name": "Name shown to clients",
       "port": "Port",
       "portHelp": "Applies at once. Allow the new port in the firewall.",
@@ -487,7 +494,9 @@
       "testPatternHelp": "A moving picture instead of the screen, to try the network and pairing.",
       "discard": "Cancel",
       "save": "Save",
-      "saved": "Settings saved"
+      "saved": "Settings saved",
+      "unsaved": "Unsaved changes",
+      "startTitle": "Startup and updates"
     }
   }
 }

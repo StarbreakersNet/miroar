@@ -4,7 +4,13 @@
       "hosts": "Hôtes",
       "settings": "Réglages",
       "logs": "Journaux",
-      "status": "État"
+      "status": "État",
+      "stream": "Flux",
+      "window": "Fenêtre",
+      "control": "Contrôle",
+      "general": "Général",
+      "broadcast": "Diffusion",
+      "network": "Réseau"
     },
     "hosts": {
       "discoveredTitle": "Sur le réseau local",
@@ -158,7 +164,9 @@
         "aliasHelp": "Transmis en MIROAR_HOST_ALIAS, si l'outil connaît l'hôte sous un autre nom (Baskul : le nom affiché de la machine pilotée). Vide : le nom de l'hôte.",
         "noHosts": "Aucun hôte ajouté.",
         "otherTitle": "Autres événements"
-      }
+      },
+      "soundTitle": "Son",
+      "statsTitle": "Statistiques"
     },
     "network": {
       "title": "Réseau",
@@ -464,7 +472,6 @@
       "failed": "échec"
     },
     "hostSettings": {
-      "title": "Hôte",
       "name": "Nom montré aux clients",
       "port": "Port",
       "portHelp": "S'applique tout de suite. Autorisez le nouveau port dans le pare-feu.",
@@ -487,7 +494,9 @@
       "testPatternHelp": "Une image animée à la place de l'écran, pour essayer le réseau et l'appairage.",
       "discard": "Annuler",
       "save": "Enregistrer",
-      "saved": "Réglages enregistrés"
+      "saved": "Réglages enregistrés",
+      "unsaved": "Modifications non enregistrées",
+      "startTitle": "Démarrage et mises à jour"
     }
   }
 }

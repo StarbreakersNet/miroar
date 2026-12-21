@@ -25,7 +25,7 @@ Miroar shows the screen of a **host** (a Windows computer) on a **client** (a Ma
 
 Miroar is for **watching** a screen, not for controlling a computer:
 
-- **Viewing only.** No keyboard, mouse or gamepad input goes from the client to the host. Use the host's own keyboard, mouse and controllers; the client only shows the picture and plays the sound. A tool that shares the keyboard and mouse between machines (Baskul…) can take over with a click on the picture: see [Take control of the host](#take-control-of-the-host).
+- **Viewing only.** No keyboard, mouse or gamepad input goes from the client to the host. Use the host's own keyboard, mouse and controllers; the client only shows the picture and plays the sound. A tool that shares the keyboard and mouse between machines (Baskul…) can take over with a click on the picture: see [Take control of the host](#control).
 - **Protected content shows black.** Video protected by DRM (streaming services, some players and games) is blacked out by Windows when the screen is captured, as in every capture tool. Miroar does not work around it: watch such content directly on the client instead.
 - **One client at a time.** While a client watches the host, another client that tries to connect is told the host is busy.
 - **Local network first.** The host and the client must reach each other directly, on the same network. To watch from elsewhere, connect the client to your home network through a VPN (WireGuard, Tailscale…); Miroar does not cross routers on its own.
@@ -81,7 +81,7 @@ If you dismissed the firewall prompt, allow the app afterwards: Windows Security
 ### The Status page
 
 - **Address to type on the client**: the host's IP address, for a client that does not find it on its own.
-- Whether the host is **Ready**. If it says **Not listening**, another program uses the port: close it, or change the **Port** in the settings, then click **Try again**.
+- Whether the host is **Ready**. If it says **Not listening**, another program uses the port: close it, or change the **Port** in the settings (**Network** section), then click **Try again**.
 - A warning when Windows treats one of the host's networks as **public**: its firewall then drops the clients that come through it, unless Miroar was allowed on public networks. Set that network to private (see [First launch on Windows](#first-launch-on-windows)).
 - **Stream**: who is watching, with the host's side of the statistics.
 - **Paired clients**: the clients allowed to watch, under the device name of their system settings (updated at each connection). **Forget** removes one; it will have to pair again with a code.
@@ -144,7 +144,7 @@ Move the pointer near the top center of the stream: a bar appears over the pictu
 - The red, yellow and green lights, in **No title bar** and **Full screen**: close the window (which stops the stream), put it in the Dock, enter or leave full screen.
 - The dot next to the host's name shows the connection's quality and its latency: **Excellent**, **Fair** or **Poor**.
 - **Statistics** shows or hides the statistics over the picture. **Mute** and the slider set the stream's volume, without changing the client's.
-- **Control**, when a command to take control is set, runs it like a click on the picture (see [Take control of the host](#take-control-of-the-host)).
+- **Control**, when a command to take control is set, runs it like a click on the picture (see [Take control of the host](#control)).
 - **Reconnect** connects to the host again. **Stop** ends the stream, like closing the window.
 - **More options** (**…**): **Take control of the host** (⌘ ↩), when a command is set, **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
 
@@ -169,9 +169,11 @@ Shortcuts, Keyboard Maestro, Raycast or a script can start watching a host witho
 
 ## Client settings
 
-The **Settings** page applies to the next stream: stop and watch again to use new values.
+The settings are in the side menu, under **Settings**, in four sections: **Stream**, **Window**, **Control** and **General**. They are saved as you change them. Those of the first three sections apply at the next **Watch**: while a stream runs, the page says so. Stop and watch again to use the new values.
 
-### Video stream
+### Stream
+
+#### Video stream
 
 | Setting | What it does |
 |---|---|
@@ -185,9 +187,15 @@ The **Settings** page applies to the next stream: stop and watch again to use ne
 
 The line under these settings tells what this client's decoder can handle. If a setting goes beyond it, the app says so and the host lowers the frame rate to fit. **Defaults** restores the default values of this card.
 
-The stream settings are saved as you change them and apply at the next **Watch**: while a stream runs, the page says so. **Reset all**, at the bottom of the page, puts the video stream, the window and the network back to their original values; the added hosts, the commands and the language are kept.
+#### Sound
 
-### Stream window
+**Host sound**: plays the host's sound on the client. Turn it off to watch without sound.
+
+#### Network
+
+**Network interface**: **Automatic** (default) lets the system choose the way to the host. Pick an interface (a direct cable to the host, a VPN…) to force the stream through it, even when another route exists. The list shows each interface with its addresses; one that has disappeared shows as *missing*. With an interface chosen, a host found on the local network is reached at the address it announces on that interface. The host needs an address reachable through it: otherwise the app says the interface cannot reach the host.
+
+### Window
 
 | Setting | What it does |
 |---|---|
@@ -198,9 +206,8 @@ The stream settings are saved as you change them and apply at the next **Watch**
 | **Detailed stats** | Off by default. The statistics panel shows every measure, from host to client, instead of the main ones. |
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
 | **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
-| **Host sound** | Plays the host's sound on the client. Turn it off to watch without sound. |
 
-### Take control of the host
+### Control
 
 Miroar sends no keyboard or mouse to the host. It can however run a command when you click the picture, so that a tool that shares the keyboard and mouse (Baskul, a script, Shortcuts…) moves them to the watched host.
 
@@ -215,41 +222,53 @@ Miroar sends no keyboard or mouse to the host. It can however run a command when
 **Fill in for Baskul** sets both commands for Baskul: `/Applications/Baskul.app/Contents/MacOS/baskul switch "$MIROAR_HOST_ALIAS"` to take control, `… switch here` to give it back. **Test** runs the command right away with the watched host, otherwise the first host, and shows its result.
 
 - Commands run through your login shell (zsh, with your `PATH`), in the background, and are stopped after 5 seconds. Their output goes to the client logs. When a command fails, a message appears at the top of the stream window, with the first line of its error.
-- The host's details come as environment variables, never pasted into the command: `MIROAR_EVENT`, `MIROAR_TRIGGER`, `MIROAR_HOST_NAME`, `MIROAR_HOST_ALIAS`, `MIROAR_HOST_ID`, `MIROAR_HOST_ADDRESS`, `MIROAR_DISPLAY`, and `MIROAR_X` and `MIROAR_Y`, where the click was in the picture, from 0 to 1 from the top left corner. So a host name cannot run anything. The full list is in the settings.
+- The host's details come as environment variables, never pasted into the command: `MIROAR_EVENT`, `MIROAR_TRIGGER`, `MIROAR_HOST_NAME`, `MIROAR_HOST_ALIAS`, `MIROAR_HOST_ID`, `MIROAR_HOST_ADDRESS`, `MIROAR_DISPLAY`, and `MIROAR_X` and `MIROAR_Y`, where the click was in the picture, from 0 to 1 from the top left corner. So a host name cannot run anything. The full list is at the bottom of the section, under **Available variables**.
 - The click doesn't get in the way of the window: it moves by the host's name in the bar and resizes by its edges. Clicks in the bar's area, while connecting, with ⌘, ⌃ or ⇧, or drags, run nothing. To only bring the window forward, click its bar.
 - Only these settings set the commands: neither the host nor the `miroar` command can change them.
 
-### Network
-
-**Network interface**: **Automatic** (default) lets the system choose the way to the host. Pick an interface (a direct cable to the host, a VPN…) to force the stream through it, even when another route exists. The list shows each interface with its addresses; one that has disappeared shows as *missing*. With an interface chosen, a host found on the local network is reached at the address it announces on that interface. The host needs an address reachable through it: otherwise the app says the interface cannot reach the host.
-
-### Interface
+### General
 
 **Language**: **System** (the system language), **Français** or **English**.
 
+**Reset all** puts the stream and window settings back to their original values; the added hosts, the commands and the language are kept.
+
+The **Updates** card is there too: see [Updates](#updates).
+
 ## Host settings
 
-On the host, the **Settings** page of Miroar. Click **Save** to apply them: the port, the visibility and the network interface change at once, the bitrate and the sound apply to the next stream. **Defaults** fills the page with the default values, applied once you click **Save**.
+On the host, the settings are in the side menu, under **Settings**, in three sections: **Broadcast**, **Network** and **General**. Changes are kept while you go from one section to another, and lost if you leave the settings without saving. Click **Save** to apply them all: the port, the visibility and the network interface change at once, the bitrate and the sound apply to the next stream. **Defaults** fills the three sections with the default values, applied once you click **Save**.
+
+### Broadcast
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Maximum bitrate** | 1000 Mbit/s | Highest bitrate a client may ask for. |
+| **Computer sound** | on | Sends the computer's sound (what plays on the default output). |
+| **Test pattern (no capture)** | off | Sends a test pattern instead of the display (see [Troubleshooting](#troubleshooting)). |
+
+### Network
 
 | Setting | Default | What it does |
 |---|---|---|
 | **Name shown to clients** | the computer's name | Name under which clients find the host on the local network. |
-| **Port** | `47300` | TCP port clients connect to. If you change it, allow the new port in the firewall, and add `:port` after the address on a client that types it. |
 | **Visible on the local network** | on | Clients find the host without typing its address. |
+| **Port** | `47300` | TCP port clients connect to. If you change it, allow the new port in the firewall, and add `:port` after the address on a client that types it. |
 | **Network interface** | Automatic | **Automatic**: clients connect through any interface. Pick one (a direct cable to the client, a VPN…) to accept only the clients that come through it and announce the host only there; the stream leaves by it. If that interface disappears (cable unplugged, VPN off), the Status page says so and no client can connect until it is back or you pick **Automatic**. |
-| **Maximum bitrate** | 1000 Mbit/s | Highest bitrate a client may ask for. |
-| **Computer sound** | on | Sends the computer's sound (what plays on the default output). |
+
+### General
+
+| Setting | Default | What it does |
+|---|---|---|
 | **Start automatically** | At sign-in | **At sign-in**: starts Miroar, hidden in the notification area, when you sign in to Windows. **With Windows**: the host runs from the sign-in screen on, as a service (see [Start with Windows, before sign-in](#start-with-windows-before-sign-in)). **Off**: Miroar only runs when you start it. |
 | **Install updates automatically** | on | Installs new versions on their own (see [Updates](#updates)). |
-| **Test pattern (no capture)** | off | Sends a test pattern instead of the display (see [Troubleshooting](#troubleshooting)). |
 
-The settings page also holds the **Language** and the **Updates** card. The display to watch is chosen on the client.
+The **General** section also holds the **Language** and the **Updates** card. The display to watch is chosen on the client.
 
 ## Updates
 
 Both sides look for a new version 30 seconds after they start, then every six hours, among the [releases](https://github.com/StarbreakersNet/miroar/releases) of this repository. A new version is downloaded in the background and checked before it is installed.
 
-- **Client**: when a version is ready, a button appears under the menu, and the **Updates** card of the settings says so. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed: the notes of the coming version, otherwise those of the installed one. **Check now** looks for a version right away.
+- **Client**: when a version is ready, a button appears under the menu, and the **Updates** card (**Settings** > **General**) says so. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed: the notes of the coming version, otherwise those of the installed one. **Check now** looks for a version right away.
 - **Host**: the update installs as soon as no client is watching, and Miroar restarts in the notification area. Your settings and paired clients are kept. Turn off **Install updates automatically** to install by hand instead, with **Restart to install** on the host's Updates card (refused while a client is watching).
 
 ### Update the host from the client
@@ -300,7 +319,7 @@ The log files are kept one per day:
 
 ### Test without capture
 
-To check the network, pairing and sound without the display or the graphics card, turn on **Test pattern (no capture)** in the host's settings, then watch the host. The stream window stays black (the test pattern is not a video the Mac can decode), but the statistics move and the sound plays. If this works and the real stream does not, the problem is on the host's capture or encoding side: run the **Hardware check**. Turn the test pattern off afterwards.
+To check the network, pairing and sound without the display or the graphics card, turn on **Test pattern (no capture)** in the host's settings (**Broadcast** section), then watch the host. The stream window stays black (the test pattern is not a video the Mac can decode), but the statistics move and the sound plays. If this works and the real stream does not, the problem is on the host's capture or encoding side: run the **Hardware check**. Turn the test pattern off afterwards.
 
 ### The stream stops on its own
 
@@ -321,7 +340,7 @@ Changing the host display's **resolution**, or turning **HDR** on or off in Wind
 
 ### Reporting a problem
 
-Open an [issue](https://github.com/StarbreakersNet/miroar/issues) with the version of both sides (Settings > Updates, on the client and on the host), what you did, and the lines copied from the Logs page (both tabs).
+Open an [issue](https://github.com/StarbreakersNet/miroar/issues) with the version of both sides (Settings > General > Updates, on the client and on the host), what you did, and the lines copied from the Logs page (both tabs).
 
 ## Remove Miroar
 

@@ -126,15 +126,17 @@ onBeforeUnmount(() => clearTimeout(savedTimer));
 <style scoped lang="scss">
 @use "@/assets/variables";
 
+// At least the window's height: a page can pin something at its bottom
 .layout-page {
+  display: flex;
+  flex-direction: column;
   max-width: variables.$page-max-width;
+  min-height: 100%;
   margin: 0 auto;
 }
 
 // The page itself never scrolls: only what it holds does
 .layout-page--filled {
-  display: flex;
-  flex-direction: column;
   height: 100%;
 }
 

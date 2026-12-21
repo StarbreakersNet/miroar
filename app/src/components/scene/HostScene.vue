@@ -75,7 +75,7 @@ function choose(screen: SceneScreen) {
 }
 
 // A small scene beside the text, then a thumbnail
-@container scene (max-height: 160px) {
+@container scene (max-height: 240px) {
   .scene-row,
   .scene-sky,
   .scene-water,

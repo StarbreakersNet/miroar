@@ -3,8 +3,6 @@ import { onMounted } from "vue";
 import { RouterView } from "vue-router";
 import { useI18n } from "vue-i18n";
 import HButton from "@/components/c/hButton.vue";
-import HFlex from "@/components/c/hFlex.vue";
-import HText from "@/components/c/hText.vue";
 import { useLoader } from "@/composables/useLoader";
 import { useHostingStore } from "@/stores/hosting";
 
@@ -37,26 +35,20 @@ onMounted(() => {
       </transition>
     </router-view>
     <div class="host-settings-actions">
+      <h-button quaternary :loading="resetting.loading" @click="loadDefaults()">
+        {{ t("hostSettings.defaults") }}
+      </h-button>
       <transition name="fade">
-        <h-text v-if="hostingStore.hasChanges" type="warning">
-          {{ t("hostSettings.unsaved") }}
-        </h-text>
+        <div v-if="hostingStore.hasChanges" class="host-settings-changes" role="status">
+          <span>{{ t("hostSettings.unsaved") }}</span>
+          <h-button quaternary @click="hostingStore.discardChanges()">
+            {{ t("hostSettings.discard") }}
+          </h-button>
+          <h-button :loading="saving.loading" type="primary" @click="saveSettings()">
+            {{ t("hostSettings.save") }}
+          </h-button>
+        </div>
       </transition>
-      <h-flex class="host-settings-buttons" justify="end">
-        <h-button quaternary :loading="resetting.loading" @click="loadDefaults()">
-          {{ t("hostSettings.defaults") }}
-        </h-button>
-        <h-button :disabled="!hostingStore.hasChanges" @click="hostingStore.discardChanges()">
-          {{ t("hostSettings.discard") }}
-        </h-button>
-        <h-button
-          :disabled="!hostingStore.hasChanges"
-          :loading="saving.loading"
-          type="primary"
-          @click="saveSettings()">
-          {{ t("hostSettings.save") }}
-        </h-button>
-      </h-flex>
     </div>
   </div>
 </template>
@@ -66,22 +58,35 @@ onMounted(() => {
 
 .host-settings {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
+// One floating bar at the bottom of the window, over a long page as well as under a short one
 .host-settings-actions {
-  display: flex;
   position: sticky;
-  // Down to the window edge, over the page padding
-  bottom: -(variables.$page-padding);
+  bottom: 0;
+  z-index: 1;
+  display: flex;
   align-items: center;
-  margin-bottom: -(variables.$page-padding);
-  padding: variables.$panel-gap 0 variables.$page-padding;
-  background: var(--mr-bg);
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 8px;
+  margin-top: auto;
+  background: var(--mr-elevated);
+  border: 1px solid var(--mr-border);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
 
-.host-settings-buttons {
-  margin-left: auto;
+.host-settings-changes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+
+  span {
+    margin-right: 8px;
+  }
 }
 </style>

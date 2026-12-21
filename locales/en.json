@@ -46,7 +46,7 @@
       "formatTitle": "Video stream",
       "resolution": "Maximum resolution",
       "resolutionNative": "Native (the host display's)",
-      "resolutionHelp": "A larger host display is reduced by the host before sending, keeping its proportions: less bitrate, softer picture. Never enlarged.",
+      "resolutionHelp": "Reduced by the host before sending, never enlarged.",
       "fps": "Frames per second",
       "chroma": "Color",
       "chroma444": "4:4:4 (sharp text)",
@@ -54,15 +54,14 @@
       "bitDepth": "Bit depth",
       "bits": "{bits}-bit",
       "hdr": "HDR",
-      "hdrHelp": "HDR follows the host display: turn it on in Windows (Settings > Display > Use HDR), otherwise the stream stays SDR.",
+      "hdrHelp": "Also needed on the host (Settings > Display > Use HDR), otherwise the stream stays SDR.",
       "hdrPeak": "Announced HDR peak",
-      "hdrPeakHelp": "The peak announced to this client's system (1000 nits by default): up to the client display's peak, highlights are shown as they are and clipped at the display's peak; above it, the system compresses them to keep detail.",
+      "hdrPeakHelp": "1000 nits by default. Above what the client's display can show, the system compresses the highlights instead of clipping them.",
       "bitrate": "Bitrate",
       "decoder": "This client's decoder: up to {fps} fps, {chroma}, {bits}-bit.",
       "exceedsDecoder": "Beyond what this client can decode: the host will lower the frame rate.",
       "reset": "Defaults",
       "appliesNextTime": "A stream is running: these settings will apply on the next Watch.",
-      "resetAllTitle": "Reset",
       "resetAllLabel": "All stream settings",
       "resetAllHelp": "Puts the video stream, the window and the network back to their original values. Added hosts, commands and the language are kept.",
       "resetAll": "Reset all",
@@ -109,8 +108,8 @@
         "native": "One host pixel per screen pixel, no scaling. The edges are cut off if the picture is larger than the window."
       },
       "actions": {
-        "title": "Take control of the host",
-        "intro": "Miroar stays view-only: it runs a command, and the tool that shares the keyboard and mouse (Baskul, a script, Shortcuts…) does the switch.",
+        "title": "During a stream",
+        "intro": "Miroar only watches. At each moment of the stream, it can run a command: the command (Baskul, a script, Shortcuts…) is what switches the keyboard and mouse.",
         "trigger": "Trigger on the picture",
         "triggers": {
           "click": "Click",
@@ -134,11 +133,11 @@
             "help": "Runs when the stream ends, if control was taken during it: the keyboard and mouse never stay on a host you no longer see."
           },
           "started": {
-            "label": "Stream started",
+            "label": "Command when the stream starts",
             "help": "Runs when the stream begins."
           },
           "stopped": {
-            "label": "Stream stopped",
+            "label": "Command when the stream stops",
             "help": "Runs when the stream stops, drops or its window closes."
           }
         },
@@ -167,21 +166,40 @@
         "aliasTitle": "Host names for the commands",
         "aliasHelp": "Given as MIROAR_HOST_ALIAS, when the tool knows the host by another name (Baskul: the controlled machine's displayed name). Empty: the host's name.",
         "noHosts": "No host added.",
-        "otherTitle": "Other events"
+        "moment": "Moment of the stream",
+        "moments": {
+          "started": "Stream started",
+          "take": "Control taken",
+          "release": "Control given back",
+          "stopped": "Stream stopped"
+        },
+        "commandState": {
+          "ready": "Command ready",
+          "tested": "Tested",
+          "failed": "Failing"
+        }
       },
-      "soundTitle": "Sound",
       "statsTitle": "Statistics",
-      "windowPreview": "Preview on this client's screen. Click in the screen to choose the position."
+      "windowPreview": "Preview on this client's screen. Click in the screen to choose the position.",
+      "bitDepthHelp": "With 8-bit, gradients may show bands, and HDR is not possible.",
+      "soundNetworkTitle": "Sound and network",
+      "preview": {
+        "received": "received",
+        "interval": "ms between frames",
+        "lighter": "times lighter than raw",
+        "load": "of the decoder",
+        "lens": "Text enlarged in {chroma}, click to compare",
+        "lensHint": "Enlarged text. Click to compare 4:4:4 and 4:2:0"
+      }
     },
     "network": {
-      "title": "Network",
       "interface": "Network interface",
       "automatic": "Automatic",
       "interfaceOption": "{name} ({addresses})",
       "noAddress": "no address",
       "interfaceMissing": "{name} (missing)",
-      "clientHelp": "Where the stream goes through. Automatic follows the system's route; pick a direct cable to the host or a VPN to force it. The host needs an address reachable through this interface.",
-      "hostHelp": "Only accepts clients that come through this interface, and only announces itself on it. Automatic: every interface. Applies at once."
+      "clientHelp": "Automatic follows the system's route. Pick a direct cable or a VPN to force it, if the host is reachable that way.",
+      "hostHelp": "Only accepts clients that come through this interface, and only announces itself on it. Automatic: all of them."
     },
     "errors": {
       "invalidAddress": "Invalid address: \"{address}\"",
@@ -367,8 +385,6 @@
       }
     },
     "update": {
-      "title": "Updates",
-      "current": "Installed version: {version}",
       "check": "Check now",
       "install": "Restart to install",
       "readyShort": "Version {version} ready",
@@ -405,7 +421,6 @@
           "security": "Security"
         }
       },
-      "hostHelp": "On the host, a ready version installs on its own as soon as no client is watching, if automatic installation is on in the settings above.",
       "host": {
         "current": "Host \"{name}\": version {version}",
         "readyShort": "Host: {version} ready",
@@ -423,8 +438,11 @@
           "installing": "The host is installing version {version}…",
           "failed": "The host's update failed: see the host's logs.",
           "unknown": "The host's update is in a state this client does not know: update the client."
-        }
-      }
+        },
+        "title": "Miroar on the host \"{name}\""
+      },
+      "thisHost": "Miroar on this host",
+      "thisClient": "Miroar on this client"
     },
     "common": {
       "copied": "Copied",
@@ -477,7 +495,7 @@
       "listenError": "Cannot listen on port {port}: another program may be using it (the old Miroar server?).",
       "retry": "Try again",
       "trayHelp": "Miroar stays in the notification area when this window is closed: clients can still watch this host. To stop it, use Quit in its icon's menu.",
-      "trayHelpBoot": "Miroar starts with Windows: clients can watch this host from the sign-in screen on, with this window closed or Miroar quit. To stop it, change Start automatically in the settings.",
+      "trayHelpBoot": "Miroar starts with Windows: clients can watch this host from the sign-in screen on, with this window closed or Miroar quit. To stop it, choose another start in Settings > General.",
       "watchedBy": "Watched by {name}",
       "waitingStream": "Connected, waiting for the stream…",
       "clientsTitle": "Paired clients",
@@ -506,20 +524,31 @@
     "hostSettings": {
       "name": "Name shown to clients",
       "port": "Port",
-      "portHelp": "Applies at once. Allow the new port in the firewall.",
+      "portHelp": "Allow the new port in the firewall.",
       "announce": "Visible on the local network",
-      "announceHelp": "Clients find the host without typing its address. Applies at once.",
+      "announceHelp": "Clients find the host without typing its address.",
       "defaults": "Defaults",
       "maxBitrate": "Maximum bitrate",
-      "maxBitrateHelp": "The highest bitrate a client may ask for. Applies to the next stream.",
-      "audio": "Computer sound",
-      "audioHelp": "What plays on the default output. Applies to the next stream.",
-      "startMode": "Start automatically",
-      "startModeHelp": "With Windows: the host runs from the sign-in screen on, before anyone signs in, and follows user switches. Asks for administrator rights once, installs Miroar in Program Files, then Miroar restarts.",
+      "maxBitrateHelp": "The highest bitrate a client may ask for.",
+      "audio": "Host sound",
+      "audioHelp": "What plays on the default output.",
+      "startMode": "The host answers from",
       "startModes": {
-        "off": "Off",
-        "signIn": "At sign-in",
-        "boot": "With Windows"
+        "boot": {
+          "label": "With Windows",
+          "note": "Sign-in screen",
+          "help": "The host runs before anyone signs in and follows user switches. Asks for administrator rights once, installs Miroar in Program Files, then Miroar restarts."
+        },
+        "signIn": {
+          "label": "At sign-in",
+          "note": "Your desktop",
+          "help": "The host starts with your session. After a restart, sign in so that clients can watch."
+        },
+        "off": {
+          "label": "By hand",
+          "note": "When you open it",
+          "help": "No automatic start: clients can only watch once you have opened Miroar."
+        }
       },
       "autoUpdate": "Install updates automatically",
       "testPattern": "Test pattern (no capture)",
@@ -528,7 +557,25 @@
       "save": "Save",
       "saved": "Settings saved",
       "unsaved": "Unsaved changes",
-      "startTitle": "Startup and updates"
+      "broadcastTitle": "What the host sends",
+      "appliesNextStream": "The bitrate and the sound apply to the next stream.",
+      "autoUpdateHelp": "A ready version installs on its own as soon as no client is watching.",
+      "broadcast": {
+        "max": "Mbit/s at most",
+        "host": "This host",
+        "client": "A client",
+        "idle": "No client is watching. Click the host's screen to try the test pattern.",
+        "limited": "The stream of {name} is set to {bitrate} Mbit/s: it will be limited on the next stream.",
+        "passes": "The stream of {name} is set to {bitrate} Mbit/s: all of it goes through.",
+        "showPattern": "Show the test pattern",
+        "showScreen": "Show the host's screen"
+      },
+      "seen": {
+        "title": "What clients see",
+        "announced": "Clients on the local network find it on their own",
+        "hidden": "Hidden: clients have to type the address",
+        "interfaceMissing": "{name} is missing: no client can connect"
+      }
     }
   }
 }

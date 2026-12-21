@@ -59,16 +59,16 @@ On Windows, Miroar is an app that runs in the **notification area** (the icons n
 2. Extract `miroar.exe` to a folder of your own, for example `%LOCALAPPDATA%\Programs\Miroar` (type it in the File Explorer address bar, and create the `Miroar` folder). Avoid `C:\Program Files`: Miroar updates itself and needs to write to its folder.
 3. Start `miroar.exe`. The Miroar window opens on its **Status** page, and its icon appears in the notification area.
 
-Miroar starts by itself when you sign in to Windows, hidden in the notification area (**Start automatically** > **At sign-in** in the settings). Closing the window keeps the host running: clients can still watch it. To open the window again, click the icon (or start `miroar.exe` again); to stop the host, choose **Quit** in the icon's menu. The menu also says whether the host is ready or who is watching it.
+Miroar starts by itself when you sign in to Windows, hidden in the notification area (**The host answers from** > **At sign-in** in **Settings** > **General**). Closing the window keeps the host running: clients can still watch it. To open the window again, click the icon (or start `miroar.exe` again); to stop the host, choose **Quit** in the icon's menu. The menu also says whether the host is ready or who is watching it.
 
 ### Start with Windows, before sign-in
 
-With **Start automatically** > **With Windows** in the settings, the host runs from the moment Windows starts: a client can watch the sign-in screen, sign-in itself, the lock screen and the administrator prompts (UAC), and the host keeps running when you sign out or switch users. Miroar only shows the screen: to type your password from the client, use a keyboard and mouse sharing app alongside it.
+With **The host answers from** > **With Windows** in **Settings** > **General**, the host runs from the moment Windows starts: a client can watch the sign-in screen, sign-in itself, the lock screen and the administrator prompts (UAC), and the host keeps running when you sign out or switch users. Miroar only shows the screen: to type your password from the client, use a keyboard and mouse sharing app alongside it.
 
 - Windows asks once for **administrator rights** (UAC prompt). Miroar then installs itself as a service, copies `miroar.exe` to `C:\Program Files\Miroar`, allows itself in the firewall on private networks, moves your settings and paired clients there, and restarts. From then on, the icon in the notification area is only a window for the host: **Quit** closes the window, not the host.
 - **Pairing** a new client needs a signed-in session: the code shows in the window, which opens once you sign in. Clients already paired watch without it.
 - The service installs the updates, as soon as no client is watching, and the window follows.
-- To go back, choose **At sign-in** or **Off**: Windows asks for administrator rights again, the service is removed, and your settings and paired clients come back to your session.
+- To go back, choose **At sign-in** or **By hand**: Windows asks for administrator rights again, the service is removed, and your settings and paired clients come back to your session.
 
 ### First launch on Windows
 
@@ -180,6 +180,8 @@ The settings are in the side menu, under **Settings**, in four sections: **Strea
 
 #### Video stream
 
+At the top of the card, a drawing shows what the settings do: the size of the picture sent within the host's display, the bands in the sky with 8-bit, the glow of the sun with HDR. The magnifier enlarges text: click it to compare **4:4:4** and **4:2:0**. Below it are the resolution received, the time between two frames, the compression (how many times lighter than the raw picture the stream is) and the share of this client's decoder the stream takes.
+
 | Setting | What it does |
 |---|---|
 | **Maximum resolution** | **Native** (default): the host display's resolution. A smaller size (2560 × 1440, 1920 × 1080…): a larger host display is reduced by the host before sending, keeping its proportions. Less bitrate and less work for the client, softer picture. Never enlarged: the client scales it with **Picture scaling**. |
@@ -190,13 +192,11 @@ The settings are in the side menu, under **Settings**, in four sections: **Strea
 | **Announced HDR peak** | The peak brightness announced to macOS for the HDR picture, 1000 nits by default. Highlights up to your display's peak are shown as they are; macOS compresses the brighter ones to keep their detail. If highlights look dull or clipped, try a value close to your host display's peak. |
 | **Bitrate** | From 20 to 1000 Mbit/s, 500 by default. Higher is closer to the original picture, but needs a fast, wired network. Over Wi-Fi, start around 100 to 150 Mbit/s. The host can cap it (see [Host settings](#host-settings)). |
 
-The line under these settings tells what this client's decoder can handle. If a setting goes beyond it, the app says so and the host lowers the frame rate to fit. **Defaults** restores the default values of this card.
+The line under **Frames per second** tells what this client's decoder can handle. If a setting goes beyond it, the app says so and the host lowers the frame rate to fit. **Defaults** restores the default values of this card.
 
-#### Sound
+#### Sound and network
 
 **Host sound**: plays the host's sound on the client. Turn it off to watch without sound.
-
-#### Network
 
 **Network interface**: **Automatic** (default) lets the system choose the way to the host. Pick an interface (a direct cable to the host, a VPN…) to force the stream through it, even when another route exists. The list shows each interface with its addresses; one that has disappeared shows as *missing*. With an interface chosen, a host found on the local network is reached at the address it announces on that interface. The host needs an address reachable through it: otherwise the app says the interface cannot reach the host.
 
@@ -218,13 +218,15 @@ At the top of the page, a drawing of this client's screen shows where the window
 
 Miroar sends no keyboard or mouse to the host. It can however run a command when you click the picture, so that a tool that shares the keyboard and mouse (Baskul, a script, Shortcuts…) moves them to the watched host.
 
+The horizon line shows the four moments of a stream: **Stream started**, **Control taken**, **Control given back** and **Stream stopped**. A sun rises on those that have a command. Click a moment to see and change its command.
+
 | Setting | What it does |
 |---|---|
 | **Trigger on the picture** | **Click** (default): a click on the picture, without ⌘, ⌃, ⌥ or ⇧. **Double-click**, **⌥ click**, or **None**: the picture ignores clicks. The bar's **Control** button and ⌘ ↩ always work. |
 | **Command to take control** | Runs on a click, the **Control** button or ⌘ ↩. Only one at a time, then a one-second pause: repeated clicks don't run it several times. |
 | **Command to give control back** | Runs when the stream ends (stopped, dropped, window closed), if control was taken during it, so the keyboard and mouse never stay on a host you no longer see. During the stream, come back to the client with your tool's shortcut. |
 | **Host names for the commands** | Each host's name for the tool, when it knows the host by another name (with Baskul: the controlled machine's displayed name). Empty: the host's name. |
-| **Other events** | **Stream started** and **Stream stopped**: a command run at the start and the end of each stream. |
+| **Command when the stream starts**, **Command when the stream stops** | Run at the start and the end of each stream. |
 
 **Fill in for Baskul** sets both commands for Baskul: `/Applications/Baskul.app/Contents/MacOS/baskul switch "$MIROAR_HOST_ALIAS"` to take control, `… switch here` to give it back. **Test** runs the command right away with the watched host, otherwise the first host, and shows its result.
 
@@ -239,21 +241,25 @@ Miroar sends no keyboard or mouse to the host. It can however run a command when
 
 **Reset all** puts the stream and window settings back to their original values; the added hosts, the commands and the language are kept.
 
-The **Updates** card is there too: see [Updates](#updates).
+At the top of the page, the installed version and the updates: see [Updates](#updates).
 
 ## Host settings
 
-On the host, the settings are in the side menu, under **Settings**, in three sections: **Broadcast**, **Network** and **General**. Changes are kept while you go from one section to another, and lost if you leave the settings without saving. Click **Save** to apply them all: the port, the visibility and the network interface change at once, the bitrate and the sound apply to the next stream. **Defaults** fills the three sections with the default values, applied once you click **Save**.
+On the host, the settings are in the side menu, under **Settings**, in three sections: **Broadcast**, **Network** and **General**. Changes are kept while you go from one section to another, and lost if you leave the settings without saving. As soon as a setting changes, the bar at the bottom of the window offers **Cancel** and **Save**; it stays in view on the three sections. Click **Save** to apply them all: the port, the visibility and the network interface change at once, the bitrate and the sound apply to the next stream. **Defaults** fills the three sections with the default values, applied once you click **Save**.
 
 ### Broadcast
+
+The drawing shows what goes from the host to the client: the width of the link is the maximum bitrate, its bright part the bitrate asked by the client that is watching, and the line below is the sound. Click the host's screen to switch to the test pattern and back.
 
 | Setting | Default | What it does |
 |---|---|---|
 | **Maximum bitrate** | 1000 Mbit/s | Highest bitrate a client may ask for. |
-| **Computer sound** | on | Sends the computer's sound (what plays on the default output). |
+| **Host sound** | on | Sends the computer's sound (what plays on the default output). |
 | **Test pattern (no capture)** | off | Sends a test pattern instead of the display (see [Troubleshooting](#troubleshooting)). |
 
 ### Network
+
+At the top of the page, what clients see: the host's name, whether they find it on their own, and the address to type otherwise, with a button to copy it.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -266,21 +272,21 @@ On the host, the settings are in the side menu, under **Settings**, in three sec
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Start automatically** | At sign-in | **At sign-in**: starts Miroar, hidden in the notification area, when you sign in to Windows. **With Windows**: the host runs from the sign-in screen on, as a service (see [Start with Windows, before sign-in](#start-with-windows-before-sign-in)). **Off**: Miroar only runs when you start it. |
+| **The host answers from** | At sign-in | **At sign-in**: starts Miroar, hidden in the notification area, when you sign in to Windows. **With Windows**: the host runs from the sign-in screen on, as a service (see [Start with Windows, before sign-in](#start-with-windows-before-sign-in)). **By hand**: Miroar only runs when you start it. |
 | **Install updates automatically** | on | Installs new versions on their own (see [Updates](#updates)). |
 
-The **General** section also holds the **Language** and the **Updates** card. The display to watch is chosen on the client.
+The **General** section also holds the installed version, the updates and the **Language**. The display to watch is chosen on the client.
 
 ## Updates
 
 Both sides look for a new version 30 seconds after they start, then every six hours, among the [releases](https://github.com/StarbreakersNet/miroar/releases) of this repository. A new version is downloaded in the background and checked before it is installed.
 
-- **Client**: when a version is ready, a button appears under the menu, and the **Updates** card (**Settings** > **General**) says so. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed: the notes of the coming version, otherwise those of the installed one. **Check now** looks for a version right away.
-- **Host**: the update installs as soon as no client is watching, and Miroar restarts in the notification area. Your settings and paired clients are kept. Turn off **Install updates automatically** to install by hand instead, with **Restart to install** on the host's Updates card (refused while a client is watching).
+- **Client**: when a version is ready, a button appears under the menu, and the **Miroar on this client** card (**Settings** > **General**) says so; its sun rises during the download. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed: the notes of the coming version, otherwise those of the installed one. **Check now** looks for a version right away.
+- **Host**: the update installs as soon as no client is watching, and Miroar restarts in the notification area. Your settings and paired clients are kept. Turn off **Install updates automatically** to install by hand instead, with **Restart to install** on the **Miroar on this host** card (refused while a client is watching).
 
 ### Update the host from the client
 
-While you watch a host, you don't need to stop to update it. When a new version is ready on the host, the stream's card on the **Hosts** page says so (the button under the menu leads there too), and so does the **Updates** card of the client's settings:
+While you watch a host, you don't need to stop to update it. When a new version is ready on the host, the stream's card on the **Hosts** page says so (the button under the menu leads there too), and so does the **General** section of the client's settings:
 
 - **Update the host** installs it on the host. The stream stops while the host restarts, the client shows "… is updating", then watches the host again on its own, on the same display and in the same window mode. This takes a few seconds, up to a minute for a host started with Windows. **Stop waiting** gives up.
 - **Update both**, when the client has the same version ready: the host installs first, then the client, and the new client watches the host again once it is back.
@@ -347,10 +353,10 @@ Changing the host display's **resolution**, or turning **HDR** on or off in Wind
 
 ### Reporting a problem
 
-Open an [issue](https://github.com/StarbreakersNet/miroar/issues) with the version of both sides (Settings > General > Updates, on the client and on the host), what you did, and the lines copied from the Logs page (both tabs).
+Open an [issue](https://github.com/StarbreakersNet/miroar/issues) with the version of both sides (Settings > General, on the client and on the host), what you did, and the lines copied from the Logs page (both tabs).
 
 ## Remove Miroar
 
 - **Client**: quit Miroar and move `Miroar.app` to the Trash. Its settings and paired hosts are in `~/Library/Application Support/Miroar`, its logs in `~/Library/Logs/Miroar`.
-- **Host**: set **Start automatically** to **Off** in the settings (this also removes the service of the start with Windows), choose **Quit** in the icon's menu, then delete `miroar.exe` and its folder (`C:\Program Files\Miroar` if the host started with Windows). Its settings and paired clients are in `%APPDATA%\Miroar`, its logs in `%LOCALAPPDATA%\Miroar\logs` (and in `%ProgramData%\Miroar\logs` after a start with Windows).
+- **Host**: set **The host answers from** to **By hand** in **Settings** > **General** (this also removes the service of the start with Windows), choose **Quit** in the icon's menu, then delete `miroar.exe` and its folder (`C:\Program Files\Miroar` if the host started with Windows). Its settings and paired clients are in `%APPDATA%\Miroar`, its logs in `%LOCALAPPDATA%\Miroar\logs` (and in `%ProgramData%\Miroar\logs` after a start with Windows).
 - To stop a client from watching without uninstalling anything: on the host, **Forget** it on the Status page. On the client, **Remove** takes the host off the list.

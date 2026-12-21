@@ -59,16 +59,16 @@ Sous Windows, Miroar est une app qui tourne dans la **zone de notification** (le
 2. Extrayez `miroar.exe` dans un dossier à vous, par exemple `%LOCALAPPDATA%\Programs\Miroar` (à taper dans la barre d'adresse de l'Explorateur de fichiers, en créant le dossier `Miroar`). Évitez `C:\Program Files` : Miroar se met à jour tout seul et doit pouvoir écrire dans son dossier.
 3. Lancez `miroar.exe`. La fenêtre de Miroar s'ouvre sur sa page **État**, et son icône apparaît dans la zone de notification.
 
-Miroar démarre tout seul à l'ouverture de votre session Windows, caché dans la zone de notification (**Démarrage automatique** > **À l'ouverture de session** dans les réglages). Fermer la fenêtre laisse l'hôte en marche : les clients peuvent toujours le regarder. Pour rouvrir la fenêtre, cliquez sur l'icône (ou relancez `miroar.exe`) ; pour arrêter l'hôte, choisissez **Quitter** dans le menu de l'icône. Le menu indique aussi si l'hôte est prêt ou qui le regarde.
+Miroar démarre tout seul à l'ouverture de votre session Windows, caché dans la zone de notification (**L'hôte répond à partir de** > **À l'ouverture de session** dans **Réglages** > **Général**). Fermer la fenêtre laisse l'hôte en marche : les clients peuvent toujours le regarder. Pour rouvrir la fenêtre, cliquez sur l'icône (ou relancez `miroar.exe`) ; pour arrêter l'hôte, choisissez **Quitter** dans le menu de l'icône. Le menu indique aussi si l'hôte est prêt ou qui le regarde.
 
 ### Démarrer avec Windows, avant l'ouverture de session
 
-Avec **Démarrage automatique** > **Avec Windows** dans les réglages, l'hôte tourne dès le démarrage de Windows : un client peut regarder l'écran de connexion, la connexion elle-même, l'écran de verrouillage et les demandes d'administrateur (UAC), et l'hôte reste en marche quand vous fermez votre session ou changez d'utilisateur. Miroar ne fait que montrer l'écran : pour taper votre mot de passe depuis le client, utilisez à côté une app de partage du clavier et de la souris.
+Avec **L'hôte répond à partir de** > **Avec Windows** dans **Réglages** > **Général**, l'hôte tourne dès le démarrage de Windows : un client peut regarder l'écran de connexion, la connexion elle-même, l'écran de verrouillage et les demandes d'administrateur (UAC), et l'hôte reste en marche quand vous fermez votre session ou changez d'utilisateur. Miroar ne fait que montrer l'écran : pour taper votre mot de passe depuis le client, utilisez à côté une app de partage du clavier et de la souris.
 
 - Windows demande une fois les **droits administrateur** (fenêtre UAC). Miroar s'installe alors comme service, copie `miroar.exe` dans `C:\Program Files\Miroar`, s'autorise dans le pare-feu sur les réseaux privés, y déplace vos réglages et vos clients appairés, puis redémarre. Ensuite, l'icône de la zone de notification n'est plus qu'une fenêtre sur l'hôte : **Quitter** ferme la fenêtre, pas l'hôte.
 - **Appairer** un nouveau client demande une session ouverte : le code s'affiche dans la fenêtre, qui s'ouvre une fois connecté. Les clients déjà appairés regardent sans elle.
 - Le service installe les mises à jour, dès qu'aucun client ne regarde, et la fenêtre suit.
-- Pour revenir en arrière, choisissez **À l'ouverture de session** ou **Non** : Windows redemande les droits administrateur, le service est retiré, et vos réglages et clients appairés reviennent dans votre session.
+- Pour revenir en arrière, choisissez **À l'ouverture de session** ou **À la main** : Windows redemande les droits administrateur, le service est retiré, et vos réglages et clients appairés reviennent dans votre session.
 
 ### Premier lancement sous Windows
 
@@ -180,6 +180,8 @@ Les réglages sont dans le menu latéral, sous **Réglages**, en quatre sections
 
 #### Flux vidéo
 
+En haut de la carte, un dessin montre l'effet des réglages : la taille de l'image envoyée dans l'écran de l'hôte, les bandes du ciel en 8 bits, l'éclat du soleil en HDR. La loupe agrandit du texte : cliquez dessus pour comparer **4:4:4** et **4:2:0**. Dessous, la définition reçue, le temps entre deux images, la compression (combien de fois le flux est plus léger que l'image brute) et la part du décodeur de ce client que le flux occupe.
+
 | Réglage | Ce qu'il fait |
 |---|---|
 | **Définition maximale** | **Native** (par défaut) : la définition de l'écran de l'hôte. Une taille plus petite (2560 × 1440, 1920 × 1080…) : un écran de l'hôte plus grand est réduit par l'hôte avant l'envoi, en gardant ses proportions. Moins de débit et de travail pour le client, image plus douce. Jamais agrandi : le client l'adapte avec **Adaptation de l'image**. |
@@ -190,13 +192,11 @@ Les réglages sont dans le menu latéral, sous **Réglages**, en quatre sections
 | **Crête HDR annoncée** | La luminosité de crête annoncée à macOS pour l'image HDR, 1000 nits par défaut. Les hautes lumières jusqu'à la crête de votre écran sont affichées telles quelles ; macOS compresse les plus fortes pour garder leurs nuances. Si les hautes lumières paraissent ternes ou écrêtées, essayez une valeur proche de la crête de l'écran de l'hôte. |
 | **Débit** | De 20 à 1000 Mbit/s, 500 par défaut. Plus il est haut, plus l'image est proche de l'original, mais il faut un réseau rapide et filaire. En Wi-Fi, commencez vers 100 à 150 Mbit/s. L'hôte peut le plafonner (voir [Réglages de l'hôte](#réglages-de-lhôte)). |
 
-La ligne sous ces réglages indique ce que le décodeur de ce client sait traiter. Si un réglage va au-delà, l'app le signale et l'hôte baisse la cadence pour s'y adapter. **Valeurs par défaut** remet les valeurs d'origine de cette carte.
+La ligne sous **Images par seconde** indique ce que le décodeur de ce client sait traiter. Si un réglage va au-delà, l'app le signale et l'hôte baisse la cadence pour s'y adapter. **Valeurs par défaut** remet les valeurs d'origine de cette carte.
 
-#### Son
+#### Son et réseau
 
 **Son de l'hôte** : joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son.
-
-#### Réseau
 
 **Interface réseau** : **Automatique** (par défaut) laisse le système choisir le chemin vers l'hôte. Choisissez une interface (un câble direct vers l'hôte, un VPN…) pour imposer le passage du flux par elle, même si une autre route existe. La liste montre chaque interface avec ses adresses ; une interface disparue est marquée *absente*. Avec une interface choisie, un hôte trouvé sur le réseau local est joint à l'adresse qu'il annonce sur cette interface. L'hôte doit avoir une adresse joignable par elle : sinon l'app indique que l'interface ne peut pas joindre l'hôte.
 
@@ -218,13 +218,15 @@ En haut de la page, un dessin de l'écran de ce client montre où la fenêtre s'
 
 Miroar n'envoie ni clavier ni souris à l'hôte. Il peut en revanche lancer une commande quand vous cliquez sur l'image, pour qu'un outil de partage du clavier et de la souris (Baskul, un script, Raccourcis…) les fasse passer sur l'hôte regardé.
 
+La ligne d'horizon montre les quatre moments d'un flux : **Flux démarré**, **Contrôle pris**, **Contrôle rendu** et **Flux arrêté**. Un soleil se lève sur ceux qui ont une commande. Cliquez sur un moment pour voir et changer sa commande.
+
 | Réglage | Ce qu'il fait |
 |---|---|
 | **Déclencheur sur l'image** | **Clic** (par défaut) : un clic sur l'image, sans ⌘, ⌃, ⌥ ni ⇧. **Double-clic**, **⌥ clic**, ou **Aucun** : l'image ne réagit plus aux clics. Le bouton **Contrôler** du bandeau et ⌘ ↩ marchent toujours. |
 | **Commande pour prendre le contrôle** | Lancée au clic, au bouton **Contrôler** ou à ⌘ ↩. Une seule à la fois, puis une seconde de pause : des clics répétés ne la lancent pas plusieurs fois. |
 | **Commande pour rendre le contrôle** | Lancée à la fin du flux (arrêt, coupure, fenêtre fermée), si le contrôle a été pris pendant ce flux, pour ne pas garder la main sur un hôte qui n'est plus visible. Pendant le flux, revenez sur le client avec le raccourci de votre outil. |
 | **Nom des hôtes pour les commandes** | Le nom de chaque hôte pour l'outil, s'il le connaît sous un autre nom (avec Baskul : le nom affiché de la machine pilotée). Vide : le nom de l'hôte. |
-| **Autres événements** | **Flux démarré** et **Flux arrêté** : une commande lancée au début et à la fin de chaque flux. |
+| **Commande au début du flux**, **Commande à la fin du flux** | Lancées au début et à la fin de chaque flux. |
 
 **Remplir pour Baskul** règle les deux commandes pour Baskul : `/Applications/Baskul.app/Contents/MacOS/baskul switch "$MIROAR_HOST_ALIAS"` pour prendre le contrôle, `… switch here` pour le rendre. **Tester** lance la commande tout de suite avec l'hôte regardé, sinon le premier hôte, et affiche son résultat.
 
@@ -239,21 +241,25 @@ Miroar n'envoie ni clavier ni souris à l'hôte. Il peut en revanche lancer une 
 
 **Tout réinitialiser** remet les réglages du flux et de la fenêtre à leurs valeurs d'origine ; les hôtes ajoutés, les commandes et la langue sont gardés.
 
-La carte **Mises à jour** s'y trouve aussi : voir [Mises à jour](#mises-à-jour).
+En haut de la page, la version installée et les mises à jour : voir [Mises à jour](#mises-à-jour).
 
 ## Réglages de l'hôte
 
-Sur l'hôte, les réglages sont dans le menu latéral, sous **Réglages**, en trois sections : **Diffusion**, **Réseau** et **Général**. Les modifications sont gardées quand vous passez d'une section à l'autre, et perdues si vous quittez les réglages sans enregistrer. Cliquez sur **Enregistrer** pour les appliquer toutes : le port, la visibilité et l'interface réseau changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion. **Valeurs par défaut** remplit les trois sections avec les valeurs d'origine, appliquées quand vous cliquez sur **Enregistrer**.
+Sur l'hôte, les réglages sont dans le menu latéral, sous **Réglages**, en trois sections : **Diffusion**, **Réseau** et **Général**. Les modifications sont gardées quand vous passez d'une section à l'autre, et perdues si vous quittez les réglages sans enregistrer. Dès qu'un réglage change, la barre en bas de la fenêtre propose **Annuler** et **Enregistrer** ; elle reste en vue sur les trois sections. Cliquez sur **Enregistrer** pour les appliquer tous : le port, la visibilité et l'interface réseau changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion. **Valeurs par défaut** remplit les trois sections avec les valeurs d'origine, appliquées quand vous cliquez sur **Enregistrer**.
 
 ### Diffusion
+
+Le dessin montre ce qui part de l'hôte vers le client : la largeur du lien est le débit maximum, sa partie claire le débit demandé par le client qui regarde, et la ligne du dessous est le son. Cliquez sur l'écran de l'hôte pour passer à la mire de test et en revenir.
 
 | Réglage | Par défaut | Ce qu'il fait |
 |---|---|---|
 | **Débit maximum** | 1000 Mbit/s | Débit le plus haut qu'un client peut demander. |
-| **Son de l'ordinateur** | activé | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
+| **Son de l'hôte** | activé | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
 | **Mire de test (sans capture)** | désactivé | Envoie une mire à la place de l'écran (voir [Dépannage](#dépannage)). |
 
 ### Réseau
+
+En haut de la page, ce que voient les clients : le nom de l'hôte, s'ils le trouvent tout seuls, et l'adresse à taper sinon, avec un bouton pour la copier.
 
 | Réglage | Par défaut | Ce qu'il fait |
 |---|---|---|
@@ -266,21 +272,21 @@ Sur l'hôte, les réglages sont dans le menu latéral, sous **Réglages**, en tr
 
 | Réglage | Par défaut | Ce qu'il fait |
 |---|---|---|
-| **Démarrage automatique** | À l'ouverture de session | **À l'ouverture de session** : lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. **Avec Windows** : l'hôte tourne dès l'écran de connexion, comme service (voir [Démarrer avec Windows, avant l'ouverture de session](#démarrer-avec-windows-avant-louverture-de-session)). **Non** : Miroar ne tourne que quand vous le lancez. |
+| **L'hôte répond à partir de** | À l'ouverture de session | **À l'ouverture de session** : lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. **Avec Windows** : l'hôte tourne dès l'écran de connexion, comme service (voir [Démarrer avec Windows, avant l'ouverture de session](#démarrer-avec-windows-avant-louverture-de-session)). **À la main** : Miroar ne tourne que quand vous le lancez. |
 | **Installer les mises à jour automatiquement** | activé | Installe les nouvelles versions toutes seules (voir [Mises à jour](#mises-à-jour)). |
 
-La section **Général** contient aussi la **Langue** et la carte **Mises à jour**. L'écran à regarder se choisit sur le client.
+La section **Général** contient aussi la version installée, les mises à jour et la **Langue**. L'écran à regarder se choisit sur le client.
 
 ## Mises à jour
 
 Les deux côtés cherchent une nouvelle version 30 secondes après leur démarrage, puis toutes les six heures, parmi les [versions publiées](https://github.com/StarbreakersNet/miroar/releases) de ce dépôt. Une nouvelle version est téléchargée en arrière-plan et vérifiée avant d'être installée.
 
-- **Client** : quand une version est prête, un bouton apparaît sous le menu, et la carte **Mises à jour** (**Réglages** > **Général**) l'indique. Cliquez sur **Redémarrer pour installer**, sinon la mise à jour s'installe quand vous quittez Miroar. La carte montre aussi ce qui change : les nouveautés de la version à venir, sinon celles de la version installée. **Rechercher maintenant** cherche une version tout de suite.
-- **Hôte** : la mise à jour s'installe dès qu'aucun client ne regarde, et Miroar redémarre dans la zone de notification. Vos réglages et vos clients appairés sont conservés. Désactivez **Installer les mises à jour automatiquement** pour installer à la main, avec **Redémarrer pour installer** sur la carte Mises à jour de l'hôte (refusé pendant qu'un client regarde).
+- **Client** : quand une version est prête, un bouton apparaît sous le menu, et la carte **Miroar sur ce client** (**Réglages** > **Général**) l'indique ; son soleil se lève pendant le téléchargement. Cliquez sur **Redémarrer pour installer**, sinon la mise à jour s'installe quand vous quittez Miroar. La carte montre aussi ce qui change : les nouveautés de la version à venir, sinon celles de la version installée. **Rechercher maintenant** cherche une version tout de suite.
+- **Hôte** : la mise à jour s'installe dès qu'aucun client ne regarde, et Miroar redémarre dans la zone de notification. Vos réglages et vos clients appairés sont conservés. Désactivez **Installer les mises à jour automatiquement** pour installer à la main, avec **Redémarrer pour installer** sur la carte **Miroar sur cet hôte** (refusé pendant qu'un client regarde).
 
 ### Mettre à jour l'hôte depuis le client
 
-Pendant que vous regardez un hôte, inutile d'arrêter pour le mettre à jour. Quand une nouvelle version est prête sur l'hôte, la carte du flux de la page **Hôtes** l'indique (le bouton sous le menu y mène aussi), tout comme la carte **Mises à jour** des réglages du client :
+Pendant que vous regardez un hôte, inutile d'arrêter pour le mettre à jour. Quand une nouvelle version est prête sur l'hôte, la carte du flux de la page **Hôtes** l'indique (le bouton sous le menu y mène aussi), tout comme la section **Général** des réglages du client :
 
 - **Mettre à jour l'hôte** l'installe sur l'hôte. Le flux s'arrête pendant le redémarrage de l'hôte, le client affiche « … se met à jour », puis regarde de nouveau l'hôte tout seul, sur le même écran et dans le même mode de fenêtre. Cela prend quelques secondes, jusqu'à une minute pour un hôte démarré avec Windows. **Ne plus attendre** abandonne.
 - **Tout mettre à jour**, quand le client a la même version prête : l'hôte s'installe d'abord, puis le client, et le nouveau client regarde de nouveau l'hôte dès qu'il revient.
@@ -347,10 +353,10 @@ Changer la **définition** de l'écran de l'hôte, ou activer ou désactiver le 
 
 ### Signaler un problème
 
-Ouvrez une [issue](https://github.com/StarbreakersNet/miroar/issues) avec la version des deux côtés (Réglages > Général > Mises à jour, sur le client et sur l'hôte), ce que vous avez fait, et les lignes copiées depuis la page Journaux (les deux onglets).
+Ouvrez une [issue](https://github.com/StarbreakersNet/miroar/issues) avec la version des deux côtés (Réglages > Général, sur le client et sur l'hôte), ce que vous avez fait, et les lignes copiées depuis la page Journaux (les deux onglets).
 
 ## Désinstaller Miroar
 
 - **Client** : quittez Miroar et mettez `Miroar.app` à la corbeille. Ses réglages et ses hôtes appairés sont dans `~/Library/Application Support/Miroar`, ses journaux dans `~/Library/Logs/Miroar`.
-- **Hôte** : mettez **Démarrage automatique** sur **Non** dans les réglages (cela retire aussi le service du démarrage avec Windows), choisissez **Quitter** dans le menu de l'icône, puis supprimez `miroar.exe` et son dossier (`C:\Program Files\Miroar` si l'hôte démarrait avec Windows). Ses réglages et ses clients appairés sont dans `%APPDATA%\Miroar`, ses journaux dans `%LOCALAPPDATA%\Miroar\logs` (et dans `%ProgramData%\Miroar\logs` après un démarrage avec Windows).
+- **Hôte** : réglez **L'hôte répond à partir de** sur **À la main** dans **Réglages** > **Général** (cela retire aussi le service du démarrage avec Windows), choisissez **Quitter** dans le menu de l'icône, puis supprimez `miroar.exe` et son dossier (`C:\Program Files\Miroar` si l'hôte démarrait avec Windows). Ses réglages et ses clients appairés sont dans `%APPDATA%\Miroar`, ses journaux dans `%LOCALAPPDATA%\Miroar\logs` (et dans `%ProgramData%\Miroar\logs` après un démarrage avec Windows).
 - Pour empêcher un client de regarder sans rien désinstaller : sur l'hôte, **Oubliez**-le sur la page État. Sur le client, **Retirer** enlève l'hôte de la liste.

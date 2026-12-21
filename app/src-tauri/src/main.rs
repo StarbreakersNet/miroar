@@ -116,9 +116,14 @@ fn main() {
                 }
                 miroar_logging::flush();
             }
-            // The Dock icon, or the app opened again, while its window is hidden.
+            // The Dock icon, or the app opened again. A window minimized into the app's icon has no
+            // other way back: the stream comes first.
             #[cfg(target_os = "macos")]
-            RunEvent::Reopen { .. } => show_main_window(app),
+            RunEvent::Reopen { .. } => {
+                if !miroar_client_core::macos::restore_minimized_stream() {
+                    show_main_window(app);
+                }
+            }
             _ => {}
         });
 }

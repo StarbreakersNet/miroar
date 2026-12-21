@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Bitrates are set with a slider as well as a number
 - On the host, the bar with Defaults, Cancel and Save floats at the bottom of the window, whatever the length of the page
 - The installed version and the updates come first on the General page, and "Start automatically" is now called "The host answers from"
+- The side menu takes the system's own translucent material. On macOS the title bar is gone: the window's buttons sit on the menu, and the window moves by its top edge. On Windows 11 the title bar blends into the menu, and Windows 10 keeps its plain look
 
 ## [0.6.0] - 2026-12-21
 

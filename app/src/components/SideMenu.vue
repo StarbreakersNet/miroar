@@ -176,8 +176,10 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
 </script>
 
 <template>
-  <div class="side-menu" :class="{ 'side-menu--collapsed': collapsed }">
-    <div class="side-menu-brand">
+  <div
+    class="side-menu"
+    :class="{ 'side-menu--collapsed': collapsed, 'side-menu--bare': !appStore.hasTitleBar }">
+    <div class="side-menu-brand" :data-tauri-drag-region="appStore.hasTitleBar ? undefined : ''">
       <img alt="" class="side-menu-logo" :src="logo" />
       <h-text v-if="!collapsed" strong>Miroar</h-text>
     </div>
@@ -240,6 +242,15 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
   gap: 10px;
   align-items: center;
   padding: variables.$panel-gap 16px;
+}
+
+.side-menu--bare .side-menu-brand {
+  padding-top: variables.$title-bar-height + variables.$panel-gap;
+}
+
+// The drag starts on the brand itself, never on what it holds
+.side-menu-brand > * {
+  pointer-events: none;
 }
 
 .side-menu-logo {

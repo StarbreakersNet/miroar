@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::discovery::LocalNetwork;
 use crate::host::HostState;
 use crate::mode::AppMode;
+use crate::window_look;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +26,8 @@ pub struct AppInfo {
     capabilities: DecoderCapabilities,
     default_settings: StreamSettings,
     log_dir: Option<PathBuf>,
+    has_backdrop: bool,
+    has_title_bar: bool,
 }
 
 /// Error returned to the front end, which shows the translated text of `kind`.
@@ -76,6 +79,8 @@ pub fn app_info(mode: State<'_, AppMode>, app: AppHandle) -> AppInfo {
         capabilities: capabilities::detect(),
         default_settings: StreamSettings::default(),
         log_dir: host.map_or_else(miroar_logging::dir, |host| host.log_dir()),
+        has_backdrop: window_look::has_backdrop(),
+        has_title_bar: window_look::has_title_bar(),
     }
 }
 

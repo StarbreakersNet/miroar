@@ -47,4 +47,6 @@ The scenes that draw a host (`components/scene/HostScene.vue`) are the logo brou
 
 The settings pages reuse the same world: `SunrisePicture.vue` stands for the streamed picture, `HorizonSteps.vue` for the moments of a stream or of a start (a sun rises on the active ones), `SceneTile.vue` for a host or an installed version.
 
+The side menu has no color of its own where the system draws a material behind the window (macOS sidebar, Mica on Windows 11): no tint is added to it. Elsewhere it takes the surface color.
+
 Contrast: main text 16.8:1 in dark, dark primary 10:1 with its text, light primary 6.8:1 with white text.

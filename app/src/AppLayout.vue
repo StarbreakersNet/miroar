@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
-import { useMessage } from "naive-ui";
+import { useMessage, type GlobalThemeOverrides } from "naive-ui";
 import { IconCheck } from "@tabler/icons-vue";
 import { useI18n } from "vue-i18n";
 import HIcon from "@/components/c/hIcon.vue";
@@ -25,6 +25,8 @@ registerMessageApi(useMessage());
 
 const SIDER_WIDTH = 200;
 const SIDER_COLLAPSED_WIDTH = 64;
+// Room for the window's three buttons above the icons
+const SIDER_BUTTONS_WIDTH = 80;
 const SAVED_MS = 1600;
 
 const appStore = useAppStore();
@@ -39,6 +41,14 @@ const contentRef = useTemplateRef<HLayoutContentInst>("contentRef");
 const showSaved = ref(false);
 
 let savedTimer: ReturnType<typeof setTimeout> | undefined;
+
+const collapsedWidth = computed(() =>
+  appStore.hasTitleBar ? SIDER_COLLAPSED_WIDTH : SIDER_BUTTONS_WIDTH
+);
+
+const layoutTheme = computed<GlobalThemeOverrides["Layout"]>(() =>
+  appStore.hasBackdrop ? { color: "transparent", siderColor: "transparent" } : undefined
+);
 
 // Empty until the router has resolved the first page
 const title = computed(() => (route.meta.title ? t(route.meta.title) : ""));
@@ -91,33 +101,37 @@ onBeforeUnmount(() => clearTimeout(savedTimer));
 </script>
 
 <template>
-  <h-layout has-sider position="absolute">
+  <h-layout has-sider position="absolute" :theme-overrides="layoutTheme">
     <h-layout-sider
       bordered
       collapse-mode="width"
       :collapsed="isNarrow"
-      :collapsed-width="SIDER_COLLAPSED_WIDTH"
+      :collapsed-width="collapsedWidth"
+      :theme-overrides="layoutTheme"
       :width="SIDER_WIDTH">
-      <side-menu :collapsed="isNarrow" :collapsed-width="SIDER_COLLAPSED_WIDTH" />
+      <side-menu :collapsed="isNarrow" :collapsed-width="collapsedWidth" />
     </h-layout-sider>
-    <h-layout-content ref="contentRef" content-class="layout-content">
-      <div class="layout-page" :class="{ 'layout-page--filled': route.meta.fillsPage }">
-        <div class="layout-head">
-          <h1 class="layout-title">{{ title }}</h1>
-          <transition name="fade">
-            <span v-if="showSaved" class="layout-saved" role="status">
-              <h-icon><icon-check /></h-icon>
-              {{ t("common.saved") }}
-            </span>
-          </transition>
+    <div class="layout-main" :class="{ 'layout-main--bare': !appStore.hasTitleBar }">
+      <div v-if="!appStore.hasTitleBar" class="layout-grip" data-tauri-drag-region />
+      <h-layout-content ref="contentRef" class="layout-scroll" content-class="layout-content">
+        <div class="layout-page" :class="{ 'layout-page--filled': route.meta.fillsPage }">
+          <div class="layout-head">
+            <h1 class="layout-title">{{ title }}</h1>
+            <transition name="fade">
+              <span v-if="showSaved" class="layout-saved" role="status">
+                <h-icon><icon-check /></h-icon>
+                {{ t("common.saved") }}
+              </span>
+            </transition>
+          </div>
+          <router-view v-slot="{ Component: page }">
+            <transition mode="out-in" name="page">
+              <component :is="page" />
+            </transition>
+          </router-view>
         </div>
-        <router-view v-slot="{ Component: page }">
-          <transition mode="out-in" name="page">
-            <component :is="page" />
-          </transition>
-        </router-view>
-      </div>
-    </h-layout-content>
+      </h-layout-content>
+    </div>
     <host-pin-dialog v-if="appStore.isHost" />
     <pin-dialog v-else />
   </h-layout>
@@ -125,6 +139,24 @@ onBeforeUnmount(() => clearTimeout(savedTimer));
 
 <style scoped lang="scss">
 @use "@/assets/variables";
+
+.layout-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--mr-bg);
+}
+
+.layout-grip {
+  flex: none;
+  height: variables.$title-bar-height;
+}
+
+.layout-scroll {
+  flex: 1;
+  min-height: 0;
+}
 
 // At least the window's height: a page can pin something at its bottom
 .layout-page {
@@ -162,5 +194,9 @@ onBeforeUnmount(() => clearTimeout(savedTimer));
 
 :deep(.layout-content) {
   padding: variables.$page-padding 24px;
+}
+
+.layout-main--bare :deep(.layout-content) {
+  padding-top: 0;
 }
 </style>

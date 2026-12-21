@@ -18,6 +18,8 @@ export const useStreamStore = defineStore("stream", () => {
 
   const settings = ref<StreamSettings>();
   const networkInterfaces = ref<NetworkInterface[]>([]);
+  /** Set by each save, for the window to say so */
+  const savedAt = ref<number>();
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   // Settings changed by the stream window's menu, already saved by the core
   let isReceiving = false;
@@ -67,9 +69,14 @@ export const useStreamStore = defineStore("stream", () => {
     }
   }
 
+  async function save(value: StreamSettings) {
+    await clientCore.saveStreamSettings(value);
+    savedAt.value = Date.now();
+  }
+
   function scheduleSave(value: StreamSettings) {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void clientCore.saveStreamSettings(value), SAVE_DELAY_MS);
+    saveTimer = setTimeout(() => void save(value), SAVE_DELAY_MS);
   }
 
   // The command is read from the saved settings: the one being typed is saved first
@@ -101,6 +108,7 @@ export const useStreamStore = defineStore("stream", () => {
 
   return {
     settings,
+    savedAt,
     networkInterfaces,
     exceedsDecoder,
     load,

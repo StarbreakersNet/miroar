@@ -18,6 +18,22 @@
   --mr-primary: #f9a8d4;
   --mr-primary-hover: #ffc5e3;
   --mr-on-primary: #110b0e;
+  --mr-night: #150e14;
+  --mr-dawn-sky: linear-gradient(180deg, #1b1119 0%, #351531 100%);
+  --mr-dawn-glow: rgb(192 38 211 / 34%);
+  --mr-live-sky: linear-gradient(180deg, #22121f 0%, #4a1a45 100%);
+  --mr-live-glow: rgb(217 70 239 / 38%);
+  --mr-screen-lit: linear-gradient(180deg, #5b1c57 0%, #a92f9a 62%, #ee7cc4 100%);
+  --mr-water: linear-gradient(180deg, #1f0f1d, #1a1417);
+  --mr-glass: rgb(10 5 9 / 45%);
+  --mr-desk-top: #3a3540;
+  --mr-desk-bottom: #232029;
+  --mr-bezel: #08060a;
+  --mr-ready: #36b36a;
+  --mr-path-0: #f9a8d4;
+  --mr-path-1: #e36fd0;
+  --mr-path-2: #c84ad8;
+  --mr-path-3: #9b45c0;
 }
 [data-theme="light"] {
   --mr-bg: #faf5f8;
@@ -31,4 +47,20 @@
   --mr-primary-hover: #b02dc0;
   --mr-on-primary: #ffffff;
   --mr-info: #00768a;
+  --mr-night: #e9e0e6;
+  --mr-dawn-sky: linear-gradient(180deg, #fdf3f9 0%, #fbd9ec 100%);
+  --mr-dawn-glow: rgb(233 121 217 / 38%);
+  --mr-live-sky: linear-gradient(180deg, #fbdcee 0%, #f5a9dc 100%);
+  --mr-live-glow: rgb(255 255 255 / 62%);
+  --mr-screen-lit: linear-gradient(180deg, #ffe9f5 0%, #fbb6e0 60%, #ef7fd0 100%);
+  --mr-water: linear-gradient(180deg, #fbeaf4, #ffffff);
+  --mr-glass: rgb(255 255 255 / 42%);
+  --mr-desk-top: #d9d2de;
+  --mr-desk-bottom: #bcb3c4;
+  --mr-bezel: #2a2329;
+  --mr-ready: #18a058;
+  --mr-path-0: #e36fb8;
+  --mr-path-1: #cf3fc4;
+  --mr-path-2: #a31fb4;
+  --mr-path-3: #6f1480;
 }

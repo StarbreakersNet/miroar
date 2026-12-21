@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Each host is drawn with its displays in their real proportions: click the one to watch. The logo's sun tells its state: on the horizon when it is ready, rising during the connection, up while you watch
+- While watching, the total latency is shown in large with its last minute, and a bar shows where the time goes: encoding, network, decoding, display
+- The Window page draws this client's screen and where the stream window will open; click in it to choose the position
+- On the other pages, a small tile at the bottom of the menu keeps the stream in sight, to go back to it or stop it
+- A button to copy the host's address on its Status page, and a "Saved" sign when a client setting is saved
+
+### Changed
+
+- The app follows the window's width: the menu folds to its icons in a narrow window, and hosts are side by side in a wide one
+- The statistics show the main figures first; the others unfold under "All measures"
+- On the Logs page, only the lines scroll: the filters and buttons stay in view
+
 ## [0.6.0] - 2026-12-21
 
 ### Added

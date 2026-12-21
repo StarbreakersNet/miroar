@@ -80,10 +80,12 @@ Si vous avez fermé la demande du pare-feu, autorisez l'application après coup 
 
 ### La page État
 
-- **Adresse à saisir sur le client** : l'adresse IP de l'hôte, pour un client qui ne le trouve pas tout seul.
+En haut, l'écran de l'hôte : son soleil est à l'horizon quand l'hôte est prêt, levé pendant qu'un client regarde, couché quand rien n'écoute.
+
+- **Adresse à saisir sur le client** : l'adresse IP de l'hôte, pour un client qui ne le trouve pas tout seul. **Copier l'adresse** la copie.
 - Si l'hôte est **Prêt**. S'il indique **N'écoute pas**, un autre programme utilise le port : fermez-le, ou changez le **Port** dans les réglages (section **Réseau**), puis cliquez sur **Réessayer**.
 - Un avertissement quand Windows considère un des réseaux de l'hôte comme **public** : son pare-feu rejette alors les clients qui arrivent par lui, sauf si Miroar a été autorisée sur les réseaux publics. Passez ce réseau en privé (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
-- **Diffusion** : qui regarde, avec les statistiques côté hôte.
+- Pendant la diffusion : qui regarde, et l'essentiel des statistiques côté hôte. **Toutes les mesures** déplie le reste.
 - **Clients appairés** : les clients autorisés à regarder, sous le nom d'appareil de leurs réglages système (mis à jour à chaque connexion). **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
 - **Vérification du matériel** : avant la première connexion, cliquez sur **Vérifier**. Pendant quelques secondes, Miroar capture l'écran, l'encode et enregistre le son sans client, puis montre ce qui marche : l'encodeur et la carte graphique, le format qu'il peut envoyer (4:4:4 ou 4:2:0, 8 ou 10 bits, et pourquoi il a été abaissé), le HDR et le son. Le détail est aussi dans les journaux.
 
@@ -109,9 +111,9 @@ Deux autres questions de macOS, la première fois que Miroar se connecte :
 
 ## Ajouter l'hôte sur le client
 
-Dans l'app Miroar du client, la page **Hôtes** liste, sous **Sur le réseau local**, les hôtes Miroar qu'elle entend et qui ne sont pas encore ajoutés. Cliquez sur **Ajouter** à côté du vôtre. S'il n'y est pas, cliquez sur **Rechercher à nouveau**.
+Dans l'app Miroar du client, la page **Hôtes** liste, sous **Sur le réseau local**, les hôtes Miroar qu'elle entend et qui ne sont pas encore ajoutés. Cliquez sur **Ajouter** à côté du vôtre. S'il n'y est pas, cliquez sur l'icône **Rechercher à nouveau**, à côté du titre.
 
-Si l'hôte n'y apparaît pas (par un VPN, sur un autre sous-réseau, ou avec **Visible sur le réseau local** désactivé sur l'hôte), remplissez plutôt **Ajouter un hôte par son adresse** : un **Nom** de votre choix et l'**Adresse à saisir sur le client** affichée sur la page État de l'hôte, puis cliquez sur **Ajouter**.
+Si l'hôte n'y apparaît pas (par un VPN, sur un autre sous-réseau, ou avec **Visible sur le réseau local** désactivé sur l'hôte), ouvrez plutôt **Ajouter un hôte par son adresse** : un **Nom** de votre choix et l'**Adresse à saisir sur le client** affichée sur la page État de l'hôte, puis cliquez sur **Ajouter**.
 
 Un hôte ajouté depuis le réseau local qui change d'adresse plus tard (nouvelle adresse donnée par la box, autre carte réseau) est retrouvé tout seul.
 
@@ -124,9 +126,11 @@ L'appairage se fait une fois par client : il prouve à l'hôte que ce client est
 
 Si le client indique que l'hôte ne répond pas, aucun code ne s'affiche : le client n'a jamais joint l'hôte. Voir [Le client ne joint pas l'hôte](#le-client-ne-joint-pas-lhôte).
 
-L'hôte est alors marqué **Appairé** sur le client et listé dans **Clients appairés** sur l'hôte ; les connexions suivantes passent directement à l'image. Un code n'est valable que pour une demande : après un code incorrect, cliquez sur **Réessayer** dans la fenêtre du flux, ou sur **Regarder** dans l'app, pour en obtenir un nouveau. Après 5 codes incorrects d'affilée, l'hôte refuse l'appairage pendant 10 minutes.
+L'hôte affiche alors **Regarder** sur le client, et le client est listé dans **Clients appairés** sur l'hôte ; les connexions suivantes passent directement à l'image. Un code n'est valable que pour une demande : après un code incorrect, cliquez sur **Réessayer** dans la fenêtre du flux, ou sur **Regarder** dans l'app, pour en obtenir un nouveau. Après 5 codes incorrects d'affilée, l'hôte refuse l'appairage pendant 10 minutes.
 
 ## Regarder l'hôte
+
+Chaque hôte ajouté est dessiné avec ses écrans, à leurs vraies proportions. Le soleil dit où il en est : à l'horizon, l'hôte est **Prêt** ; il se lève pendant la connexion et reste levé pendant le flux. Un hôte sans soleil n'a pas été vu sur le réseau local : il peut être éteint, ou joignable par un VPN. Pour retirer un hôte, ouvrez son menu **…**.
 
 Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout de suite, là où vous l'avez laissée, et la fenêtre de l'app s'efface. Jusqu'à l'arrivée de l'image et du son de l'hôte, la fenêtre du flux montre les étapes de la connexion : **Connexion à l'hôte**, **Appairage**, **Flux vidéo** et **Audio**. **Annuler**, en bas à droite, arrête la connexion. En cas d'échec, la fenêtre du flux en donne la raison : **Réessayer** relance la connexion, **Fermer** ramène à l'app.
 
@@ -134,8 +138,8 @@ Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout
 - Quand la fenêtre du flux est rangée dans le Dock, cliquez sur l'icône de Miroar pour la retrouver, même si macOS place les fenêtres réduites dans l'icône de l'app.
 - Quand la fenêtre du flux est ouverte, cliquez sur l'icône de Miroar dans le Dock pour retrouver la fenêtre de l'app : l'hôte indique **En cours**, et la page montre les statistiques du flux avec **Arrêter**. La refermer n'arrête pas le flux. Quand le flux a été lancé par une commande (`miroar watch`) avec la fenêtre de l'app fermée, Miroar se ferme à la fin du flux. **Quitter Miroar** (⌘Q) arrête tout.
 - En plein écran, **Échap** quitte le plein écran. Aucune autre touche ne fait rien : les touches ne sont pas envoyées à l'hôte.
-- **Écran** : quand l'hôte a plusieurs écrans, un menu **Écran** apparaît sur la carte de l'hôte (après une première connexion). Choisissez l'écran à regarder ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
-- Pendant le visionnage, une carte de la page Hôtes montre le format reçu, les statistiques et l'**Encodeur de l'hôte**. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.
+- **Écran** : quand l'hôte a plusieurs écrans, ils apparaissent tous sur sa carte (après une première connexion). Cliquez sur celui à regarder, ou choisissez-le dans le menu d'une petite carte ; pendant le visionnage, le flux passe dessus tout de suite. Le choix est retenu pour chaque hôte.
+- Pendant le visionnage, la carte de l'hôte montre la latence totale, sa dernière minute et le temps passé à chaque étape (**Encodage**, **Réseau**, **Décodage**, **Affichage**), puis les images, le débit et les pertes. **Toutes les mesures** déplie le reste, avec le format reçu et l'**Encodeur de l'hôte**. Sur les autres pages, une vignette en bas du menu rappelle le flux : cliquez dessus pour y revenir, ou arrêtez-le de là. Quand le format a été abaissé (4:2:0 au lieu de 4:4:4, 8 bits, SDR…), elle dit pourquoi sous **Format abaissé**. Les encodeurs AMD et Intel sont marqués **Expérimental**.
 - **Statistiques sur le flux** (voir plus bas) affiche un panneau en haut à gauche de l'image : la qualité de la connexion et sa latence en grand, puis les images, le débit, les pertes et le son. Avec **Statistiques détaillées**, il affiche plutôt toutes les mesures, étape par étape : **Hôte**, **Lien**, **Client** et **Son**. Ce qui demande attention est en orange. La latence en grand est la latence totale : de l'image sur l'écran de l'hôte à la même image sur l'écran du client. Le panneau détaillé en montre les étapes : **Encodage** et **Envoi** sur l'hôte ; dans **Lien**, **Reçue après** (de l'écran de l'hôte à l'image reçue par le client), dont **Transfert** est le temps passé sur le réseau, plus court sur un réseau filaire plus rapide (2,5 ou 10 Gbit/s), et **Aller-retour** le trajet d'un petit message jusqu'à l'hôte et retour ; dans **Client**, **Décodage** et **Affichage**, qui comprend l'attente du prochain rafraîchissement de l'écran du client.
 
 ### Le menu de la fenêtre du flux
@@ -197,6 +201,8 @@ La ligne sous ces réglages indique ce que le décodeur de ce client sait traite
 **Interface réseau** : **Automatique** (par défaut) laisse le système choisir le chemin vers l'hôte. Choisissez une interface (un câble direct vers l'hôte, un VPN…) pour imposer le passage du flux par elle, même si une autre route existe. La liste montre chaque interface avec ses adresses ; une interface disparue est marquée *absente*. Avec une interface choisie, un hôte trouvé sur le réseau local est joint à l'adresse qu'il annonce sur cette interface. L'hôte doit avoir une adresse joignable par elle : sinon l'app indique que l'interface ne peut pas joindre l'hôte.
 
 ### Fenêtre
+
+En haut de la page, un dessin de l'écran de ce client montre où la fenêtre s'ouvrira et comment l'image la remplira. Cliquez dans la partie haute, au milieu ou en bas pour choisir la **Position**.
 
 | Réglage | Ce qu'il fait |
 |---|---|
@@ -314,7 +320,7 @@ Les fichiers de journaux sont gardés, un par jour :
 
 - Le **contenu protégé** (DRM) est noir, c'est voulu : voir [Ce que fait Miroar, et ce qu'il ne fait pas](#ce-que-fait-miroar-et-ce-quil-ne-fait-pas).
 - Les **statistiques** disent où ça bloque : si des images arrivent mais qu'aucune n'est décodée, regardez les journaux du client ; si l'hôte affiche 0 image encodée, lancez la **Vérification du matériel** sur la page État de l'hôte.
-- La carte de l'hôte sur le client indique **carte graphique non prise en charge** à côté d'un écran : cet écran est branché sur une carte avec laquelle Miroar ne sait pas encoder. Choisissez un autre écran, ou branchez-le sur la carte principale.
+- La carte de l'hôte sur le client grise un écran et indique **carte graphique non prise en charge** quand la souris passe dessus : cet écran est branché sur une carte avec laquelle Miroar ne sait pas encoder. Choisissez un autre écran, ou branchez-le sur la carte principale.
 - **L'écran de verrouillage de Windows** et les demandes d'administrateur (contrôle de compte d'utilisateur) ne peuvent pas être capturés : l'image se fige, puis revient une fois de retour sur le bureau.
 - Un jeu en **plein écran exclusif** peut arrêter la capture : choisissez **fenêtré sans bordure** (ou "plein écran fenêtré") dans les options d'affichage du jeu.
 

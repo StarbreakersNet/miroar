@@ -16,10 +16,10 @@ const side = ref<LogSide>("client");
 
 <template>
   <!-- The host has only its own logs; a client also reads those of the host it watches -->
-  <h-card v-if="appStore.isHost" size="small">
+  <h-card v-if="appStore.isHost" class="logs-view" size="small">
     <log-panel side="host" />
   </h-card>
-  <h-card v-else size="small">
+  <h-card v-else class="logs-view" size="small">
     <h-tabs v-model:value="side" animated type="line">
       <h-tab-pane name="client" :tab="t('logs.client')">
         <log-panel side="client" />
@@ -30,3 +30,21 @@ const side = ref<LogSide>("client");
     </h-tabs>
   </h-card>
 </template>
+
+<style scoped lang="scss">
+// Every level passes the page's height down to the list, the only part that scrolls
+.logs-view {
+  flex: 1;
+  min-height: 0;
+
+  :deep(.n-card-content),
+  :deep(.n-tabs),
+  :deep(.n-tabs-pane-wrapper),
+  :deep(.n-tab-pane) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+}
+</style>

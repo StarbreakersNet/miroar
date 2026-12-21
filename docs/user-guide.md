@@ -80,10 +80,12 @@ If you dismissed the firewall prompt, allow the app afterwards: Windows Security
 
 ### The Status page
 
-- **Address to type on the client**: the host's IP address, for a client that does not find it on its own.
+At the top, the host's screen: its sun is on the horizon when the host is ready, up while a client watches, and down when nothing listens.
+
+- **Address to type on the client**: the host's IP address, for a client that does not find it on its own. **Copy the address** copies it.
 - Whether the host is **Ready**. If it says **Not listening**, another program uses the port: close it, or change the **Port** in the settings (**Network** section), then click **Try again**.
 - A warning when Windows treats one of the host's networks as **public**: its firewall then drops the clients that come through it, unless Miroar was allowed on public networks. Set that network to private (see [First launch on Windows](#first-launch-on-windows)).
-- **Stream**: who is watching, with the host's side of the statistics.
+- While streaming: who is watching, and the main statistics of the host's side. **All measures** unfolds the rest.
 - **Paired clients**: the clients allowed to watch, under the device name of their system settings (updated at each connection). **Forget** removes one; it will have to pair again with a code.
 - **Hardware check**: before the first connection, click **Check**. For a few seconds, Miroar captures the display, encodes it and records the sound without a client, then shows what works: the encoder and graphics card, the format it can send (4:4:4 or 4:2:0, 8 or 10-bit, and why it was lowered), HDR and sound. The details are also in the logs.
 
@@ -109,9 +111,9 @@ Two more questions from macOS, the first time Miroar connects:
 
 ## Add the host on the client
 
-In the Miroar app on the client, the **Hosts** page lists, under **On the local network**, the Miroar hosts it hears that are not added yet. Click **Add** next to yours. If yours is missing, click **Search again**.
+In the Miroar app on the client, the **Hosts** page lists, under **On the local network**, the Miroar hosts it hears that are not added yet. Click **Add** next to yours. If yours is missing, click the **Search again** icon next to the title.
 
-If the host does not show there (through a VPN, on another subnet, or with **Visible on the local network** turned off on the host), fill in **Add a host by its address** instead: a **Name** of your choice and the **Address to type on the client** shown on the host's Status page, then click **Add**.
+If the host does not show there (through a VPN, on another subnet, or with **Visible on the local network** turned off on the host), open **Add a host by its address** instead: a **Name** of your choice and the **Address to type on the client** shown on the host's Status page, then click **Add**.
 
 A host added from the local network that later changes address (a new address from the router, another network card) is found again on its own.
 
@@ -124,9 +126,11 @@ Pairing happens once per client: it proves to the host that this client is yours
 
 If the client says the host does not answer, no code is shown: the client never reached the host. See [The client can't reach the host](#the-client-cant-reach-the-host).
 
-The host is then marked **Paired** on the client and listed under **Paired clients** on the host; the next connections go straight to the picture. A code is only valid for one request: after a wrong code, click **Try again** in the stream window, or **Watch** in the app, for a new one. After 5 wrong codes in a row, the host refuses pairing for 10 minutes.
+The host then shows **Watch** on the client, and the client is listed under **Paired clients** on the host; the next connections go straight to the picture. A code is only valid for one request: after a wrong code, click **Try again** in the stream window, or **Watch** in the app, for a new one. After 5 wrong codes in a row, the host refuses pairing for 10 minutes.
 
 ## Watch the host
+
+Each added host is drawn with its displays, in their real proportions. The sun tells how it is doing: on the horizon, the host is **Ready**; it rises during the connection and stays up during the stream. A host without a sun was not seen on the local network: it may be off, or reachable through a VPN. To remove a host, open its **…** menu.
 
 Click **Watch** on a paired host. The stream window opens at once, where you left it, and the app's window steps aside. Until the host's picture and sound arrive, the stream window shows the connection's steps: **Host connection**, **Pairing**, **Video stream** and **Audio**. **Cancel**, at the bottom right, stops the connection. If it fails, the stream window says why: **Try again** connects again, **Close** goes back to the app.
 
@@ -134,8 +138,8 @@ Click **Watch** on a paired host. The stream window opens at once, where you lef
 - When the stream window is in the Dock, click Miroar's icon there to bring it back, even if macOS minimizes windows into the app's icon.
 - While the stream window is open, click Miroar's icon in the Dock to bring the app's window back: the host shows **Watching**, and the page shows the stream's statistics with **Stop**. Closing it again does not stop the stream. When the stream was started from a command (`miroar watch`) with the app's window closed, Miroar quits once the stream ends. **Quit Miroar** (⌘Q) ends everything.
 - In fullscreen, **Esc** leaves fullscreen. No other key does anything: keys are not sent to the host.
-- **Display**: when the host has several displays, a **Display** menu shows on the host's card (after a first connection). Pick the display to watch; while watching, the stream switches to it right away. The choice is remembered for each host.
-- While watching, a card on the Hosts page shows the format received, the statistics and the **Host encoder**. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.
+- **Display**: when the host has several displays, they all show on its card (after a first connection). Click the one to watch, or pick it in the menu of a small card; while watching, the stream switches to it right away. The choice is remembered for each host.
+- While watching, the host's card shows the total latency, its last minute and the time spent in each step (**Encoding**, **Network**, **Decoding**, **Display**), then the frames, bitrate and losses. **All measures** unfolds the rest, with the format received and the **Host encoder**. On the other pages, a small tile at the bottom of the menu keeps the stream in sight: click it to go back to it, or stop the stream from there. When the format was lowered (4:2:0 instead of 4:4:4, 8-bit, SDR…), it says why under **Format lowered**. AMD and Intel encoders are marked **Experimental**.
 - **Stats over the stream** (see below) shows a panel at the top left of the picture: the connection's quality and latency in large, then the frames, bitrate, losses and sound. With **Detailed stats**, it shows every measure instead, step by step: **Host**, **Link**, **Client** and **Sound**. What needs attention is in orange. The latency in large is the total one: from the image on the host's screen to the same image on the client's screen. The detailed panel shows its steps: **Encoding** and **Sending** on the host; in **Link**, **Received after** (from the host's screen to the frame received by the client), of which **Transfer** is the time on the network, shorter on a faster wired network (2.5 or 10 Gbit/s), and **Round trip** a small message's trip to the host and back; in **Client**, **Decoding** and **To screen**, which includes the wait for the client display's next refresh.
 
 ### The stream window's menu
@@ -197,6 +201,8 @@ The line under these settings tells what this client's decoder can handle. If a 
 **Network interface**: **Automatic** (default) lets the system choose the way to the host. Pick an interface (a direct cable to the host, a VPN…) to force the stream through it, even when another route exists. The list shows each interface with its addresses; one that has disappeared shows as *missing*. With an interface chosen, a host found on the local network is reached at the address it announces on that interface. The host needs an address reachable through it: otherwise the app says the interface cannot reach the host.
 
 ### Window
+
+At the top of the page, a drawing of this client's screen shows where the window will open and how the picture will fill it. Click its top, middle or bottom part to choose the **Position**.
 
 | Setting | What it does |
 |---|---|
@@ -314,7 +320,7 @@ The log files are kept one per day:
 
 - **Protected content** (DRM) is black by design: see [What Miroar does, and does not do](#what-miroar-does-and-does-not-do).
 - The **statistics** tell where it stops: if frames are received but none are decoded, look at the client logs; if the host shows 0 encoded frames, run the **Hardware check** on the host's Status page.
-- The host's card on the client says **graphics card not supported** next to a display: that display is connected to a card Miroar cannot encode with. Pick another display, or plug it into the main card.
+- The host's card on the client greys out a display and says **graphics card not supported** when the mouse is over it: that display is connected to a card Miroar cannot encode with. Pick another display, or plug it into the main card.
 - The **Windows lock screen** and administrator prompts (User Account Control) cannot be captured: the picture freezes, then comes back once you are on the desktop again.
 - A game in **exclusive fullscreen** can stop the capture: choose **borderless** (or "windowed fullscreen") in the game's display settings.
 

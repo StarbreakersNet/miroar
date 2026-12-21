@@ -14,7 +14,7 @@
     },
     "hosts": {
       "discoveredTitle": "On the local network",
-      "searching": "Looking for Miroar hosts on the local network… Hosts already added do not show here.",
+      "searching": "Searching… Hosts already added do not show here.",
       "incompatible": "Version {version} is not compatible: update the host or the client",
       "addTitle": "Add a host by its address",
       "addHelp": "For a host that does not show on the local network: remotely through a VPN, or on another subnet.",
@@ -28,15 +28,19 @@
       "pair": "Pair",
       "pairHelp": "Pair shows a 6-digit code on the host, to type here. Once per client; the picture follows.",
       "searchAgain": "Search again",
-      "empty": "No host yet: add the computer running the Miroar server below.",
-      "watching": "Watching",
-      "paired": "Paired",
-      "notPaired": "Not paired yet",
-      "onLocalNetwork": "On the local network",
+      "empty": "Add below the computer whose screen you want to see.",
       "display": "Display",
-      "displayUnnamed": "Unnamed display",
-      "displayPrimary": "primary",
-      "displayUnsupported": "graphics card not supported"
+      "displayUnsupported": "graphics card not supported",
+      "more": "More options",
+      "displayNumber": "Display {n}",
+      "emptyTitle": "No host yet",
+      "state": {
+        "live": "Watching",
+        "rising": "Connecting…",
+        "dawn": "Ready",
+        "night": "Not seen on the local network",
+        "unpaired": "Not paired yet"
+      }
     },
     "settings": {
       "formatTitle": "Video stream",
@@ -166,7 +170,8 @@
         "otherTitle": "Other events"
       },
       "soundTitle": "Sound",
-      "statsTitle": "Statistics"
+      "statsTitle": "Statistics",
+      "windowPreview": "Preview on this client's screen. Click in the screen to choose the position."
     },
     "network": {
       "title": "Network",
@@ -259,6 +264,32 @@
         "title": "\"{name}\" is updating",
         "text": "Miroar watches it again as soon as it is back. This takes a few seconds, up to a minute for a host started with Windows.",
         "cancel": "Stop waiting"
+      },
+      "allMeasures": "All measures",
+      "format": "Format",
+      "totalCaption": "From the host's screen to the client's",
+      "lastMinute": "Last minute",
+      "secondsAgo": "{ms} ms, {n} s ago",
+      "path": {
+        "encode": "Encoding",
+        "encodeHelp": "The host takes the picture and compresses it",
+        "network": "Network",
+        "networkHelp": "The picture crosses the network",
+        "received": "Received after",
+        "receivedHelp": "From the host's screen to its reception by the client",
+        "decode": "Decoding",
+        "decodeHelp": "The client decompresses the picture",
+        "display": "Display",
+        "displayHelp": "The picture waits for the next refresh of the client's screen"
+      },
+      "facts": {
+        "fps": "frame per second | frame per second | frames per second",
+        "bitrate": "Mbit/s",
+        "lost": "frames lost | frame lost | frames lost",
+        "glitches": "sound dropouts | sound dropout | sound dropouts",
+        "encodedFps": "frames encoded per second",
+        "encode": "ms encoding",
+        "send": "ms sending"
       }
     },
     "streamWindow": {
@@ -397,7 +428,8 @@
     },
     "common": {
       "copied": "Copied",
-      "copyFailed": "Cannot copy: select the text and copy it manually."
+      "copyFailed": "Cannot copy: select the text and copy it manually.",
+      "saved": "Saved"
     },
     "logs": {
       "client": "Client",
@@ -446,15 +478,15 @@
       "retry": "Try again",
       "trayHelp": "Miroar stays in the notification area when this window is closed: clients can still watch this host. To stop it, use Quit in its icon's menu.",
       "trayHelpBoot": "Miroar starts with Windows: clients can watch this host from the sign-in screen on, with this window closed or Miroar quit. To stop it, change Start automatically in the settings.",
-      "sessionTitle": "Stream",
-      "noSession": "No client is watching this host.",
       "watchedBy": "Watched by {name}",
       "waitingStream": "Connected, waiting for the stream…",
       "clientsTitle": "Paired clients",
       "noClients": "No paired client: click Pair on the client, and a 6-digit code to type there shows here.",
       "publicNetwork": "Windows treats {names} as a public network: its firewall blocks clients there unless Miroar is allowed on it. Make it private: Settings > Network & internet > Ethernet or Wi-Fi > Network profile type > Private.",
       "forget": "Forget",
-      "forgetHelp": "A forgotten client will have to pair again with a code."
+      "forgetHelp": "A forgotten client will have to pair again with a code.",
+      "copyAddress": "Copy the address",
+      "clientAddress": "Client address"
     },
     "hostPairing": {
       "title": "Pair a client",

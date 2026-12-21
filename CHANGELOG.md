@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- With Baskul, the cursor arrives on the host at the very point you click in the picture, on the display you watch. In Settings > Control, click "Fill in for Baskul" again to get it: commands already filled in are not changed. It takes a version of Baskul newer than 0.9.2 on all your machines
+
 ### Changed
 
 - "Fill in for Baskul" finds Baskul where it is installed, even in a subfolder of Applications, and says so when it cannot find it
+- With this version of Baskul, a host is always called by its name: if you gave it the name "primary" for the commands, put the name Baskul shows instead
 
 ## [0.7.0] - 2026-12-22
 

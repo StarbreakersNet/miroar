@@ -165,7 +165,7 @@
         "fillForBaskul": "Remplir pour Baskul",
         "baskulNotFound": "Baskul est introuvable sur ce client. Les commandes utilisent {path} : corrigez ce chemin s'il est ailleurs.",
         "aliasTitle": "Nom des hôtes pour les commandes",
-        "aliasHelp": "Transmis en MIROAR_HOST_ALIAS, si l'outil connaît l'hôte sous un autre nom (Baskul : le nom affiché de la machine pilotée). Vide : le nom de l'hôte.",
+        "aliasHelp": "Transmis en MIROAR_HOST_ALIAS, si l'outil connaît l'hôte sous un autre nom (Baskul : le nom de l'hôte affiché dans Baskul). Vide : le nom de l'hôte.",
         "noHosts": "Aucun hôte ajouté.",
         "moment": "Moment du flux",
         "moments": {

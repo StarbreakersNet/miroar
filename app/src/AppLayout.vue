@@ -1,8 +1,18 @@
 <script setup lang="ts">
-import { computed, h, onMounted, watch, type Component } from "vue";
+import { computed, h, onMounted, useTemplateRef, watch, type Component } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import { useMessage, type MenuOption } from "naive-ui";
-import { IconDeviceDesktop, IconLogs, IconScreenShare, IconSettings } from "@tabler/icons-vue";
+import {
+  IconAppWindow,
+  IconBroadcast,
+  IconDeviceDesktop,
+  IconLogs,
+  IconMovie,
+  IconNetwork,
+  IconPointer,
+  IconScreenShare,
+  IconSettings,
+} from "@tabler/icons-vue";
 import { useI18n } from "vue-i18n";
 import HButton from "@/components/c/hButton.vue";
 import HFlex from "@/components/c/hFlex.vue";
@@ -22,6 +32,7 @@ import { useHostsStore } from "@/stores/hosts";
 import { useSessionStore } from "@/stores/session";
 import { useStreamStore } from "@/stores/stream";
 import { useUpdateStore } from "@/stores/update";
+import type { HLayoutContentInst } from "@/types/components/c/hLayoutContent";
 
 registerMessageApi(useMessage());
 
@@ -32,12 +43,32 @@ const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 
+const contentRef = useTemplateRef<HLayoutContentInst>("contentRef");
+
+const clientSections = computed<MenuOption[]>(() => [
+  { key: "settings-stream", label: t("nav.stream"), icon: renderIcon(IconMovie) },
+  { key: "settings-window", label: t("nav.window"), icon: renderIcon(IconAppWindow) },
+  { key: "settings-control", label: t("nav.control"), icon: renderIcon(IconPointer) },
+  { key: "settings-general", label: t("nav.general"), icon: renderIcon(IconSettings) },
+]);
+
+const hostSections = computed<MenuOption[]>(() => [
+  { key: "settings-broadcast", label: t("nav.broadcast"), icon: renderIcon(IconBroadcast) },
+  { key: "settings-network", label: t("nav.network"), icon: renderIcon(IconNetwork) },
+  { key: "settings-general", label: t("nav.general"), icon: renderIcon(IconSettings) },
+]);
+
 const menuOptions = computed<MenuOption[]>(() => [
   appStore.isHost
     ? { key: "status", label: t("nav.status"), icon: renderIcon(IconScreenShare) }
     : { key: "hosts", label: t("nav.hosts"), icon: renderIcon(IconDeviceDesktop) },
-  { key: "settings", label: t("nav.settings"), icon: renderIcon(IconSettings) },
   { key: "logs", label: t("nav.logs"), icon: renderIcon(IconLogs) },
+  {
+    key: "settings",
+    type: "group",
+    label: t("nav.settings"),
+    children: appStore.isHost ? hostSections.value : clientSections.value,
+  },
 ]);
 
 // The watched host's ready version first: its button is beside the stream
@@ -48,7 +79,7 @@ const updateShortcut = computed(() => {
   }
   if (updateStore.readyVersion) {
     return {
-      page: "settings",
+      page: "settings-general",
       label: t("update.readyShort", { version: updateStore.readyVersion }),
     };
   }
@@ -63,6 +94,11 @@ watch(
       navigate("hosts");
     }
   }
+);
+
+watch(
+  () => route.name,
+  () => contentRef.value?.scrollToTop()
 );
 
 // Empty until the router has resolved the first page
@@ -115,7 +151,7 @@ onMounted(async () => {
         </h-button>
       </transition>
     </h-layout-sider>
-    <h-layout-content content-class="layout-content">
+    <h-layout-content ref="contentRef" content-class="layout-content">
       <h1 class="layout-title">{{ title }}</h1>
       <router-view v-slot="{ Component: page }">
         <transition mode="out-in" name="fade">
@@ -151,6 +187,6 @@ onMounted(async () => {
 }
 
 :deep(.layout-content) {
-  padding: 20px 24px;
+  padding: variables.$page-padding 24px;
 }
 </style>

@@ -25,7 +25,7 @@ Miroar affiche l'écran d'un **hôte** (un ordinateur sous Windows) sur un **cli
 
 Miroar sert à **regarder** un écran, pas à piloter un ordinateur :
 
-- **Visionnage seul.** Aucune entrée clavier, souris ou manette ne part du client vers l'hôte. Utilisez le clavier, la souris et les manettes de l'hôte ; le client ne fait qu'afficher l'image et jouer le son. Un outil qui partage le clavier et la souris entre les machines (Baskul…) peut prendre le relais d'un clic sur l'image : voir [Prendre le contrôle de l'hôte](#prendre-le-contrôle-de-lhôte).
+- **Visionnage seul.** Aucune entrée clavier, souris ou manette ne part du client vers l'hôte. Utilisez le clavier, la souris et les manettes de l'hôte ; le client ne fait qu'afficher l'image et jouer le son. Un outil qui partage le clavier et la souris entre les machines (Baskul…) peut prendre le relais d'un clic sur l'image : voir [Prendre le contrôle de l'hôte](#contrôle).
 - **Le contenu protégé est noir.** Les vidéos protégées par DRM (services de streaming, certains lecteurs et jeux) sont masquées en noir par Windows dès que l'écran est capturé, comme dans tout outil de capture. Miroar ne contourne pas cette protection : regardez ces contenus directement sur le client.
 - **Un client à la fois.** Pendant qu'un client regarde l'hôte, un autre client qui tente de se connecter apprend que l'hôte est occupé.
 - **Réseau local d'abord.** L'hôte et le client doivent se joindre directement, sur le même réseau. Pour regarder depuis l'extérieur, reliez le client à votre réseau domestique par un VPN (WireGuard, Tailscale…) ; Miroar ne traverse pas les box et routeurs tout seul.
@@ -81,7 +81,7 @@ Si vous avez fermé la demande du pare-feu, autorisez l'application après coup 
 ### La page État
 
 - **Adresse à saisir sur le client** : l'adresse IP de l'hôte, pour un client qui ne le trouve pas tout seul.
-- Si l'hôte est **Prêt**. S'il indique **N'écoute pas**, un autre programme utilise le port : fermez-le, ou changez le **Port** dans les réglages, puis cliquez sur **Réessayer**.
+- Si l'hôte est **Prêt**. S'il indique **N'écoute pas**, un autre programme utilise le port : fermez-le, ou changez le **Port** dans les réglages (section **Réseau**), puis cliquez sur **Réessayer**.
 - Un avertissement quand Windows considère un des réseaux de l'hôte comme **public** : son pare-feu rejette alors les clients qui arrivent par lui, sauf si Miroar a été autorisée sur les réseaux publics. Passez ce réseau en privé (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
 - **Diffusion** : qui regarde, avec les statistiques côté hôte.
 - **Clients appairés** : les clients autorisés à regarder, sous le nom d'appareil de leurs réglages système (mis à jour à chaque connexion). **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
@@ -145,7 +145,7 @@ Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-d
 - Les pastilles rouge, jaune et verte, en **Sans barre de titre** et en **Plein écran** : fermer la fenêtre (ce qui arrête le flux), la ranger dans le Dock, passer en plein écran ou en sortir.
 - La pastille à côté du nom de l'hôte montre la qualité de la connexion et sa latence : **Excellente**, **Moyenne** ou **Mauvaise**.
 - **Statistiques** affiche ou cache les statistiques sur l'image. **Couper le son** et le curseur règlent le volume du flux, sans toucher à celui du client.
-- **Contrôler**, quand une commande pour prendre le contrôle est réglée, la lance comme un clic sur l'image (voir [Prendre le contrôle de l'hôte](#prendre-le-contrôle-de-lhôte)).
+- **Contrôler**, quand une commande pour prendre le contrôle est réglée, la lance comme un clic sur l'image (voir [Prendre le contrôle de l'hôte](#contrôle)).
 - **Reconnecter** relance la connexion à l'hôte. **Arrêter** met fin au flux, comme la fermeture de la fenêtre.
 - **Plus d'options** (**…**) : **Prendre le contrôle de l'hôte** (⌘ ↩), quand une commande est réglée, **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
 
@@ -170,9 +170,11 @@ Raccourcis, Keyboard Maestro, Raycast ou un script peuvent lancer le visionnage 
 
 ## Réglages du client
 
-La page **Réglages** s'applique au flux suivant : arrêtez puis regardez à nouveau pour utiliser les nouvelles valeurs.
+Les réglages sont dans le menu latéral, sous **Réglages**, en quatre sections : **Flux**, **Fenêtre**, **Contrôle** et **Général**. Ils sont enregistrés au fur et à mesure. Ceux des trois premières sections s'appliquent au prochain **Regarder** : pendant un flux, la page le rappelle. Arrêtez puis regardez à nouveau pour utiliser les nouvelles valeurs.
 
-### Flux vidéo
+### Flux
+
+#### Flux vidéo
 
 | Réglage | Ce qu'il fait |
 |---|---|
@@ -186,9 +188,15 @@ La page **Réglages** s'applique au flux suivant : arrêtez puis regardez à nou
 
 La ligne sous ces réglages indique ce que le décodeur de ce client sait traiter. Si un réglage va au-delà, l'app le signale et l'hôte baisse la cadence pour s'y adapter. **Valeurs par défaut** remet les valeurs d'origine de cette carte.
 
-Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au prochain **Regarder** : pendant un flux, la page le rappelle. **Tout réinitialiser**, en bas de la page, remet le flux vidéo, la fenêtre et le réseau à leurs valeurs d'origine ; les hôtes ajoutés, les commandes et la langue sont gardés.
+#### Son
 
-### Fenêtre du flux
+**Son de l'hôte** : joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son.
+
+#### Réseau
+
+**Interface réseau** : **Automatique** (par défaut) laisse le système choisir le chemin vers l'hôte. Choisissez une interface (un câble direct vers l'hôte, un VPN…) pour imposer le passage du flux par elle, même si une autre route existe. La liste montre chaque interface avec ses adresses ; une interface disparue est marquée *absente*. Avec une interface choisie, un hôte trouvé sur le réseau local est joint à l'adresse qu'il annonce sur cette interface. L'hôte doit avoir une adresse joignable par elle : sinon l'app indique que l'interface ne peut pas joindre l'hôte.
+
+### Fenêtre
 
 | Réglage | Ce qu'il fait |
 |---|---|
@@ -199,9 +207,8 @@ Les réglages du flux sont enregistrés au fur et à mesure et s'appliquent au p
 | **Statistiques détaillées** | Désactivé par défaut. Le panneau des statistiques affiche toutes les mesures, de l'hôte au client, au lieu des principales. |
 | **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
 | **Durée minimale de l'animation de connexion** | 2,5 s par défaut. L'animation de connexion reste au moins ce temps, même quand le flux est prêt avant. Réglez 0 pour voir le flux dès qu'il est prêt. |
-| **Son de l'hôte** | Joue le son de l'hôte sur le client. Désactivez-le pour regarder sans le son. |
 
-### Prendre le contrôle de l'hôte
+### Contrôle
 
 Miroar n'envoie ni clavier ni souris à l'hôte. Il peut en revanche lancer une commande quand vous cliquez sur l'image, pour qu'un outil de partage du clavier et de la souris (Baskul, un script, Raccourcis…) les fasse passer sur l'hôte regardé.
 
@@ -216,41 +223,53 @@ Miroar n'envoie ni clavier ni souris à l'hôte. Il peut en revanche lancer une 
 **Remplir pour Baskul** règle les deux commandes pour Baskul : `/Applications/Baskul.app/Contents/MacOS/baskul switch "$MIROAR_HOST_ALIAS"` pour prendre le contrôle, `… switch here` pour le rendre. **Tester** lance la commande tout de suite avec l'hôte regardé, sinon le premier hôte, et affiche son résultat.
 
 - Les commandes passent par votre shell de session (zsh, avec votre `PATH`), en arrière-plan, et sont arrêtées au bout de 5 secondes. Leur sortie va dans les journaux du client. Quand une commande échoue, un message apparaît en haut de la fenêtre du flux, avec la première ligne de son erreur.
-- Les informations sur l'hôte arrivent par variables d'environnement, jamais collées dans la commande : `MIROAR_EVENT`, `MIROAR_TRIGGER`, `MIROAR_HOST_NAME`, `MIROAR_HOST_ALIAS`, `MIROAR_HOST_ID`, `MIROAR_HOST_ADDRESS`, `MIROAR_DISPLAY`, et `MIROAR_X` et `MIROAR_Y`, la position du clic dans l'image, de 0 à 1 depuis le coin haut gauche. Un nom d'hôte ne peut donc rien exécuter. La liste complète est dans les réglages.
+- Les informations sur l'hôte arrivent par variables d'environnement, jamais collées dans la commande : `MIROAR_EVENT`, `MIROAR_TRIGGER`, `MIROAR_HOST_NAME`, `MIROAR_HOST_ALIAS`, `MIROAR_HOST_ID`, `MIROAR_HOST_ADDRESS`, `MIROAR_DISPLAY`, et `MIROAR_X` et `MIROAR_Y`, la position du clic dans l'image, de 0 à 1 depuis le coin haut gauche. Un nom d'hôte ne peut donc rien exécuter. La liste complète est en bas de la section, sous **Variables disponibles**.
 - Le clic ne gêne pas la fenêtre : elle se déplace par le nom de l'hôte dans le bandeau et se redimensionne par ses bords. Les clics dans la zone du bandeau, pendant la connexion, avec ⌘, ⌃ ou ⇧, ou les glissés, ne lancent rien. Pour seulement passer la fenêtre devant les autres, cliquez sur son bandeau.
 - Seuls ces réglages règlent les commandes : ni l'hôte ni la commande `miroar` ne peuvent les changer.
 
-### Réseau
-
-**Interface réseau** : **Automatique** (par défaut) laisse le système choisir le chemin vers l'hôte. Choisissez une interface (un câble direct vers l'hôte, un VPN…) pour imposer le passage du flux par elle, même si une autre route existe. La liste montre chaque interface avec ses adresses ; une interface disparue est marquée *absente*. Avec une interface choisie, un hôte trouvé sur le réseau local est joint à l'adresse qu'il annonce sur cette interface. L'hôte doit avoir une adresse joignable par elle : sinon l'app indique que l'interface ne peut pas joindre l'hôte.
-
-### Interface
+### Général
 
 **Langue** : **Système** (celle du système), **Français** ou **English**.
 
+**Tout réinitialiser** remet les réglages du flux et de la fenêtre à leurs valeurs d'origine ; les hôtes ajoutés, les commandes et la langue sont gardés.
+
+La carte **Mises à jour** s'y trouve aussi : voir [Mises à jour](#mises-à-jour).
+
 ## Réglages de l'hôte
 
-Sur l'hôte, la page **Réglages** de Miroar. Cliquez sur **Enregistrer** pour les appliquer : le port, la visibilité et l'interface réseau changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion. **Valeurs par défaut** remplit la page avec les valeurs d'origine, appliquées quand vous cliquez sur **Enregistrer**.
+Sur l'hôte, les réglages sont dans le menu latéral, sous **Réglages**, en trois sections : **Diffusion**, **Réseau** et **Général**. Les modifications sont gardées quand vous passez d'une section à l'autre, et perdues si vous quittez les réglages sans enregistrer. Cliquez sur **Enregistrer** pour les appliquer toutes : le port, la visibilité et l'interface réseau changent tout de suite, le débit et le son s'appliquent à la prochaine diffusion. **Valeurs par défaut** remplit les trois sections avec les valeurs d'origine, appliquées quand vous cliquez sur **Enregistrer**.
+
+### Diffusion
+
+| Réglage | Par défaut | Ce qu'il fait |
+|---|---|---|
+| **Débit maximum** | 1000 Mbit/s | Débit le plus haut qu'un client peut demander. |
+| **Son de l'ordinateur** | activé | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
+| **Mire de test (sans capture)** | désactivé | Envoie une mire à la place de l'écran (voir [Dépannage](#dépannage)). |
+
+### Réseau
 
 | Réglage | Par défaut | Ce qu'il fait |
 |---|---|---|
 | **Nom montré aux clients** | le nom de l'ordinateur | Nom sous lequel les clients trouvent l'hôte sur le réseau local. |
-| **Port** | `47300` | Port TCP auquel les clients se connectent. Si vous le changez, autorisez le nouveau port dans le pare-feu, et ajoutez `:port` après l'adresse sur un client qui la tape. |
 | **Visible sur le réseau local** | activé | Les clients trouvent l'hôte sans taper son adresse. |
+| **Port** | `47300` | Port TCP auquel les clients se connectent. Si vous le changez, autorisez le nouveau port dans le pare-feu, et ajoutez `:port` après l'adresse sur un client qui la tape. |
 | **Interface réseau** | Automatique | **Automatique** : les clients se connectent par n'importe quelle interface. Choisissez-en une (un câble direct vers le client, un VPN…) pour n'accepter que les clients arrivés par elle et n'annoncer l'hôte que là ; le flux repart par elle. Si cette interface disparaît (câble débranché, VPN coupé), la page État le signale et aucun client ne peut se connecter avant son retour ou le choix d'**Automatique**. |
-| **Débit maximum** | 1000 Mbit/s | Débit le plus haut qu'un client peut demander. |
-| **Son de l'ordinateur** | activé | Envoie le son de l'ordinateur (ce qui sort sur la sortie par défaut). |
+
+### Général
+
+| Réglage | Par défaut | Ce qu'il fait |
+|---|---|---|
 | **Démarrage automatique** | À l'ouverture de session | **À l'ouverture de session** : lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. **Avec Windows** : l'hôte tourne dès l'écran de connexion, comme service (voir [Démarrer avec Windows, avant l'ouverture de session](#démarrer-avec-windows-avant-louverture-de-session)). **Non** : Miroar ne tourne que quand vous le lancez. |
 | **Installer les mises à jour automatiquement** | activé | Installe les nouvelles versions toutes seules (voir [Mises à jour](#mises-à-jour)). |
-| **Mire de test (sans capture)** | désactivé | Envoie une mire à la place de l'écran (voir [Dépannage](#dépannage)). |
 
-La page des réglages contient aussi la **Langue** et la carte **Mises à jour**. L'écran à regarder se choisit sur le client.
+La section **Général** contient aussi la **Langue** et la carte **Mises à jour**. L'écran à regarder se choisit sur le client.
 
 ## Mises à jour
 
 Les deux côtés cherchent une nouvelle version 30 secondes après leur démarrage, puis toutes les six heures, parmi les [versions publiées](https://github.com/StarbreakersNet/miroar/releases) de ce dépôt. Une nouvelle version est téléchargée en arrière-plan et vérifiée avant d'être installée.
 
-- **Client** : quand une version est prête, un bouton apparaît sous le menu, et la carte **Mises à jour** des réglages l'indique. Cliquez sur **Redémarrer pour installer**, sinon la mise à jour s'installe quand vous quittez Miroar. La carte montre aussi ce qui change : les nouveautés de la version à venir, sinon celles de la version installée. **Rechercher maintenant** cherche une version tout de suite.
+- **Client** : quand une version est prête, un bouton apparaît sous le menu, et la carte **Mises à jour** (**Réglages** > **Général**) l'indique. Cliquez sur **Redémarrer pour installer**, sinon la mise à jour s'installe quand vous quittez Miroar. La carte montre aussi ce qui change : les nouveautés de la version à venir, sinon celles de la version installée. **Rechercher maintenant** cherche une version tout de suite.
 - **Hôte** : la mise à jour s'installe dès qu'aucun client ne regarde, et Miroar redémarre dans la zone de notification. Vos réglages et vos clients appairés sont conservés. Désactivez **Installer les mises à jour automatiquement** pour installer à la main, avec **Redémarrer pour installer** sur la carte Mises à jour de l'hôte (refusé pendant qu'un client regarde).
 
 ### Mettre à jour l'hôte depuis le client
@@ -301,7 +320,7 @@ Les fichiers de journaux sont gardés, un par jour :
 
 ### Tester sans capture
 
-Pour vérifier le réseau, l'appairage et le son sans l'écran ni la carte graphique, activez **Mire de test (sans capture)** dans les réglages de l'hôte, puis regardez l'hôte. La fenêtre du flux reste noire (la mire n'est pas une vidéo que le Mac sait décoder), mais les statistiques bougent et le son est joué. Si cela marche et que le vrai flux ne marche pas, le problème est du côté de la capture ou de l'encodage sur l'hôte : lancez la **Vérification du matériel**. Désactivez la mire ensuite.
+Pour vérifier le réseau, l'appairage et le son sans l'écran ni la carte graphique, activez **Mire de test (sans capture)** dans les réglages de l'hôte (section **Diffusion**), puis regardez l'hôte. La fenêtre du flux reste noire (la mire n'est pas une vidéo que le Mac sait décoder), mais les statistiques bougent et le son est joué. Si cela marche et que le vrai flux ne marche pas, le problème est du côté de la capture ou de l'encodage sur l'hôte : lancez la **Vérification du matériel**. Désactivez la mire ensuite.
 
 ### Le flux s'arrête tout seul
 
@@ -322,7 +341,7 @@ Changer la **définition** de l'écran de l'hôte, ou activer ou désactiver le 
 
 ### Signaler un problème
 
-Ouvrez une [issue](https://github.com/StarbreakersNet/miroar/issues) avec la version des deux côtés (Réglages > Mises à jour, sur le client et sur l'hôte), ce que vous avez fait, et les lignes copiées depuis la page Journaux (les deux onglets).
+Ouvrez une [issue](https://github.com/StarbreakersNet/miroar/issues) avec la version des deux côtés (Réglages > Général > Mises à jour, sur le client et sur l'hôte), ce que vous avez fait, et les lignes copiées depuis la page Journaux (les deux onglets).
 
 ## Désinstaller Miroar
 

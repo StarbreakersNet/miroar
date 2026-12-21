@@ -106,6 +106,25 @@ let hosts: HostEntry[] = [
     display: "display-ultrawide",
     actionName: null,
   },
+  {
+    name: "Workshop",
+    address: `10.8.0.4:${DEFAULT_PORT}`,
+    serverId: "e91b7730",
+    isPaired: true,
+    displays: [
+      {
+        id: "display-workshop",
+        name: "LG 27GP950",
+        resolution: { width: 3840, height: 2160 },
+        refreshHz: 144,
+        isPrimary: true,
+        isHdr: true,
+        canStream: true,
+      },
+    ],
+    display: null,
+    actionName: null,
+  },
 ];
 
 const DISCOVERED: DiscoveredHost[] = [
@@ -156,6 +175,7 @@ let update: UpdateInfo = {
 };
 
 const MOCK_PIN = "123456";
+const CONNECTION_MS = 2200;
 let pendingPin: ((pin: string | null) => void) | undefined;
 let pinRequest: PinRequest | null = null;
 let connectingAddress: string | null = null;
@@ -282,7 +302,11 @@ async function openSession(address: string): Promise<ConnectedInfo> {
     }
     host.isPaired = true;
   }
+  await new Promise(resolve => setTimeout(resolve, CONNECTION_MS));
   statsTimer = setInterval(() => {
+    const networkLatencyMs = 6.6 + Math.random() * 0.8;
+    const decodeMs = 2.9 + Math.random() * 0.4;
+    const displayMs = 7 + Math.random() * 2;
     sendSessionEvent({
       type: "stats",
       stats: {
@@ -293,17 +317,17 @@ async function openSession(address: string): Promise<ConnectedInfo> {
         bitrateMbps: 480 + Math.random() * 40,
         framesLost: 0,
         framesRecovered: Math.floor(Math.random() * 3),
-        networkLatencyMs: 0.8 + Math.random() * 0.4,
+        networkLatencyMs,
         transferMs: 0.4 + Math.random() * 0.1,
-        decodeMs: 2.1 + Math.random() * 0.3,
-        displayMs: 5.5 + Math.random() * 1.5,
-        totalLatencyMs: 14 + Math.random() * 2,
+        decodeMs,
+        displayMs,
+        totalLatencyMs: networkLatencyMs + decodeMs + displayMs,
         rttMs: 0.3 + Math.random() * 0.1,
         host: {
           screenFps: 165,
           encodedFps: 165,
-          encodeUs: 3100 + Math.random() * 400,
-          encodeUsMax: 4200,
+          encodeUs: 4400 + Math.random() * 400,
+          encodeUsMax: 5600,
           sendUs: 900 + Math.random() * 200,
           qpAverage: 14,
           qpMax: 20,
@@ -627,8 +651,8 @@ export function installTauriMock(mode: AppMode) {
   if (mode === "host") {
     APP_INFO.os = "windows";
     APP_INFO.logDir = "C:\\Users\\Player\\AppData\\Local\\Miroar\\logs";
-    startHostSession();
     mockIPC((command, args) => handleHost(command, args), { shouldMockEvents: true });
+    startHostSession();
   } else {
     mockIPC((command, args) => handle(command, args), { shouldMockEvents: true });
   }

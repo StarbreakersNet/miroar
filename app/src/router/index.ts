@@ -19,6 +19,8 @@ declare module "vue-router" {
     title: string;
     /** Settings read when a stream starts: the running one keeps the old values */
     appliesNextTime?: boolean;
+    /** The page takes the window's height and never scrolls: only a list inside it does */
+    fillsPage?: boolean;
   }
 }
 
@@ -94,7 +96,12 @@ export function createAppRouter(mode: AppMode) {
     history: createWebHashHistory(),
     routes: [
       ...(mode === "host" ? HOST_ROUTES : CLIENT_ROUTES),
-      { path: "/logs", name: "logs", component: LogsView, meta: { title: "nav.logs" } },
+      {
+        path: "/logs",
+        name: "logs",
+        component: LogsView,
+        meta: { title: "nav.logs", fillsPage: true },
+      },
       { path: "/:rest(.*)*", redirect: { name: home } },
     ],
   });

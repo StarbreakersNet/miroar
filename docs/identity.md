@@ -43,4 +43,6 @@ OKLCH hues 323 to 346°, 38° away from Baskul's purple (285°) and far from Met
 | Info | `#22d3ee` | `#00768a` |
 | Brand gradient | `#f9a8d4` → `#c026d3` | same |
 
+The scenes that draw a host (`components/scene/HostScene.vue`) are the logo brought to life: the frame takes the display's proportions, and the sun's height is the state (down: out of reach, on the horizon: ready, up: streaming). Their sky, water and glass colors, and the four steps of the latency bar, are `--mr-*` variables of `tokens.css`, each with a dark and a light value. Scenes only move with transforms and opacity, and never loop: the client may be decoding at the same time.
+
 Contrast: main text 16.8:1 in dark, dark primary 10:1 with its text, light primary 6.8:1 with white text.

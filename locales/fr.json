@@ -14,7 +14,7 @@
     },
     "hosts": {
       "discoveredTitle": "Sur le réseau local",
-      "searching": "Recherche des hôtes Miroar sur le réseau local… Les hôtes déjà ajoutés n'apparaissent pas ici.",
+      "searching": "Recherche en cours… Les hôtes déjà ajoutés n'apparaissent pas ici.",
       "incompatible": "Version {version} incompatible : mettez à jour l'hôte ou le client",
       "addTitle": "Ajouter un hôte par son adresse",
       "addHelp": "Pour un hôte qui n'apparaît pas sur le réseau local : à distance par un VPN, ou sur un autre sous-réseau.",
@@ -28,15 +28,19 @@
       "pair": "Appairer",
       "pairHelp": "Appairer affiche un code à 6 chiffres sur l'hôte, à taper ici. Une seule fois par client ; l'image suit.",
       "searchAgain": "Rechercher à nouveau",
-      "empty": "Aucun hôte pour l'instant : ajoutez ci-dessous l'ordinateur qui fait tourner le serveur Miroar.",
-      "watching": "En cours",
-      "paired": "Appairé",
-      "notPaired": "Pas encore appairé",
-      "onLocalNetwork": "Sur le réseau local",
+      "empty": "Ajoutez ci-dessous l'ordinateur dont vous voulez voir l'écran.",
       "display": "Écran",
-      "displayUnnamed": "Écran sans nom",
-      "displayPrimary": "principal",
-      "displayUnsupported": "carte graphique non prise en charge"
+      "displayUnsupported": "carte graphique non prise en charge",
+      "more": "Plus d'options",
+      "displayNumber": "Écran {n}",
+      "emptyTitle": "Aucun hôte pour l'instant",
+      "state": {
+        "live": "En cours",
+        "rising": "Connexion…",
+        "dawn": "Prêt",
+        "night": "Pas vu sur le réseau local",
+        "unpaired": "Pas encore appairé"
+      }
     },
     "settings": {
       "formatTitle": "Flux vidéo",
@@ -166,7 +170,8 @@
         "otherTitle": "Autres événements"
       },
       "soundTitle": "Son",
-      "statsTitle": "Statistiques"
+      "statsTitle": "Statistiques",
+      "windowPreview": "Aperçu sur l'écran de ce client. Cliquez dans l'écran pour choisir la position."
     },
     "network": {
       "title": "Réseau",
@@ -259,6 +264,32 @@
         "title": "\"{name}\" se met à jour",
         "text": "Miroar le regarde de nouveau dès qu'il revient. Cela prend quelques secondes, jusqu'à une minute pour un hôte démarré avec Windows.",
         "cancel": "Ne plus attendre"
+      },
+      "allMeasures": "Toutes les mesures",
+      "format": "Format",
+      "totalCaption": "De l'écran de l'hôte à celui du client",
+      "lastMinute": "Dernière minute",
+      "secondsAgo": "{ms} ms, il y a {n} s",
+      "path": {
+        "encode": "Encodage",
+        "encodeHelp": "L'hôte prend l'image et la compresse",
+        "network": "Réseau",
+        "networkHelp": "L'image traverse le réseau",
+        "received": "Reçue après",
+        "receivedHelp": "De l'écran de l'hôte à la réception par le client",
+        "decode": "Décodage",
+        "decodeHelp": "Le client décompresse l'image",
+        "display": "Affichage",
+        "displayHelp": "L'image attend le prochain rafraîchissement de l'écran du client"
+      },
+      "facts": {
+        "fps": "image par seconde | image par seconde | images par seconde",
+        "bitrate": "Mbit/s",
+        "lost": "image perdue | image perdue | images perdues",
+        "glitches": "coupure du son | coupure du son | coupures du son",
+        "encodedFps": "images encodées par seconde",
+        "encode": "ms d'encodage",
+        "send": "ms d'envoi"
       }
     },
     "streamWindow": {
@@ -397,7 +428,8 @@
     },
     "common": {
       "copied": "Copié",
-      "copyFailed": "Copie impossible : sélectionnez le texte et copiez-le à la main."
+      "copyFailed": "Copie impossible : sélectionnez le texte et copiez-le à la main.",
+      "saved": "Enregistré"
     },
     "logs": {
       "client": "Client",
@@ -446,15 +478,15 @@
       "retry": "Réessayer",
       "trayHelp": "Miroar reste dans la zone de notification quand cette fenêtre est fermée : les clients peuvent toujours regarder cet hôte. Pour l'arrêter, Quitter dans le menu de son icône.",
       "trayHelpBoot": "Miroar démarre avec Windows : les clients peuvent regarder cet hôte dès l'écran de connexion, fenêtre fermée ou Miroar quitté. Pour l'arrêter, changez Démarrage automatique dans les réglages.",
-      "sessionTitle": "Diffusion",
-      "noSession": "Aucun client ne regarde cet hôte.",
       "watchedBy": "Regardé par {name}",
       "waitingStream": "Connecté, en attente du flux…",
       "clientsTitle": "Clients appairés",
       "noClients": "Aucun client appairé : cliquez sur Appairer sur le client, et un code à 6 chiffres à y taper s'affiche ici.",
       "publicNetwork": "Windows considère {names} comme un réseau public : son pare-feu y bloque les clients, sauf si Miroar y est autorisé. Passez-le en privé : Paramètres > Réseau et Internet > Ethernet ou Wi-Fi > Type de profil réseau > Privé.",
       "forget": "Oublier",
-      "forgetHelp": "Un client oublié devra s'appairer à nouveau avec un code."
+      "forgetHelp": "Un client oublié devra s'appairer à nouveau avec un code.",
+      "copyAddress": "Copier l'adresse",
+      "clientAddress": "Adresse du client"
     },
     "hostPairing": {
       "title": "Appairer un client",

@@ -22,7 +22,7 @@ const showNotice = computed(
       </h-text>
     </transition>
     <router-view v-slot="{ Component: section }">
-      <transition mode="out-in" name="fade">
+      <transition mode="out-in" name="page">
         <component :is="section" />
       </transition>
     </router-view>

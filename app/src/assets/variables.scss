@@ -1,5 +1,6 @@
 $panel-gap: 12px;
 $page-padding: 20px;
+$page-max-width: 1080px;
 
 $font-size-help: 13px;
 $font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -7,3 +8,7 @@ $font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 $setting-gap: 24px;
 $setting-narrow-width: 560px;
 $setting-field-width: 260px;
+
+$scene-height: 264px;
+$scene-height-compact: 128px;
+$scene-width-compact: 216px;

@@ -8,6 +8,7 @@ import HRadioButton from "@/components/c/hRadioButton.vue";
 import HRadioGroup from "@/components/c/hRadioGroup.vue";
 import HSwitch from "@/components/c/hSwitch.vue";
 import SettingRow from "@/components/SettingRow.vue";
+import WindowPreview from "@/components/settings/WindowPreview.vue";
 import { MIN_LOADER_MAX_SECONDS } from "@/models/VideoPreset";
 import { useStreamStore } from "@/stores/stream";
 import type { Scaling, WindowMode, WindowPlacement } from "@/types/Video";
@@ -32,6 +33,7 @@ const minLoaderSeconds = computed({
 <template>
   <h-flex vertical :size="16">
     <h-card v-if="streamStore.settings" size="small" :title="t('settings.windowTitle')">
+      <window-preview v-model="streamStore.settings.window" />
       <setting-row :help="t('settings.windowHelp')" :label="t('settings.windowModeLabel')">
         <h-radio-group v-model:value="streamStore.settings.window.mode">
           <h-radio-button v-for="mode in WINDOW_MODES" :key="mode" :value="mode">

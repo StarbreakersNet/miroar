@@ -134,7 +134,7 @@ onBeforeUnmount(() => clearInterval(pollTimer));
 </script>
 
 <template>
-  <h-flex vertical :size="12">
+  <div class="log-panel">
     <h-flex align="center" justify="space-between" :size="12">
       <h-flex align="center" :size="6">
         <h-tag
@@ -220,11 +220,19 @@ onBeforeUnmount(() => clearInterval(pollTimer));
         </h-button>
       </h-flex>
     </h-flex>
-  </h-flex>
+  </div>
 </template>
 
 <style scoped lang="scss">
 @use "@/assets/variables";
+
+.log-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
 
 .log-level {
   font-variant-numeric: tabular-nums;
@@ -240,8 +248,9 @@ onBeforeUnmount(() => clearInterval(pollTimer));
 }
 
 .log-frame {
-  height: calc(100vh - 260px);
-  min-height: 240px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--mr-border);
   border-radius: 6px;
 }

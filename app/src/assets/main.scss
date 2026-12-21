@@ -28,7 +28,40 @@ code {
   opacity: 0;
 }
 
+.page-enter-active {
+  transition:
+    opacity 0.22s ease,
+    transform 0.32s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+
+.page-leave-active {
+  transition: opacity 0.09s ease;
+}
+
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.page-leave-to {
+  opacity: 0;
+}
+
+.n-button:not(.n-button--disabled) {
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    transform 0.15s ease;
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .n-button:not(.n-button--disabled),
+  .page-enter-active,
+  .page-leave-active,
   .fade-enter-active,
   .fade-leave-active {
     transition: none;

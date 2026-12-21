@@ -17,6 +17,8 @@ import type {
   StreamTexts,
 } from "@/types/Session";
 
+const LATENCY_HISTORY = 60;
+
 // One session at a time: the server accepts a single viewer. The app's core holds it, whether the
 // window or a command (`miroar watch`) started it: this store follows its events.
 export const useSessionStore = defineStore("session", () => {
@@ -26,6 +28,8 @@ export const useSessionStore = defineStore("session", () => {
   const connectingAddress = ref<string>();
   const connected = ref<ConnectedInfo>();
   const stats = ref<StreamStats>();
+  /** Total latency, one value per second, over the last minute */
+  const latencyHistory = ref<number[]>([]);
   const pinRequest = ref<PinRequest>();
   // Only from a host that can update from the client
   const hostUpdate = ref<HostUpdate>();
@@ -43,6 +47,7 @@ export const useSessionStore = defineStore("session", () => {
       clientCore.listenSessionEvents(event => {
         if (event.type === "stats") {
           stats.value = event.stats;
+          remember(event.stats.totalLatencyMs);
         } else {
           finish(event.end);
         }
@@ -67,6 +72,12 @@ export const useSessionStore = defineStore("session", () => {
         immediate: true,
       }
     );
+  }
+
+  function remember(latency: number | null) {
+    if (latency !== null) {
+      latencyHistory.value = [...latencyHistory.value, latency].slice(-LATENCY_HISTORY);
+    }
   }
 
   // The stream window is native: it shows these texts; `{name}` and `{address}` stay for the host's name
@@ -181,6 +192,7 @@ export const useSessionStore = defineStore("session", () => {
     pinRequest.value = undefined;
     connected.value = info;
     stats.value = undefined;
+    latencyHistory.value = [];
     await hostsStore.load();
   }
 
@@ -228,6 +240,7 @@ export const useSessionStore = defineStore("session", () => {
     connectingAddress,
     connected,
     stats,
+    latencyHistory,
     pinRequest,
     hostUpdate,
     reconnecting,

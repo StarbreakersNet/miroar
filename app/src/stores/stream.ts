@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { computed, ref, toRaw, watch } from "vue";
 import { useAppMessage } from "@/composables/useAppMessage";
 import { useAppStore } from "@/stores/app";
+import { baskulCommands, DEFAULT_BASKUL_PATH } from "@/utils/baskul";
 import { clientCore, isCommandError } from "@/utils/clientCore";
 import { i18n } from "@/utils/locale";
 import { pixelRate } from "@/utils/videoFormat";
@@ -94,6 +95,19 @@ export const useStreamStore = defineStore("stream", () => {
     }
   }
 
+  async function fillForBaskul() {
+    const path = await clientCore.findBaskul();
+    if (settings.value) {
+      const commands = baskulCommands(path ?? DEFAULT_BASKUL_PATH);
+      settings.value.actions = { ...settings.value.actions, ...commands };
+    }
+    if (!path) {
+      message.warning(
+        i18n.global.t("settings.actions.baskulNotFound", { path: DEFAULT_BASKUL_PATH })
+      );
+    }
+  }
+
   watch(
     settings,
     (value, previous) => {
@@ -117,5 +131,6 @@ export const useStreamStore = defineStore("stream", () => {
     resetFormat,
     resetAll,
     testAction,
+    fillForBaskul,
   };
 });

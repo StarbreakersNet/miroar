@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- "Fill in for Baskul" finds Baskul where it is installed, even in a subfolder of Applications, and says so when it cannot find it
+
 ## [0.7.0] - 2026-12-22
 
 ### Added

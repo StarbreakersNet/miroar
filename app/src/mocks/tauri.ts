@@ -611,6 +611,8 @@ function handle(command: string, args: InvokeArgs | undefined) {
       return hosts;
     case "test_action":
       return testAction(params.event as ActionEvent);
+    case "find_baskul":
+      return "/Applications/My tools/Baskul.app/Contents/MacOS/baskul";
     case "stream_settings":
       return settings;
     case "save_stream_settings":

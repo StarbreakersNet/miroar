@@ -92,6 +92,7 @@ fn main() {
             session::set_stream_texts,
             actions::test_action,
             actions::set_host_action_name,
+            actions::find_baskul,
             logs::read_logs,
             update::update_info,
             update::update_check,

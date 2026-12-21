@@ -8,6 +8,7 @@
 
 pub mod actions;
 pub mod annexb;
+pub mod apps;
 pub mod capabilities;
 pub mod clock;
 pub mod discovery;

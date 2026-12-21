@@ -163,6 +163,7 @@
           "y": "Where the click was in the picture, from 0 (top) to 1"
         },
         "fillForBaskul": "Fill in for Baskul",
+        "baskulNotFound": "Baskul was not found on this client. The commands use {path}: change this path if it is elsewhere.",
         "aliasTitle": "Host names for the commands",
         "aliasHelp": "Given as MIROAR_HOST_ALIAS, when the tool knows the host by another name (Baskul: the controlled machine's displayed name). Empty: the host's name.",
         "noHosts": "No host added.",

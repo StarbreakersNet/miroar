@@ -3,18 +3,22 @@
 //! for them before quitting: giving control back must not be cut short.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::Instant;
 
 use miroar_client_core::actions::{self, ActionContext, ActionEvent, ActionResult, ActionTrigger, Point, TakeGate};
+use miroar_client_core::apps;
 use miroar_client_core::hosts;
 use miroar_client_core::store::HostEntry;
 use tauri::{AppHandle, Manager, State};
 
 use crate::commands::{CommandError, Store};
 use crate::session;
+
+const BASKUL_BUNDLE_ID: &str = "net.starbreakers.baskul";
 
 #[derive(Default)]
 pub struct StreamActions {
@@ -57,6 +61,12 @@ pub fn set_host_action_name(
     let mut store = store.lock();
     store.set_action_name(address, name.as_deref());
     Ok(store.hosts())
+}
+
+/// Baskul's executable on this client, wherever it is installed.
+#[tauri::command]
+pub fn find_baskul() -> Option<PathBuf> {
+    apps::find_executable(BASKUL_BUNDLE_ID)
 }
 
 /// The stream started: the commands will get its host, and its own command runs.

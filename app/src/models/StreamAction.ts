@@ -1,4 +1,4 @@
-import type { ActionEvent, ActionSettings, TakeTrigger } from "@/types/Action";
+import type { ActionEvent, TakeTrigger } from "@/types/Action";
 
 export const TAKE_TRIGGERS: TakeTrigger[] = ["click", "doubleClick", "optionClick", "off"];
 
@@ -23,10 +23,3 @@ export const ACTION_VARIABLES: ActionVariable[] = [
   { name: "MIROAR_X", key: "x" },
   { name: "MIROAR_Y", key: "y" },
 ];
-
-const BASKUL = "/Applications/Baskul.app/Contents/MacOS/baskul";
-
-export const BASKUL_COMMANDS: Pick<ActionSettings, "take" | "release"> = {
-  take: `${BASKUL} switch "$MIROAR_HOST_ALIAS"`,
-  release: `${BASKUL} switch here`,
-};

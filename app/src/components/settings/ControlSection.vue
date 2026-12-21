@@ -15,7 +15,7 @@ import HorizonSteps from "@/components/scene/HorizonSteps.vue";
 import TriggerPreview from "@/components/settings/TriggerPreview.vue";
 import SettingRow from "@/components/SettingRow.vue";
 import { useLoader } from "@/composables/useLoader";
-import { ACTION_VARIABLES, BASKUL_COMMANDS, TAKE_TRIGGERS } from "@/models/StreamAction";
+import { ACTION_VARIABLES, TAKE_TRIGGERS } from "@/models/StreamAction";
 import { useHostsStore } from "@/stores/hosts";
 import { useSessionStore } from "@/stores/session";
 import { useStreamStore } from "@/stores/stream";
@@ -68,12 +68,6 @@ async function test(event: ActionEvent) {
   }
 }
 
-function fillForBaskul() {
-  if (streamStore.settings) {
-    streamStore.settings.actions = { ...streamStore.settings.actions, ...BASKUL_COMMANDS };
-  }
-}
-
 function saveActionName(host: HostEntry, name: string) {
   if (name.trim() !== (host.actionName ?? "")) {
     void hostsStore.setActionName(host.address, name);
@@ -85,7 +79,7 @@ function saveActionName(host: HostEntry, name: string) {
   <h-flex v-if="streamStore.settings" vertical :size="16">
     <h-card size="small" :title="t('settings.actions.title')">
       <template #header-extra>
-        <h-button size="small" @click="fillForBaskul()">
+        <h-button size="small" @click="streamStore.fillForBaskul()">
           {{ t("settings.actions.fillForBaskul") }}
         </h-button>
       </template>

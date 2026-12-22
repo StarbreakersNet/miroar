@@ -52,6 +52,7 @@ const APP_INFO: AppInfo = {
       volume: 100,
       isMuted: false,
       hasAutoCrop: true,
+      hidesDesktop: false,
       hasOutline: true,
       minLoaderMs: 2500,
     },

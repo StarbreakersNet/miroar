@@ -85,6 +85,8 @@
       "showDetailedStatsHelp": "Every measure, from host to client, instead of the main ones.",
       "hasAutoCrop": "Automatic crop",
       "hasAutoCropHelp": "When a game leaves black bars on the left and right, the window tightens around it, then takes its size back as soon as something shows there. The \"Crop\" button of the stream window always works.",
+      "hidesDesktop": "Hide the host's desktop",
+      "hidesDesktopHelp": "Only the host's windows, taskbar, menus and notifications show: between them, you see what is behind the stream, and clicks go there. No effect in fullscreen.",
       "hasOutline": "Window outline",
       "hasOutlineHelp": "Without a title bar, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel.",
       "minLoader": "Minimum connection animation time",
@@ -364,6 +366,9 @@
         "detailedStats": "Detailed statistics",
         "crop": "Crop",
         "uncrop": "Back to the whole picture",
+        "showDesktop": "Show the host's desktop",
+        "hideDesktopNeedsUpdate": "Update Miroar on the host to hide its desktop",
+        "noHostWindow": "No window open on the host",
         "quality": {
           "good": "Excellent",
           "fair": "Fair",

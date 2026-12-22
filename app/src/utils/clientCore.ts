@@ -39,6 +39,7 @@ export const clientCore = {
     invoke<void>("save_stream_settings", { settings }),
   testAction: (event: ActionEvent, address: string) =>
     invoke<ActionResult>("test_action", { event, address }),
+  findBaskul: () => invoke<string | null>("find_baskul"),
   networkInterfaces: () => invoke<NetworkInterface[]>("network_interfaces"),
   connect: (address: string) => invoke<void>("connect", { address }),
   sessionState: () => invoke<SessionState>("session_state"),

@@ -1,5 +1,6 @@
 //! macOS platform: VideoToolbox decoding, Metal rendering in a native window, CoreAudio audio.
 
+pub(crate) mod apps;
 pub mod audio;
 mod decoder;
 mod frame;

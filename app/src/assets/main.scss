@@ -1,5 +1,15 @@
 @use "@/assets/variables";
 
+// macOS stretches the whole window past the end of a scroll: only what really scrolls keeps the bounce
+html {
+  overscroll-behavior: none;
+}
+
+.n-scrollbar-container,
+.v-vl {
+  overscroll-behavior-y: contain;
+}
+
 body {
   margin: 0;
   -webkit-font-smoothing: antialiased;

@@ -4,7 +4,7 @@
 //! [`super::cuda`]), or experimentally AMF (AMD) and Quick Sync (Intel), which read a D3D11 texture
 //! of a video format. Each one lowers the format to what the GPU encodes ([`fallback`]).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use miroar_protocol::layout::{CursorMask, HostCursor, Layout};
 use miroar_protocol::now_us;
@@ -23,6 +23,7 @@ use super::nvenc::{Api, Encoder, Settings};
 use super::side_scan::SideScanner;
 use super::window_list::WindowTracker;
 use super::{amf, d3d, display, qsv};
+use crate::compose_delay::ComposeDelay;
 use crate::desktop_layout::{Bounds, Projection, cursor_in_the_open};
 use crate::fallback::{self, Sampling};
 use crate::media::{EncodedFrame, MediaError, VideoStream};
@@ -34,7 +35,7 @@ const SCAN_POLL: Duration = Duration::from_millis(5);
 /// The same while the desktop is hidden, for the windows that moved since.
 const WINDOWS_POLL: Duration = Duration::from_millis(8);
 /// Two frames of a 60 Hz display: until then, a window that moved is about to show in a new image.
-const SETTLE: Duration = Duration::from_millis(34);
+const SETTLE_US: u64 = 34_000;
 
 /// Conversion of the captured desktop, then encoding of the result.
 pub trait FrameEncoder: Send {
@@ -119,7 +120,9 @@ pub struct WindowsVideo {
     cursor_mask: Option<CursorMask>,
     /// Only while the client hides the desktop.
     windows: Option<WindowTracker>,
-    image_at: Instant,
+    /// When the last image was shown, on the server clock.
+    image_shown_at_us: u64,
+    compose_delay: ComposeDelay,
     /// What the last frame left with.
     layout: Option<Layout>,
 }
@@ -195,7 +198,8 @@ impl WindowsVideo {
             monitor: monitor.0 as isize,
             cursor_mask: None,
             windows: None,
-            image_at: Instant::now(),
+            image_shown_at_us: 0,
+            compose_delay: ComposeDelay::default(),
             layout: None,
         })
     }
@@ -219,21 +223,18 @@ impl WindowsVideo {
         })
     }
 
-    /// Returns whether the windows changed since the last frame. Over a still picture, they are compared as
-    /// they are now: nothing else would tell that a window has stopped moving.
+    /// Returns whether the windows changed since the last frame. They stay those of the last image, even when
+    /// the pointer moves on without a new one; once the picture is still, they are compared as they are now:
+    /// nothing else would tell that a window has stopped moving.
     fn follow_windows(&mut self, update: &Update) -> bool {
-        if update.image {
-            self.image_at = Instant::now();
+        if let Some(shown_at_us) = update.image_shown_at_us {
+            self.image_shown_at_us = shown_at_us;
+            self.learn_compose_delay(update);
         }
-        let is_settling = update.shown_at_us.is_none() && self.image_at.elapsed() < SETTLE;
-        if is_settling && self.windows.is_some() && self.layout.is_some() {
-            return false;
-        }
+        let is_settled = now_us().saturating_sub(self.image_shown_at_us) > SETTLE_US;
+        let composed_at_us = self.compose_delay.composed_at(self.image_shown_at_us);
         let layout = self.windows.as_ref().and_then(|tracker| {
-            if update.image {
-                tracker.frame_shown();
-            }
-            let windows = tracker.windows(update.shown_at_us)?;
+            let windows = tracker.windows((!is_settled).then_some(composed_at_us))?;
             let cursor = self.cursor().and_then(|cursor| cursor_in_the_open(cursor, &windows));
             Some(Layout { windows, cursor })
         });
@@ -243,16 +244,31 @@ impl WindowsVideo {
         has_changed
     }
 
+    fn learn_compose_delay(&mut self, update: &Update) {
+        let Some(tracker) = &self.windows else {
+            return;
+        };
+        tracker.frame_shown();
+        if let Some(changed) = &update.changed {
+            let (stream, at_us) = (self.format.resolution, self.image_shown_at_us);
+            let changed = Projection::new(display_bounds(self.capture.size()), stream).area(changed);
+            tracker.read(|history| self.compose_delay.observe(history, at_us, &changed, stream.width));
+        }
+    }
+
     fn cursor(&self) -> Option<HostCursor> {
         let pointer = self.capture.pointer();
         let mask = self.cursor_mask.as_ref().filter(|_| pointer.visible)?;
         let ((x, y), (columns, rows)) = (pointer.position, mask.size());
-        let (width, height) = self.capture.size();
-        let display = Bounds { left: 0, top: 0, right: width as i32, bottom: height as i32 };
         let bounds = Bounds { left: x, top: y, right: x + i32::from(columns), bottom: y + i32::from(rows) };
-        let area = Projection::new(display, self.format.resolution).area(&bounds);
+        let area = Projection::new(display_bounds(self.capture.size()), self.format.resolution).area(&bounds);
         Some(HostCursor { area, mask: mask.clone() })
     }
+}
+
+/// The captured display, from its own corner.
+fn display_bounds((width, height): (u32, u32)) -> Bounds {
+    Bounds { left: 0, top: 0, right: width as i32, bottom: height as i32 }
 }
 
 fn encoder_kind(gpu: &Gpu) -> Result<EncoderKind, MediaError> {
@@ -405,6 +421,7 @@ impl VideoStream for WindowsVideo {
             return;
         }
         self.windows = None;
+        self.capture.tell_changes(is_hidden);
         if is_hidden {
             log::info!("Telling the client where the windows are: it hides the desktop");
             self.windows = WindowTracker::start(self.monitor, self.format.resolution)

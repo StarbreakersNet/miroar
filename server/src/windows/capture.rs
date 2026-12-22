@@ -13,6 +13,7 @@
 use std::thread;
 use std::time::Duration;
 
+use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_SHADER_RESOURCE, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, ID3D11Device, ID3D11DeviceContext,
     ID3D11ShaderResourceView, ID3D11Texture2D,
@@ -31,7 +32,9 @@ use windows::core::Interface;
 use super::cursor::{self, CursorImage, RawShape, ShapeKind};
 use super::d3d::{Gpu, capture_error};
 use super::qpc::QpcClock;
+use super::window_list::to_bounds;
 use super::{desktop, display};
+use crate::desktop_layout::Bounds;
 use crate::media::MediaError;
 
 #[derive(Debug, Default)]
@@ -49,6 +52,10 @@ pub struct Update {
     pub shape: bool,
     /// When Windows showed the new image or moved the pointer, on the server clock.
     pub shown_at_us: Option<u64>,
+    /// The same for the image alone.
+    pub image_shown_at_us: Option<u64>,
+    /// Everything that is new in the image, once [`DesktopCapture::tell_changes`] asks for it.
+    pub changed: Option<Bounds>,
 }
 
 struct Desktop {
@@ -71,6 +78,8 @@ pub struct DesktopCapture {
     is_waiting_for_access: bool,
     screen_frames: u32,
     clock: QpcClock,
+    tells_changes: bool,
+    changed_rects: Vec<RECT>,
 }
 
 impl DesktopCapture {
@@ -93,6 +102,8 @@ impl DesktopCapture {
             is_waiting_for_access: false,
             screen_frames: 0,
             clock,
+            tells_changes: false,
+            changed_rects: Vec::new(),
         })
     }
 
@@ -113,6 +124,10 @@ impl DesktopCapture {
     /// `false` while the display cannot be captured, and the last image stays.
     pub fn has_access(&self) -> bool {
         self.duplication.is_some()
+    }
+
+    pub fn tell_changes(&mut self, is_told: bool) {
+        self.tells_changes = is_told;
     }
 
     pub fn pointer(&self) -> &Pointer {
@@ -164,6 +179,8 @@ impl DesktopCapture {
             self.screen_frames = self.screen_frames.saturating_add(info.AccumulatedFrames.max(1));
             self.copy_desktop(&resource)?;
             update.image = true;
+            update.image_shown_at_us = Some(self.clock.ticks_to_server_time(info.LastPresentTime));
+            update.changed = self.read_changes(duplication, info.TotalMetadataBufferSize);
         }
         if info.LastMouseUpdateTime != 0 {
             let position = (info.PointerPosition.Position.x, info.PointerPosition.Position.y);
@@ -181,6 +198,23 @@ impl DesktopCapture {
         let shown_qpc = image_qpc.max(pointer_qpc);
         update.shown_at_us = (shown_qpc > 0).then(|| self.clock.ticks_to_server_time(shown_qpc));
         Ok(update)
+    }
+
+    /// `None` if Windows moved parts of the last image rather than drawing them again: those are not listed.
+    fn read_changes(&mut self, duplication: &IDXGIOutputDuplication, size: u32) -> Option<Bounds> {
+        if !self.tells_changes || size == 0 {
+            return None;
+        }
+        let capacity = (size as usize).div_ceil(size_of::<RECT>());
+        self.changed_rects.resize(capacity, RECT::default());
+        let mut used = 0;
+        // SAFETY: the buffer holds at least `size` bytes, enough for everything DXGI tells about this frame.
+        unsafe { duplication.GetFrameDirtyRects(size, self.changed_rects.as_mut_ptr(), &mut used) }.ok()?;
+        if used < size {
+            return None;
+        }
+        let rects = self.changed_rects.iter().take(used as usize / size_of::<RECT>()).map(to_bounds);
+        rects.reduce(|all, rect| all.around(&rect))
     }
 
     fn copy_desktop(&mut self, resource: &IDXGIResource) -> Result<(), MediaError> {

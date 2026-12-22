@@ -4,6 +4,7 @@ import { useAppMessage } from "@/composables/useAppMessage";
 import { useHostsStore } from "@/stores/hosts";
 import { clientCore, isCommandError } from "@/utils/clientCore";
 import { i18n } from "@/utils/locale";
+import type { CaptureEntry, CaptureInfo } from "@/types/Capture";
 import type { HostEntry } from "@/types/Host";
 import type { HostUpdate } from "@/types/Update";
 import type {
@@ -18,8 +19,9 @@ import type {
 } from "@/types/Session";
 
 const LATENCY_HISTORY = 60;
+const ENDS_TO_TELL: EndReason["reason"][] = ["networkError", "serverClosed", "captureLost"];
 
-// One session at a time: the server accepts a single viewer. The app's core holds it, whether the
+// One session at a time, on a host or on a capture box: the server accepts a single viewer. The app's core holds it, whether the
 // window or a command (`miroar watch`) started it: this store follows its events.
 export const useSessionStore = defineStore("session", () => {
   const message = useAppMessage();
@@ -27,6 +29,9 @@ export const useSessionStore = defineStore("session", () => {
 
   const connectingAddress = ref<string>();
   const connected = ref<ConnectedInfo>();
+  /** Id of the capture box being opened */
+  const openingCapture = ref<string>();
+  const capture = ref<CaptureInfo>();
   const stats = ref<StreamStats>();
   /** Total latency, one value per second, over the last minute */
   const latencyHistory = ref<number[]>([]);
@@ -35,8 +40,12 @@ export const useSessionStore = defineStore("session", () => {
   const hostUpdate = ref<HostUpdate>();
   const reconnecting = ref<Reconnecting>();
 
+  const isWatching = computed(() => connected.value !== undefined || capture.value !== undefined);
   const isBusy = computed(
-    () => connectingAddress.value !== undefined || connected.value !== undefined
+    () =>
+      isWatching.value ||
+      connectingAddress.value !== undefined ||
+      openingCapture.value !== undefined
   );
 
   async function listen() {
@@ -56,6 +65,10 @@ export const useSessionStore = defineStore("session", () => {
         connectingAddress.value = address;
       }),
       clientCore.listenSessionConnected(info => void started(info)),
+      clientCore.listenCaptureOpening(id => {
+        openingCapture.value = id;
+      }),
+      clientCore.listenCaptureOpened(captureStarted),
       clientCore.listenSessionFailed(failure => void failed(failure)),
       clientCore.listenHostUpdate(update => {
         hostUpdate.value = update;
@@ -101,6 +114,12 @@ export const useSessionStore = defineStore("session", () => {
         t("streamWindow.steps.video"),
         t("streamWindow.steps.audio"),
       ],
+      captureSteps: [
+        t("streamWindow.captureSteps.box"),
+        t("streamWindow.captureSteps.access"),
+        t("streamWindow.captureSteps.picture"),
+        t("streamWindow.captureSteps.sound"),
+      ],
       cancel: t("streamWindow.cancel"),
       close: t("streamWindow.close"),
       retry: t("streamWindow.retry"),
@@ -138,6 +157,7 @@ export const useSessionStore = defineStore("session", () => {
         decimalSeparator: t("streamWindow.stats.decimalSeparator"),
         fps: t("streamWindow.stats.fps"),
         host: t("streamWindow.stats.host"),
+        capture: t("streamWindow.stats.capture"),
         link: t("streamWindow.stats.link"),
         client: t("streamWindow.stats.client"),
         sound: t("streamWindow.stats.sound"),
@@ -177,6 +197,8 @@ export const useSessionStore = defineStore("session", () => {
   function restore(state: SessionState) {
     connectingAddress.value = state.connecting ?? undefined;
     connected.value = state.connected ?? undefined;
+    openingCapture.value = state.openingCapture ?? undefined;
+    capture.value = state.capture ?? undefined;
     pinRequest.value = state.pinRequest ?? undefined;
     hostUpdate.value = state.hostUpdate ?? undefined;
     reconnecting.value = state.reconnecting ?? undefined;
@@ -187,17 +209,33 @@ export const useSessionStore = defineStore("session", () => {
     await clientCore.connect(host.address);
   }
 
+  async function watchCapture({ id }: CaptureEntry) {
+    openingCapture.value = id;
+    await clientCore.watchCapture(id);
+  }
+
   async function started(info: ConnectedInfo) {
     connectingAddress.value = undefined;
     pinRequest.value = undefined;
     connected.value = info;
+    forgetStats();
+    await hostsStore.load();
+  }
+
+  function captureStarted(info: CaptureInfo) {
+    openingCapture.value = undefined;
+    capture.value = info;
+    forgetStats();
+  }
+
+  function forgetStats() {
     stats.value = undefined;
     latencyHistory.value = [];
-    await hostsStore.load();
   }
 
   async function failed({ address, error, isShownInWindow }: SessionFailure) {
     connectingAddress.value = undefined;
+    openingCapture.value = undefined;
     pinRequest.value = undefined;
     if (error.kind !== "cancelled" && !isShownInWindow) {
       message.error(i18n.global.t(`errors.${error.kind}`, { address }));
@@ -225,13 +263,14 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   function finish(end: EndReason) {
-    const name = connected.value?.serverName ?? "";
+    const name = connected.value?.serverName ?? capture.value?.name ?? "";
     connected.value = undefined;
+    capture.value = undefined;
     stats.value = undefined;
     hostUpdate.value = undefined;
     if (end.reason === "serverError") {
       message.error(i18n.global.t(`errors.${end.kind}`, { address: name }));
-    } else if (end.reason === "networkError" || end.reason === "serverClosed") {
+    } else if (ENDS_TO_TELL.includes(end.reason)) {
       message.warning(i18n.global.t(`session.ended.${end.reason}`, { name }));
     }
   }
@@ -239,14 +278,18 @@ export const useSessionStore = defineStore("session", () => {
   return {
     connectingAddress,
     connected,
+    openingCapture,
+    capture,
     stats,
     latencyHistory,
     pinRequest,
     hostUpdate,
     reconnecting,
+    isWatching,
     isBusy,
     listen,
     connect,
+    watchCapture,
     submitPin,
     disconnect,
     updateHost,

@@ -102,14 +102,14 @@ const updateShortcut = computed(() => {
 });
 
 const clientStream = computed(() => {
-  const session = sessionStore.connected;
+  const name = sessionStore.connected?.serverName ?? sessionStore.capture?.name;
   const stats = sessionStore.stats;
-  if (!session) {
+  if (!name) {
     return undefined;
   }
   const latency = stats?.totalLatencyMs ?? null;
   return {
-    name: session.serverName,
+    name,
     detail:
       latency === null
         ? t("hosts.state.live")

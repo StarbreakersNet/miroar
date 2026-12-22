@@ -42,6 +42,28 @@
         "unpaired": "Pas encore appairé"
       }
     },
+    "captures": {
+      "title": "Boîtiers de capture",
+      "none": "Aucun boîtier de capture à ajouter. Branchez-en un sur ce client : il apparaît ici.",
+      "webcams": "Branchés sur ce client. Les webcams apparaissent aussi.",
+      "upTo": "jusqu'à {mode}",
+      "noMode": "aucun format utilisable",
+      "mode": "Format",
+      "compressed": "compressé",
+      "plugAgain": "Rebranchez-le pour le regarder",
+      "totalCaption": "Du boîtier à l'écran du client, sans le délai propre au boîtier",
+      "state": {
+        "live": "En cours",
+        "rising": "Ouverture…",
+        "dawn": "Prêt",
+        "night": "Débranché"
+      },
+      "sound": {
+        "denied": "Pas de son : autorisez Miroar dans Réglages Système > Confidentialité et sécurité > Microphone, puis relancez.",
+        "missing": "Pas de son : aucune entrée audio de ce client n'appartient à ce boîtier.",
+        "failed": "Pas de son : l'entrée audio du boîtier n'a pas pu être ouverte. Les journaux en disent plus."
+      }
+    },
     "settings": {
       "formatTitle": "Flux vidéo",
       "resolution": "Définition maximale",
@@ -230,7 +252,12 @@
       "elevationCancelled": "Changement annulé : démarrer avec Windows demande les droits administrateur.",
       "serviceUnreachable": "Le service Miroar ne répond pas : {detail}",
       "hostUpdateFailed": "La mise à jour de l'hôte n'a pas démarré : {detail}",
-      "noCommand": "Aucune commande enregistrée pour cet événement."
+      "noCommand": "Aucune commande enregistrée pour cet événement.",
+      "boxUnsupported": "Ce client ne sait pas lire les boîtiers de capture",
+      "boxMissing": "\"{address}\" n'est pas branché sur ce client",
+      "boxDenied": "Miroar n'a pas accès à \"{address}\" : autorisez-le dans Réglages Système > Confidentialité et sécurité > Appareil photo, puis réessayez",
+      "boxNoPicture": "\"{address}\" n'envoie aucune image : vérifiez que la source est allumée et branchée sur son entrée. Une source qui protège son signal (HDCP) ne passe pas : désactivez cette protection sur la console si elle le permet.",
+      "boxRefused": "Impossible d'ouvrir \"{address}\" dans ce format : une autre app l'utilise peut-être. Fermez-la, ou choisissez un autre format."
     },
     "pairing": {
       "title": "Appairer ce client",
@@ -273,11 +300,15 @@
         "audio": "Son en attente (+ sortie du client) · dérive d'horloge",
         "audioGlitches": "Coupures du son : manques / trop-pleins / pertes",
         "audioGaps": "Plus longue attente du son : arrivées / rendus",
-        "unknown": "—"
+        "unknown": "—",
+        "shownFps": "Images affichées par seconde",
+        "dropped": "Images perdues",
+        "delivery": "Image reçue du boîtier après"
       },
       "ended": {
         "serverClosed": "\"{name}\" a arrêté le flux",
-        "networkError": "Connexion perdue avec \"{name}\""
+        "networkError": "Connexion perdue avec \"{name}\"",
+        "captureLost": "\"{name}\" n'est plus branché ou n'envoie plus d'image"
       },
       "reconnecting": {
         "title": "\"{name}\" se met à jour",
@@ -299,7 +330,9 @@
         "decode": "Décodage",
         "decodeHelp": "Le client décompresse l'image",
         "display": "Affichage",
-        "displayHelp": "L'image attend le prochain rafraîchissement de l'écran du client"
+        "displayHelp": "L'image attend le prochain rafraîchissement de l'écran du client",
+        "delivery": "Réception",
+        "deliveryHelp": "Du boîtier à Miroar : transfert USB et préparation de l'image par le système"
       },
       "facts": {
         "fps": "image par seconde | image par seconde | images par seconde",
@@ -319,6 +352,12 @@
         "pairing": "Appairage",
         "video": "Flux vidéo",
         "audio": "Audio"
+      },
+      "captureSteps": {
+        "box": "Boîtier de capture",
+        "access": "Accès au boîtier",
+        "picture": "Image",
+        "sound": "Son"
       },
       "cancel": "Annuler",
       "close": "Fermer",
@@ -351,6 +390,7 @@
         "decimalSeparator": ",",
         "fps": "i/s",
         "host": "Hôte",
+        "capture": "Boîtier",
         "link": "Lien",
         "client": "Client",
         "sound": "Son",

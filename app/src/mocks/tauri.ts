@@ -1,6 +1,7 @@
 // Fake Rust core for `yarn dev:mock` (client mode) and `yarn dev:mock-host` (host mode): the
 // front end runs alone in a browser, without Tauri.
 // Client mode: pairing code of hosts not paired yet: 123456.
+// Client mode: a capture box and a webcam are plugged in; the webcam has no sound input.
 // Client mode: a watched host has version 0.2.0 ready; updating it restarts it for 4 s.
 // Host mode: a client pairs 3 s after "Check", then watches until "Forget".
 // Loaded by main.ts in this mode only, never in the build.
@@ -9,6 +10,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { ActionEvent, ActionResult } from "@/types/Action";
 import type { AppInfo, AppMode, CommandError } from "@/types/App";
+import type { CaptureDevice, CaptureEntry, CaptureInfo, CaptureMode } from "@/types/Capture";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStatus } from "@/types/Hosting";
 import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
@@ -153,6 +155,56 @@ const DISCOVERED: DiscoveredHost[] = [
   },
 ];
 
+function captureMode(
+  width: number,
+  height: number,
+  fps: number,
+  isCompressed = false
+): CaptureMode {
+  return { resolution: { width, height }, fps, isCompressed };
+}
+
+const CAPTURE_DEVICES: CaptureDevice[] = [
+  {
+    id: "box-usb",
+    name: "HDMI capture box",
+    model: "HDMI capture box",
+    modes: [
+      captureMode(3840, 2160, 60, true),
+      captureMode(3840, 2160, 30),
+      captureMode(2560, 1440, 60),
+      captureMode(1920, 1080, 120),
+      captureMode(1920, 1080, 60),
+    ],
+  },
+  {
+    id: "webcam",
+    name: "Desk webcam",
+    model: "Desk webcam",
+    modes: [captureMode(1920, 1080, 30, true)],
+  },
+];
+
+let captures: CaptureEntry[] = [];
+
+function listCaptures() {
+  return {
+    isSupported: true,
+    saved: captures,
+    found: CAPTURE_DEVICES.filter(device => !captures.some(capture => capture.id === device.id)),
+  };
+}
+
+function addCapture(id: string) {
+  const device = CAPTURE_DEVICES.find(item => item.id === id);
+  if (device) {
+    const { name, modes } = device;
+    const smooth = modes.find(mode => mode.resolution.height === 1440 && mode.fps === 60);
+    captures = [...captures, { id, name, isPlugged: true, modes, mode: smooth ?? modes[0] }];
+  }
+  return listCaptures();
+}
+
 let settings: StreamSettings = structuredClone(APP_INFO.defaultSettings);
 
 // A command with "exit 1" fails as Baskul does when its machines are not connected
@@ -182,6 +234,8 @@ let pendingPin: ((pin: string | null) => void) | undefined;
 let pinRequest: PinRequest | null = null;
 let connectingAddress: string | null = null;
 let connected: ConnectedInfo | null = null;
+let openingCapture: string | null = null;
+let capture: CaptureInfo | null = null;
 let statsTimer: ReturnType<typeof setInterval> | undefined;
 let hostUpdate: HostUpdate | null = null;
 let reconnecting: Reconnecting | null = null;
@@ -261,6 +315,7 @@ function updateHost() {
 
 function stopSession() {
   connected = null;
+  capture = null;
   hostUpdate = null;
   if (statsTimer) {
     clearInterval(statsTimer);
@@ -288,6 +343,57 @@ async function connect(address: string, hostVersion = "0.1.0") {
     pinRequest = null;
   }
   return null;
+}
+
+async function watchCapture(id: string) {
+  openingCapture = id;
+  void emit("session-capture-opening", id);
+  stopSession();
+  await new Promise(resolve => setTimeout(resolve, CONNECTION_MS));
+  const entry = captures.find(item => item.id === id);
+  if (entry?.mode) {
+    const sound = id === "webcam" ? "missing" : "playing";
+    capture = { id, name: entry.name, mode: entry.mode, sound };
+    statsTimer = setInterval(() => sendCaptureStats(entry.mode?.fps ?? 60), 1000);
+    void emit("session-capture-opened", capture);
+  }
+  openingCapture = null;
+  return null;
+}
+
+function sendCaptureStats(fps: number) {
+  const networkLatencyMs = 9 + Math.random();
+  const displayMs = 7 + Math.random() * 2;
+  sendSessionEvent({
+    type: "stats",
+    stats: {
+      fps: fps - Math.random() / 2,
+      decodedFps: null,
+      presentedFps: fps - Math.random() / 2,
+      displayHz: 165,
+      bitrateMbps: 0,
+      framesLost: 0,
+      framesRecovered: 0,
+      networkLatencyMs,
+      transferMs: null,
+      decodeMs: null,
+      displayMs,
+      totalLatencyMs: networkLatencyMs + displayMs,
+      rttMs: null,
+      host: null,
+      audio: {
+        bufferMs: 21 + Math.random() * 3,
+        targetMs: 22,
+        driftPpm: 12 + Math.random() * 5,
+        underruns: 0,
+        overflows: 0,
+        packetsLost: 0,
+        outputMs: 9.2,
+        arrivalGapMs: 12 + Math.random() * 6,
+        renderGapMs: 10.7,
+      },
+    },
+  });
 }
 
 async function openSession(address: string): Promise<ConnectedInfo> {
@@ -613,6 +719,20 @@ function handle(command: string, args: InvokeArgs | undefined) {
       return testAction(params.event as ActionEvent);
     case "find_baskul":
       return "/Applications/My tools/Baskul.app/Contents/MacOS/baskul";
+    case "list_captures":
+      return listCaptures();
+    case "add_capture":
+      return addCapture(params.device);
+    case "remove_capture":
+      captures = captures.filter(entry => entry.id !== params.id);
+      return listCaptures();
+    case "choose_capture_mode": {
+      const { mode } = args as unknown as { mode: CaptureMode };
+      captures = captures.map(entry => (entry.id === params.id ? { ...entry, mode } : entry));
+      return listCaptures();
+    }
+    case "watch_capture":
+      return watchCapture(params.id);
     case "stream_settings":
       return settings;
     case "save_stream_settings":
@@ -625,7 +745,15 @@ function handle(command: string, args: InvokeArgs | undefined) {
     case "set_stream_texts":
       return null;
     case "session_state":
-      return { connecting: connectingAddress, connected, pinRequest, hostUpdate, reconnecting };
+      return {
+        connecting: connectingAddress,
+        connected,
+        openingCapture,
+        capture,
+        pinRequest,
+        hostUpdate,
+        reconnecting,
+      };
     case "submit_pin":
       pendingPin?.((args as { pin: string | null }).pin);
       pendingPin = undefined;

@@ -5,6 +5,7 @@ export type StatsKey =
   | "hostFps"
   | "fps"
   | "clientFps"
+  | "shownFps"
   | "encode"
   | "send"
   | "bitrate"
@@ -16,6 +17,8 @@ export type StatsKey =
   | "rtt"
   | "qp"
   | "lost"
+  | "dropped"
+  | "delivery"
   | "audio"
   | "audioGlitches"
   | "audioGaps";
@@ -37,12 +40,19 @@ function hostFps(host: HostStats | null) {
   return `${screen} / ${host.encodedFps}`;
 }
 
-function clientFps(stats: StreamStats) {
-  if (stats.decodedFps === null || stats.presentedFps === null) {
+function shownFps({ presentedFps, displayHz }: StreamStats) {
+  if (presentedFps === null) {
     return null;
   }
-  const display = stats.displayHz === null ? "" : ` (${stats.displayHz} Hz)`;
-  return `${stats.decodedFps.toFixed(0)} / ${stats.presentedFps.toFixed(0)}${display}`;
+  const display = displayHz === null ? "" : ` (${displayHz} Hz)`;
+  return `${presentedFps.toFixed(0)}${display}`;
+}
+
+function clientFps(stats: StreamStats) {
+  const shown = shownFps(stats);
+  return stats.decodedFps === null || shown === null
+    ? null
+    : `${stats.decodedFps.toFixed(0)} / ${shown}`;
 }
 
 function encodeTime(host: HostStats | null) {
@@ -96,6 +106,20 @@ export function statsRows(stats: StreamStats): StatsRow[] {
     { key: "rtt", value: milliseconds(stats.rttMs) },
     { key: "qp", value: encoderQp(host) },
     { key: "lost", value: `${stats.framesLost} / ${stats.framesRecovered}` },
+    { key: "audio", value: audioBuffer(stats.audio) },
+    { key: "audioGlitches", value: audioGlitches(stats.audio) },
+    { key: "audioGaps", value: audioGaps(stats.audio) },
+  ];
+}
+
+/** A capture box is read on the client: neither host nor network */
+export function captureStatsRows(stats: StreamStats): StatsRow[] {
+  return [
+    { key: "fps", value: stats.fps.toFixed(0) },
+    { key: "shownFps", value: shownFps(stats) },
+    { key: "delivery", value: milliseconds(stats.networkLatencyMs) },
+    { key: "display", value: milliseconds(stats.displayMs) },
+    { key: "dropped", value: String(stats.framesLost) },
     { key: "audio", value: audioBuffer(stats.audio) },
     { key: "audioGlitches", value: audioGlitches(stats.audio) },
     { key: "audioGaps", value: audioGaps(stats.audio) },

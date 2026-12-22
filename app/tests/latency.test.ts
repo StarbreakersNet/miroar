@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { latencySteps } from "@/utils/latency";
+import { captureLatencySteps, latencySteps } from "@/utils/latency";
 import type { StreamStats } from "@/types/Session";
 
 function stats(values: Partial<StreamStats>) {
@@ -34,5 +34,18 @@ describe("latencySteps", () => {
 
   it("is empty while a part is unknown", () => {
     expect(latencySteps(stats({ displayMs: null }))).toEqual([]);
+  });
+});
+
+describe("captureLatencySteps", () => {
+  it("goes from the box to the screen, with neither network nor decoding", () => {
+    expect(captureLatencySteps(stats({ decodeMs: null }))).toEqual([
+      { key: "delivery", ms: 7 },
+      { key: "display", ms: 8 },
+    ]);
+  });
+
+  it("is empty until a frame is shown", () => {
+    expect(captureLatencySteps(stats({ displayMs: null }))).toEqual([]);
   });
 });

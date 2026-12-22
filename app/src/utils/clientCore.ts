@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ActionEvent, ActionResult } from "@/types/Action";
 import type { AppInfo, CommandError } from "@/types/App";
+import type { CaptureInfo, CaptureMode, Captures } from "@/types/Capture";
 import type { DiscoveredHost, HostEntry } from "@/types/Host";
 import type { CheckReport, HostSettings, HostStats, HostStatus, TrayTexts } from "@/types/Hosting";
 import type { LogPage, LogQuery, LogSide } from "@/types/Log";
@@ -34,6 +35,13 @@ export const clientCore = {
     listen<DiscoveredHost[]>("hosts-discovered", event => handler(event.payload)),
   listenHosts: (handler: (hosts: HostEntry[]) => void) =>
     listen<HostEntry[]>("hosts-changed", event => handler(event.payload)),
+  listCaptures: () => invoke<Captures>("list_captures"),
+  addCapture: (device: string) => invoke<Captures>("add_capture", { device }),
+  removeCapture: (id: string) => invoke<Captures>("remove_capture", { id }),
+  chooseCaptureMode: (id: string, mode: CaptureMode) =>
+    invoke<Captures>("choose_capture_mode", { id, mode }),
+  listenCaptures: (handler: (captures: Captures) => void) =>
+    listen<Captures>("captures-changed", event => handler(event.payload)),
   streamSettings: () => invoke<StreamSettings>("stream_settings"),
   saveStreamSettings: (settings: StreamSettings) =>
     invoke<void>("save_stream_settings", { settings }),
@@ -42,6 +50,7 @@ export const clientCore = {
   findBaskul: () => invoke<string | null>("find_baskul"),
   networkInterfaces: () => invoke<NetworkInterface[]>("network_interfaces"),
   connect: (address: string) => invoke<void>("connect", { address }),
+  watchCapture: (id: string) => invoke<void>("watch_capture", { id }),
   sessionState: () => invoke<SessionState>("session_state"),
   setStreamTexts: (texts: StreamTexts) => invoke<void>("set_stream_texts", { texts }),
   submitPin: (pin: string | null) => invoke<void>("submit_pin", { pin }),
@@ -55,6 +64,10 @@ export const clientCore = {
     listen<string>("session-connecting", event => handler(event.payload)),
   listenSessionConnected: (handler: (info: ConnectedInfo) => void) =>
     listen<ConnectedInfo>("session-connected", event => handler(event.payload)),
+  listenCaptureOpening: (handler: (id: string) => void) =>
+    listen<string>("session-capture-opening", event => handler(event.payload)),
+  listenCaptureOpened: (handler: (info: CaptureInfo) => void) =>
+    listen<CaptureInfo>("session-capture-opened", event => handler(event.payload)),
   listenSessionFailed: (handler: (failure: SessionFailure) => void) =>
     listen<SessionFailure>("session-failed", event => handler(event.payload)),
   updateInfo: () => invoke<UpdateInfo>("update_info"),

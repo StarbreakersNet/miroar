@@ -42,6 +42,28 @@
         "unpaired": "Not paired yet"
       }
     },
+    "captures": {
+      "title": "Capture boxes",
+      "none": "No capture box to add. Plug one into this client and it shows here.",
+      "webcams": "Plugged into this client. Webcams show here too.",
+      "upTo": "up to {mode}",
+      "noMode": "no usable format",
+      "mode": "Format",
+      "compressed": "compressed",
+      "plugAgain": "Plug it in again to watch it",
+      "totalCaption": "From the box to the client's screen, without the box's own delay",
+      "state": {
+        "live": "Watching",
+        "rising": "Opening…",
+        "dawn": "Ready",
+        "night": "Unplugged"
+      },
+      "sound": {
+        "denied": "No sound: allow Miroar in System Settings > Privacy & Security > Microphone, then watch again.",
+        "missing": "No sound: no sound input of this client belongs to this box.",
+        "failed": "No sound: the box's sound input could not be opened. The logs say more."
+      }
+    },
     "settings": {
       "formatTitle": "Video stream",
       "resolution": "Maximum resolution",
@@ -230,7 +252,12 @@
       "elevationCancelled": "Cancelled: starting with Windows needs administrator rights.",
       "serviceUnreachable": "The Miroar service does not answer: {detail}",
       "hostUpdateFailed": "The host update did not start: {detail}",
-      "noCommand": "No command saved for this event."
+      "noCommand": "No command saved for this event.",
+      "boxUnsupported": "This client cannot read capture boxes",
+      "boxMissing": "\"{address}\" is not plugged into this client",
+      "boxDenied": "Miroar has no access to \"{address}\": allow it in System Settings > Privacy & Security > Camera, then try again",
+      "boxNoPicture": "\"{address}\" sends no picture: check that the source is on and plugged into its input. A source that protects its signal (HDCP) does not go through: turn that protection off on the console if it allows it.",
+      "boxRefused": "Cannot open \"{address}\" in this format: another app may be using it. Close it, or choose another format."
     },
     "pairing": {
       "title": "Pair this client",
@@ -273,11 +300,15 @@
         "audio": "Buffered sound (+ client output) · clock drift",
         "audioGlitches": "Sound dropouts: underruns / overflows / losses",
         "audioGaps": "Longest audio wait: arrivals / renders",
-        "unknown": "—"
+        "unknown": "—",
+        "shownFps": "Frames shown per second",
+        "dropped": "Frames lost",
+        "delivery": "Picture received from the box after"
       },
       "ended": {
         "serverClosed": "\"{name}\" stopped the stream",
-        "networkError": "Lost connection to \"{name}\""
+        "networkError": "Lost connection to \"{name}\"",
+        "captureLost": "\"{name}\" is unplugged or no longer sends a picture"
       },
       "reconnecting": {
         "title": "\"{name}\" is updating",
@@ -299,7 +330,9 @@
         "decode": "Decoding",
         "decodeHelp": "The client decompresses the picture",
         "display": "Display",
-        "displayHelp": "The picture waits for the next refresh of the client's screen"
+        "displayHelp": "The picture waits for the next refresh of the client's screen",
+        "delivery": "Reception",
+        "deliveryHelp": "From the box to Miroar: USB transfer and preparation of the picture by the system"
       },
       "facts": {
         "fps": "frame per second | frame per second | frames per second",
@@ -319,6 +352,12 @@
         "pairing": "Pairing",
         "video": "Video stream",
         "audio": "Audio"
+      },
+      "captureSteps": {
+        "box": "Capture box",
+        "access": "Access to the box",
+        "picture": "Picture",
+        "sound": "Sound"
       },
       "cancel": "Cancel",
       "close": "Close",
@@ -351,6 +390,7 @@
         "decimalSeparator": ".",
         "fps": "fps",
         "host": "Host",
+        "capture": "Box",
         "link": "Link",
         "client": "Client",
         "sound": "Sound",

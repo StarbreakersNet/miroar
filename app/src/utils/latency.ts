@@ -1,6 +1,6 @@
 import type { StreamStats } from "@/types/Session";
 
-export type LatencyStepKey = "encode" | "network" | "received" | "decode" | "display";
+export type LatencyStepKey = "encode" | "network" | "received" | "decode" | "display" | "delivery";
 
 export interface LatencyStep {
   key: LatencyStepKey;
@@ -27,6 +27,16 @@ export function latencySteps(stats: StreamStats): LatencyStep[] {
     : [
         ...untilReceived(networkLatencyMs, stats.host?.encodeUs),
         { key: "decode", ms: decodeMs },
+        { key: "display", ms: displayMs },
+      ];
+}
+
+/** The same from a capture box; what the box itself takes cannot be measured */
+export function captureLatencySteps({ networkLatencyMs, displayMs }: StreamStats): LatencyStep[] {
+  return networkLatencyMs === null || displayMs === null
+    ? []
+    : [
+        { key: "delivery", ms: networkLatencyMs },
         { key: "display", ms: displayMs },
       ];
 }

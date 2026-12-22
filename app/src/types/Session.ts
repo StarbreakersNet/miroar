@@ -1,4 +1,5 @@
 import type { CommandError } from "@/types/App";
+import type { CaptureInfo } from "@/types/Capture";
 import type { HostUpdate } from "@/types/Update";
 import type { VideoFormat } from "@/types/Video";
 
@@ -49,7 +50,8 @@ export type EndReason =
   | { reason: "serverError"; kind: string }
   | { reason: "windowClosed" }
   | { reason: "networkError"; detail: string }
-  | { reason: "hostUpdating" };
+  | { reason: "hostUpdating" }
+  | { reason: "captureLost" };
 
 export type SessionEvent =
   { type: "stats"; stats: StreamStats } | { type: "ended"; end: EndReason };
@@ -99,6 +101,9 @@ export interface PinRequest {
 export interface SessionState {
   connecting: string | null;
   connected: ConnectedInfo | null;
+  /** Id of the capture box being opened */
+  openingCapture: string | null;
+  capture: CaptureInfo | null;
   pinRequest: PinRequest | null;
   /** Absent for a host that cannot update from the client. */
   hostUpdate?: HostUpdate | null;
@@ -106,6 +111,7 @@ export interface SessionState {
 }
 
 export interface SessionFailure {
+  /** The name, for a capture box */
   address: string;
   error: CommandError;
   // The stream window shows it until the user closes it
@@ -116,6 +122,8 @@ export interface StreamTexts {
   title: string;
   failed: string;
   steps: [string, string, string, string];
+  /** The steps for a capture box */
+  captureSteps: [string, string, string, string];
   cancel: string;
   close: string;
   retry: string;
@@ -156,6 +164,8 @@ export interface StreamStatsTexts {
   decimalSeparator: string;
   fps: string;
   host: string;
+  /** The capture box, in place of the host */
+  capture: string;
   link: string;
   client: string;
   sound: string;

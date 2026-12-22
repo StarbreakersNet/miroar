@@ -15,6 +15,7 @@ import { registerMessageApi } from "@/composables/useAppMessage";
 import { useMediaQuery } from "@/composables/useMediaQuery";
 import { useAppStore } from "@/stores/app";
 import { useHostingStore } from "@/stores/hosting";
+import { useCapturesStore } from "@/stores/captures";
 import { useHostsStore } from "@/stores/hosts";
 import { useSessionStore } from "@/stores/session";
 import { useStreamStore } from "@/stores/stream";
@@ -89,6 +90,8 @@ function startMode() {
     streamStore.listen(),
     useHostsStore().load(),
     useHostsStore().listen(),
+    useCapturesStore().load(),
+    useCapturesStore().listen(),
     sessionStore.listen(),
   ];
 }

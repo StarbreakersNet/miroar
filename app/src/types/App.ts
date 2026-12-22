@@ -45,6 +45,11 @@ export type CommandErrorKind =
   | "notWatching"
   | "hostUpdateUnavailable"
   | "noCommand"
+  | "boxUnsupported"
+  | "boxMissing"
+  | "boxDenied"
+  | "boxNoPicture"
+  | "boxRefused"
   | "unknown";
 
 export interface CommandError {

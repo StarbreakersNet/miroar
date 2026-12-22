@@ -3,27 +3,34 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import HFlex from "@/components/c/hFlex.vue";
 import HCard from "@/components/c/hCard.vue";
+import CaptureFinder from "@/components/CaptureFinder.vue";
+import CaptureTile from "@/components/CaptureTile.vue";
 import HostFinder from "@/components/HostFinder.vue";
 import HostRestartPanel from "@/components/HostRestartPanel.vue";
 import HostTile from "@/components/HostTile.vue";
 import HostScene from "@/components/scene/HostScene.vue";
+import CaptureLive from "@/components/session/CaptureLive.vue";
 import SessionLive from "@/components/session/SessionLive.vue";
 import { useMediaQuery } from "@/composables/useMediaQuery";
+import { useCapturesStore } from "@/stores/captures";
 import { useHostsStore } from "@/stores/hosts";
 import { useSessionStore } from "@/stores/session";
+import type { CaptureEntry } from "@/types/Capture";
 import type { HostEntry } from "@/types/Host";
 import type { SceneScreen } from "@/types/Scene";
 
 const NO_HOST: SceneScreen[] = [{ id: "", name: "", ratio: 16 / 9, canStream: true }];
 
+const capturesStore = useCapturesStore();
 const hostsStore = useHostsStore();
 const sessionStore = useSessionStore();
 const isWide = useMediaQuery("(min-width: 1240px)");
 const { t } = useI18n();
 
-// The watched host takes the whole width: columns need two others
+const sourceCount = computed(() => hostsStore.hosts.length + capturesStore.captures.length);
+// The watched source takes the whole width: columns need two others
 const hasColumns = computed(
-  () => isWide.value && hostsStore.hosts.filter(host => !isWatched(host)).length > 1
+  () => isWide.value && sourceCount.value - (sessionStore.isWatching ? 1 : 0) > 1
 );
 
 function isWatched(host: HostEntry) {
@@ -34,6 +41,14 @@ function isWatched(host: HostEntry) {
 function isCompact(host: HostEntry) {
   const isActive = isWatched(host) || sessionStore.connectingAddress === host.address;
   return !hasColumns.value && !isActive && !hostsStore.isOnLocalNetwork(host);
+}
+
+function isWatchedCapture(capture: CaptureEntry) {
+  return sessionStore.capture?.id === capture.id;
+}
+
+function isCompactCapture(capture: CaptureEntry) {
+  return !hasColumns.value && !isWatchedCapture(capture) && !capture.isPlugged;
 }
 </script>
 
@@ -48,7 +63,7 @@ function isCompact(host: HostEntry) {
       name="hosts-tile"
       tag="div">
       <h-card
-        v-if="hostsStore.hosts.length === 0"
+        v-if="sourceCount === 0"
         key="empty"
         class="hosts-empty"
         content-style="padding: 0"
@@ -67,8 +82,17 @@ function isCompact(host: HostEntry) {
         :host="host">
         <session-live v-if="isWatched(host)" />
       </host-tile>
+      <capture-tile
+        v-for="capture in capturesStore.captures"
+        :key="capture.id"
+        :capture="capture"
+        :class="{ 'hosts-tile--watched': isWatchedCapture(capture) }"
+        :compact="isCompactCapture(capture)">
+        <capture-live v-if="isWatchedCapture(capture)" />
+      </capture-tile>
     </transition-group>
     <host-finder />
+    <capture-finder v-if="capturesStore.isSupported" />
   </h-flex>
 </template>
 

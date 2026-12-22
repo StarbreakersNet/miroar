@@ -9,9 +9,7 @@ const sessionStore = useSessionStore();
 const route = useRoute();
 const { t } = useI18n();
 
-const showNotice = computed(
-  () => Boolean(sessionStore.connected) && route.meta.appliesNextTime === true
-);
+const showNotice = computed(() => sessionStore.isWatching && route.meta.appliesNextTime === true);
 </script>
 
 <template>

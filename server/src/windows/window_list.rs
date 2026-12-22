@@ -3,11 +3,13 @@
 //!
 //! `EnumWindows` leaves out the system's own surfaces above the others (Start, search, notifications),
 //! which `FindWindowExW` goes through: both are read. The secure desktop's windows are not listed, and
-//! the client then shows the whole picture.
+//! the client then shows the whole picture. Some of these surfaces are larger than what they draw:
+//! [`super::surfaces`] tells the rest.
 //!
 //! Windows places the windows of an image when it starts to compose it, up to a whole frame after the last
 //! one was captured. While one moves, their places alone, which take no time, are read all along.
 
+use std::collections::HashSet;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -32,7 +34,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, PCWSTR};
 
 use super::desktop;
+use super::surfaces::{self, OpenSurface, SurfaceReader};
 use crate::desktop_layout::{Bounds, DesktopWindow, History, Projection, is_snapped};
+use crate::surface_outline::{Reading, Surface, is_shown_whole};
 
 /// Without a new frame: a window's last move, or one that opened, is seen after this at most.
 const IDLE_INTERVAL: Duration = Duration::from_millis(16);
@@ -52,6 +56,13 @@ const DEFAULT_DPI: u32 = 96;
 /// Programs give this opacity to a window that must catch the mouse without being seen: with none at all,
 /// clicks would go through it.
 const INVISIBLE_ALPHA: u8 = 4;
+/// The tooltips and menus of modern apps and of the taskbar, with room for their shadow around them.
+const POPUP_CLASS: &str = "Xaml_WindowedPopup";
+const POPUP_BRIDGE_CLASS: &str = "PopupWindowSiteBridge";
+/// Of the system, but as large as what they draw: the taskbar, and the older menus and tooltips.
+const FILLED_CLASSES: [&str; 4] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", MENU_CLASS, TOOLTIP_CLASS];
+/// In pixels at 100 %.
+const TALLEST_TOOLTIP: u32 = 48;
 
 #[derive(Default)]
 struct State {
@@ -205,7 +216,8 @@ struct WindowReader {
     /// Windows 11: older versions draw square windows.
     has_rounded_corners: bool,
     is_attached: bool,
-    is_logged: bool,
+    logged_classes: HashSet<String>,
+    surfaces: SurfaceReader,
     /// The display and its windows, from front to back; `None` when they cannot be read, or on the secure
     /// desktop.
     listed: Option<(Bounds, Vec<KeptWindow>)>,
@@ -213,7 +225,15 @@ struct WindowReader {
 
 impl WindowReader {
     fn new(monitor: isize, stream: Resolution) -> Self {
-        Self { monitor, stream, has_rounded_corners: false, is_attached: false, is_logged: false, listed: None }
+        Self {
+            monitor,
+            stream,
+            has_rounded_corners: false,
+            is_attached: false,
+            logged_classes: HashSet::new(),
+            surfaces: SurfaceReader::start(),
+            listed: None,
+        }
     }
 
     fn list(&mut self) {
@@ -250,7 +270,7 @@ impl WindowReader {
         }
         let (display, work_area) = self.monitor_bounds()?;
         let previous = self.listed.take().map(|(_, windows)| windows).unwrap_or_default();
-        let mut kept = Vec::new();
+        let (mut kept, mut open, mut places) = (Vec::new(), Vec::new(), Vec::new());
         for window in visible_windows()? {
             let class = class_name(window);
             let Some(frame) = frame_bounds(window) else {
@@ -263,13 +283,55 @@ impl WindowReader {
                 Some(kept) if kept.frame != frame && kept.frame.has_size_of(&frame) => kept.moved_to(&frame),
                 _ => self.shape(window, &class, bounds, &work_area),
             };
-            if !self.is_logged {
+            if self.logged_classes.insert(class.clone()) {
                 log::info!("Window kept while the desktop is hidden: {class:?} at {bounds:?}, shown as {shown:?}");
+            }
+            if let Some(surface) = self.surface(window, &class, bounds) {
+                open.push(OpenSurface { window: window.0 as isize, surface });
+                places.push(kept.len());
             }
             kept.push(KeptWindow { window, frame, shown });
         }
-        self.is_logged = true;
+        self.outline_surfaces(&mut kept, open, &places, &work_area);
         Some((display, kept))
+    }
+
+    /// `None` for a window that draws all of its bounds.
+    fn surface(&self, window: HWND, class: &str, bounds: Bounds) -> Option<Surface> {
+        // SAFETY: no pointer involved; a window closed meanwhile is not maximized.
+        let is_maximized = unsafe { IsZoomed(window).as_bool() };
+        if is_maximized || has_frame(window) || FILLED_CLASSES.contains(&class) {
+            return None;
+        }
+        let is_popup = class.starts_with(POPUP_CLASS) || class.contains(POPUP_BRIDGE_CLASS);
+        let scale = dpi(window) as f32 / DEFAULT_DPI as f32;
+        (is_popup || surfaces::is_from_the_shell(window)).then_some(Surface { bounds, scale })
+    }
+
+    /// `places`: those of the `open` surfaces among the `kept` windows.
+    fn outline_surfaces(
+        &self,
+        kept: &mut Vec<KeptWindow>,
+        open: Vec<OpenSurface>,
+        places: &[usize],
+        work_area: &Bounds,
+    ) {
+        let covers_display: Vec<bool> = open.iter().map(|open| open.surface.bounds.contains(work_area)).collect();
+        let readings = self.surfaces.follow(open);
+        for ((&place, &reading), covers_display) in places.iter().zip(&readings).zip(covers_display).rev() {
+            if let Reading::Known(outline) = reading {
+                kept[place].shown = self.outlined(kept[place].window, outline);
+            } else if !is_shown_whole(reading, covers_display, readings.iter().copied()) {
+                kept.remove(place);
+            }
+        }
+    }
+
+    fn outlined(&self, window: HWND, bounds: Bounds) -> DesktopWindow {
+        let dpi = dpi(window);
+        let is_tooltip = (bounds.bottom - bounds.top) as u32 * DEFAULT_DPI < TALLEST_TOOLTIP * dpi;
+        let radius = if is_tooltip { TOOLTIP_RADIUS } else { WINDOW_RADIUS };
+        DesktopWindow { bounds, radius: if self.has_rounded_corners { radius * dpi / DEFAULT_DPI } else { 0 } }
     }
 
     /// The display, and what the taskbar leaves of it.
@@ -291,9 +353,7 @@ impl WindowReader {
             _ if (has_frame || is_borderless_app(window, class)) && !is_snapped(&bounds, work_area) => WINDOW_RADIUS,
             _ => 0,
         };
-        // SAFETY: no pointer involved; 0 for a window closed meanwhile.
-        let dpi = unsafe { GetDpiForWindow(window) }.max(DEFAULT_DPI);
-        let radius = if self.has_rounded_corners { radius * dpi / DEFAULT_DPI } else { 0 };
+        let radius = if self.has_rounded_corners { radius * dpi(window) / DEFAULT_DPI } else { 0 };
         let border = if has_frame || radius > 0 { border.map_or(1, |border| border.clamp(1, 4) as i32) } else { 0 };
         let inside = bounds.inside(border);
         DesktopWindow { bounds: if inside.is_empty() { bounds } else { inside }, radius }
@@ -353,6 +413,11 @@ fn is_see_through(window: HWND) -> bool {
     // SAFETY: both outputs are writable; fails for a window that draws its own transparency.
     let has_alpha = unsafe { GetLayeredWindowAttributes(window, None, Some(&mut alpha), Some(&mut flags)) }.is_ok();
     style & WS_EX_TRANSPARENT.0 != 0 || (has_alpha && flags.contains(LWA_ALPHA) && alpha <= INVISIBLE_ALPHA)
+}
+
+fn dpi(window: HWND) -> u32 {
+    // SAFETY: no pointer involved; 0 for a window closed meanwhile.
+    unsafe { GetDpiForWindow(window) }.max(DEFAULT_DPI)
 }
 
 fn has_frame(window: HWND) -> bool {

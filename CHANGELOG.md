@@ -12,11 +12,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - In Settings > Control, the command that lets a tool that shares the mouse put the cursor back at the same point of the picture when you come back from the host, with what it expects and what it answers. It is ready to copy for Baskul, in a version later than 0.10.0 on all your machines
-
-## [0.8.1] - 2026-12-22
-
-### Added
-
 - `miroar locate HOST --at X,Y`: tells a tool that shares the mouse where a point of the watched host is on the client's screen, so that the cursor comes back at the same point of the picture
 
 ### Fixed

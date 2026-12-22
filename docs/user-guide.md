@@ -164,11 +164,13 @@ Shortcuts, Keyboard Maestro, Raycast or a script can start watching a host witho
 | `miroar watch Tower` | Watches the host named "Tower" (the name shown in the app, case ignored), as **Watch** does. Its address (`192.168.1.20`) or its id also work |
 | `miroar watch Tower --window borderless` | Same, with the stream window `windowed`, `borderless` or `fullscreen`, this time only |
 | `miroar watch Tower --display 2` | Same, on the host's display number 2 (its number in the **Display** menu), or `--display "Odyssey Ark"` by its name, this time only |
+| `miroar locate Tower --at 0.25,0.6` | Where this point of the watched host is on the client's screen (see below) |
 | `miroar stop` | Stops watching |
 | `miroar status` | What is watched, one item per line (`running`, `watching`, `host`, `address`, `display`, `connecting`) |
 | `miroar hosts` | Saved hosts and those announced on the local network, one per line: name, address, `paired`, `unpaired` or `unsaved`, `announced` or `-` |
 
 - `watch` starts Miroar if needed (without its window) and waits until the stream is shown. A host announced on the local network but not added yet is added. A host not paired yet shows the pairing window first.
+- `locate` is for a tool that shares the mouse: when you come back from the host, it can put the cursor back at the same point of the picture. `--at` takes a point of the host's display, from 0 to 1 from its top left corner, and `--display` says which display. The host can be called by the name it has for the commands (see [Control](#control)); an empty host or display means the watched one. The answer is one line, `X,Y DISPLAY`: the position on the client's display, counted the same way, then this display's number. Without an answer, the exit code is 1: nothing watched, another host or display, stream window closed, minimized or covered, or point cut out of the picture. Miroar never moves the cursor itself.
 - When a command fails (unknown host, host unreachable…), the reason is written on the error output and the exit code is 1; otherwise it is 0.
 - `miroar --help` lists the commands. Only the user who runs Miroar can send it commands.
 

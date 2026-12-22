@@ -31,6 +31,11 @@ impl Rect {
         self.y + self.height
     }
 
+    /// Edges included.
+    fn contains(self, x: f64, y: f64) -> bool {
+        (self.x..=self.x + self.width).contains(&x) && (self.y..=self.top()).contains(&y)
+    }
+
     fn lower_half(self) -> Self {
         Self { height: self.height / 2.0, ..self }
     }
@@ -132,6 +137,19 @@ pub fn point_in_image(image: Rect, x: f64, y: f64) -> Point {
     Point { x: fraction(x, image.x, image.width), y: 1.0 - fraction(y, image.y, image.height) }
 }
 
+/// The reverse of [`point_in_image`]: where `point` of the picture placed at `image` falls in a
+/// `view_width` × `view_height` content, origin at the bottom left. `None` where the window cuts the picture.
+pub fn point_in_view(image: Rect, view_width: f64, view_height: f64, point: Point) -> Option<(f64, f64)> {
+    let (x, y) = (image.x + point.x * image.width, image.y + (1.0 - point.y) * image.height);
+    Rect::new(0.0, 0.0, view_width, view_height).contains(x, y).then_some((x, y))
+}
+
+/// Where a point of the desktop (origin at the bottom left) falls on the display at `screen`: from 0
+/// to 1, from its top left corner. `None` for a point of another display.
+pub fn point_on_screen(screen: Rect, x: f64, y: f64) -> Option<Point> {
+    screen.contains(x, y).then(|| point_in_image(screen, x, y))
+}
+
 /// Where the pointer shows the stream window's menu, centered at the top of a `view_width` × `view_height`
 /// content: the menu of `menu_width` × `menu_height` with a margin, never wider or taller than the content.
 pub fn menu_zone(view_width: f64, view_height: f64, menu_width: f64, menu_height: f64) -> Rect {
@@ -203,6 +221,31 @@ mod tests {
         assert_eq!(point_in_image(image, 500.0, 300.0), Point { x: 0.5, y: 0.25 });
         assert_eq!(point_in_image(image, 20.0, 0.0), Point { x: 0.0, y: 1.0 });
         assert_eq!(point_in_image(image, 990.0, 500.0), Point { x: 1.0, y: 0.0 });
+    }
+
+    #[test]
+    fn a_point_of_the_picture_goes_back_where_it_was_clicked() {
+        for scaling in [Scaling::Fit, Scaling::Fill, Scaling::Stretch, Scaling::Integer, Scaling::Native] {
+            let image = image_rect(1500.0, 700.0, 2.0, 3840, 1080, scaling);
+            let (x, y) = (image.x.max(0.0) + 90.0, image.y.max(0.0) + 60.0);
+            let back = point_in_view(image, 1500.0, 700.0, point_in_image(image, x, y)).expect("a visible point");
+            assert!((back.0 - x).abs() < 1e-6 && (back.1 - y).abs() < 1e-6, "{scaling:?}: {back:?}");
+        }
+    }
+
+    #[test]
+    fn a_point_the_window_cuts_has_no_place() {
+        let image = image_rect(1920.0, 1080.0, 2.0, 3840, 1080, Scaling::Fill);
+        assert_eq!(point_in_view(image, 1920.0, 1080.0, Point { x: 0.1, y: 0.5 }), None);
+        assert_eq!(point_in_view(image, 1920.0, 1080.0, Point { x: 0.5, y: 0.5 }), Some((960.0, 540.0)));
+        assert_eq!(point_in_view(image, 1920.0, 1080.0, Point { x: 0.5, y: 0.0 }), Some((960.0, 1080.0)));
+    }
+
+    #[test]
+    fn a_point_of_the_desktop_belongs_to_one_display() {
+        let left = Rect::new(-2560.0, -200.0, 2560.0, 1440.0);
+        assert_eq!(point_on_screen(left, -1920.0, 880.0), Some(Point { x: 0.25, y: 0.25 }));
+        assert_eq!(point_on_screen(ark().frame, -1920.0, 880.0), None);
     }
 
     #[test]

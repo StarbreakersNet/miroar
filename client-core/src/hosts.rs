@@ -88,12 +88,24 @@ pub fn find(query: &str, saved: &[HostEntry], announced: &[DiscoveredHost]) -> R
     }
 }
 
-/// `query`: the display's number in the app's list (from 1), its name (case ignored) or its id.
+/// Whether `query` names `host`: its name or the one the user gave it for the commands (case ignored),
+/// its address or its id.
+pub fn is_named(query: &str, host: &HostEntry) -> bool {
+    let query = query.trim();
+    let is_same = |name: &str| name.trim().to_lowercase() == query.to_lowercase();
+    is_same(&host.name)
+        || host.action_name.as_deref().is_some_and(is_same)
+        || host.server_id.as_deref() == Some(query)
+        || parse_address(query).is_ok_and(|address| address == host.address)
+}
+
+/// `query`: the display's number in the app's list (from 1), its name or its id. Case is ignored, even
+/// for the id: Windows' functions do not all write a monitor's path the same way.
 pub fn find_display<'a>(query: &str, displays: &'a [HostDisplay]) -> Option<&'a HostDisplay> {
     let query = query.trim();
     let by_number = query.parse::<usize>().ok().and_then(|number| displays.get(number.checked_sub(1)?));
     by_number
-        .or_else(|| displays.iter().find(|display| display.id == query))
+        .or_else(|| displays.iter().find(|display| display.id.eq_ignore_ascii_case(query)))
         .or_else(|| displays.iter().find(|display| display.name.to_lowercase() == query.to_lowercase()))
 }
 
@@ -149,6 +161,16 @@ mod tests {
     }
 
     #[test]
+    fn a_host_answers_to_the_name_it_has_for_the_commands() {
+        let tower =
+            HostEntry { action_name: Some("Atelier".into()), ..saved("Tower", "192.168.1.20:47300", Some("abc")) };
+        for query in ["tower", " ATELIER ", "abc", "192.168.1.20"] {
+            assert!(is_named(query, &tower), "{query:?}");
+        }
+        assert!(!is_named("Office", &tower) && !is_named("", &tower));
+    }
+
+    #[test]
     fn two_hosts_with_one_name_need_an_address() {
         let hosts = [saved("Tower", "192.168.1.20:47300", None), saved("tower", "10.0.0.2:47300", None)];
         assert!(matches!(find("Tower", &hosts, &[]), Err(LookupError::Ambiguous(..))));
@@ -168,7 +190,7 @@ mod tests {
         let displays = [display("\\\\?\\a", "Odyssey Ark"), display("\\\\?\\b", "")];
         assert_eq!(find_display("2", &displays), Some(&displays[1]));
         assert_eq!(find_display("odyssey ark", &displays), Some(&displays[0]));
-        assert_eq!(find_display("\\\\?\\b", &displays), Some(&displays[1]));
+        assert_eq!(find_display("\\\\?\\B", &displays), Some(&displays[1]));
         assert_eq!(find_display("0", &displays), None);
         assert_eq!(find_display("3", &displays), None);
     }

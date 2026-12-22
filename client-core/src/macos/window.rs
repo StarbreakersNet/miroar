@@ -24,12 +24,12 @@ use objc2_app_kit::{
     NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSResponder, NSScreen,
     NSView, NSWindow, NSWindowCollectionBehavior, NSWindowDelegate, NSWindowDidChangeBackingPropertiesNotification,
     NSWindowDidExitFullScreenNotification, NSWindowDidMoveNotification, NSWindowDidResizeNotification,
-    NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillEnterFullScreenNotification,
+    NSWindowOcclusionState, NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillEnterFullScreenNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGColor;
 use objc2_foundation::{
-    NSNotification, NSNotificationCenter, NSNotificationName, NSObject, NSPoint, NSRect, NSString, NSTimer,
+    NSNotification, NSNotificationCenter, NSNotificationName, NSNumber, NSObject, NSPoint, NSRect, NSString, NSTimer,
 };
 use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction, kCAFilterNearest};
 
@@ -44,7 +44,8 @@ use super::surface::{ClickHandler, StreamSurface};
 use crate::actions::{self, ActionTrigger, Point, TakeTrigger};
 use crate::placement::{self, Rect, Screen};
 use crate::platform::{
-    ConnectStep, LoaderInfo, OutputError, Scaling, ViewAction, ViewHandler, WindowMode, WindowOptions, WindowPlacement,
+    ConnectStep, LoaderInfo, OutputError, Scaling, ScreenPoint, ViewAction, ViewHandler, WindowMode, WindowOptions,
+    WindowPlacement,
 };
 use crate::stats::{Quality, StreamFormat, StreamStats};
 
@@ -158,6 +159,7 @@ pub struct StreamWindow {
     notice: Rc<Notice>,
     /// The size the window was opened for, until the stream's is known.
     size: Cell<Resolution>,
+    surface: Retained<StreamSurface>,
     container: Retained<CALayer>,
     loader: Rc<Loader>,
     picture: Rc<RefCell<Option<Picture>>>,
@@ -268,6 +270,7 @@ impl StreamWindow {
             controls,
             notice,
             size: Cell::new(size),
+            surface: video,
             container,
             loader,
             picture,
@@ -324,6 +327,24 @@ impl StreamWindow {
 
     pub fn show_notice(&self, text: &str) {
         self.notice.show(text);
+    }
+
+    /// See [`StreamView::screen_point`](crate::platform::StreamView::screen_point).
+    pub fn screen_point(&self, point: Point) -> Option<ScreenPoint> {
+        let is_visible =
+            self.window.isVisible() && self.window.occlusionState().contains(NSWindowOcclusionState::Visible);
+        if !is_visible || !self.controls.is_playing.get() {
+            return None;
+        }
+        let image = self.picture.borrow().as_ref()?.frame();
+        let view = self.surface.bounds().size;
+        let (x, y) = placement::point_in_view(image, view.width, view.height, point)?;
+        let in_window = self.surface.convertPoint_toView(NSPoint::new(x, y), None);
+        let on_desktop = self.window.convertPointToScreen(in_window);
+        NSScreen::screens(self.window.mtm()).iter().find_map(|screen| {
+            let at = placement::point_on_screen(rect(screen.frame()), on_desktop.x, on_desktop.y)?;
+            Some(ScreenPoint { at, display: display_number(&screen)? })
+        })
     }
 
     /// The statistics panel, shown if the menu says so, and the menu's connection quality.
@@ -428,6 +449,12 @@ fn content_rect(
 
 fn screen_of(screen: &NSScreen) -> Screen {
     Screen { frame: rect(screen.frame()), visible: rect(screen.visibleFrame()), scale: screen.backingScaleFactor() }
+}
+
+/// The display's `CGDirectDisplayID`.
+fn display_number(screen: &NSScreen) -> Option<String> {
+    let number = screen.deviceDescription().objectForKey(&NSString::from_str("NSScreenNumber"))?;
+    Some(number.downcast::<NSNumber>().ok()?.unsignedIntValue().to_string())
 }
 
 /// The frame (position, size, screen) is saved in the user defaults under one name per style: the
@@ -548,9 +575,12 @@ struct Picture {
 impl Picture {
     /// Where `point`, in the content's coordinates, falls on the host's picture.
     fn point_at(&self, point: NSPoint) -> Point {
-        let frame = self.layer.frame();
-        let image = Rect::new(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height);
-        placement::point_in_image(image, point.x, point.y)
+        placement::point_in_image(self.frame(), point.x, point.y)
+    }
+
+    /// The picture's place in the content.
+    fn frame(&self) -> Rect {
+        rect(self.layer.frame())
     }
 
     fn place(&self, window: &NSWindow) {

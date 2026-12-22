@@ -475,6 +475,15 @@ pub enum ViewAction {
     TakeControl { trigger: ActionTrigger, point: Option<Point> },
 }
 
+/// A point of one of this client's displays.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScreenPoint {
+    /// From 0 to 1, from the display's top left corner.
+    pub at: Point,
+    /// The display, as the system numbers it: on macOS, its `CGDirectDisplayID`.
+    pub display: String,
+}
+
 /// Called on the main thread: hand any long work to another thread.
 pub type ViewHandler = Arc<dyn Fn(ViewAction) + Send + Sync>;
 
@@ -499,6 +508,12 @@ pub trait StreamView: Send + Sync {
 
     /// A short message over the stream, which goes away by itself.
     fn show_notice(&self, _text: &str) {}
+
+    /// Where a point of the host's picture is on this client's displays; `None` when it is not
+    /// visible: no stream yet, window hidden, picture cut there. Never on the main thread, which answers.
+    fn screen_point(&self, _point: Point) -> Option<ScreenPoint> {
+        None
+    }
 
     /// Whether a window is on screen: not on systems without native display yet.
     fn is_shown(&self) -> bool {

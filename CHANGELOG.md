@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-22
+
+### Fixed
+
+- The stream window leaves fullscreen again, with the green light, Esc or the "…" menu: it stayed stuck there until the stream was closed
+- The green light and Esc change the window for the current stream only: a click by accident no longer opens the next streams in fullscreen. The presentation chosen in the "…" menu or in the settings is still kept
+
 ## [0.10.1] - 2026-12-22
 
 ### Fixed

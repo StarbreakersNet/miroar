@@ -19,6 +19,7 @@ And:
 - A non-scoped `<style>` in a component only serves to target content teleported out of the component (dropdown, modal), with a comment that says so.
 - `:deep()` is used in wrappers to adjust the inside of a Naive UI component. Elsewhere, it is a sign that the wrapper lacks a prop or a variant.
 - Classes in kebab-case, prefixed with the component name (`.layout-tile`, `.layout-tile--on`), or nested under its root class.
+- **The document never scrolls, only the intended areas do**, with Naive UI's scrollbar: `:native-scrollbar="false"` on the layout components, `NScrollbar` (in a wrapper) for any other area, never a bare `overflow: auto`. `assets/main.scss` sets `overscroll-behavior` once for all, so that macOS only stretches these areas and not the whole window.
 
 ## Pitfall: `NGrid` in `responsive="self"` mode
 

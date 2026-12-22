@@ -7,15 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-22
+
 ### Added
 
 - `miroar locate HOST --at X,Y`: tells a tool that shares the mouse where a point of the watched host is on the client's screen, so that the cursor comes back at the same point of the picture
 
-## [0.8.1] - 2026-12-22
-
 ### Fixed
 
 - Pages and the side menu scroll with a thin scrollbar in the app's style, shown on hover, instead of the system's own
+- On macOS, the whole window no longer stretches past the end of a scroll: only the pages, lists and menus that scroll keep the bounce
 
 ## [0.8.0] - 2026-12-22
 

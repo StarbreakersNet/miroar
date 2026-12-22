@@ -6,6 +6,7 @@ use std::time::Duration;
 use std::sync::Arc;
 
 use miroar_protocol::audio::AudioFormat;
+use miroar_protocol::desktop_tuning::DesktopTuning;
 use miroar_protocol::layout::Layout;
 use miroar_protocol::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
 
@@ -93,8 +94,8 @@ pub trait VideoStream: Send {
         false
     }
 
-    /// While `is_hidden`, frames come with their layout, even when only the windows moved.
-    fn hide_desktop(&mut self, _is_hidden: bool) {}
+    /// Until `None`, frames come with their layout, even when only the windows moved.
+    fn hide_desktop(&mut self, _tuning: Option<DesktopTuning>) {}
 
     /// Capture and encoding go ahead of other programs on the GPU.
     fn has_gpu_priority(&self) -> bool {

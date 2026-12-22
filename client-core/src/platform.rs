@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::crop::{Crop, CropRequest};
+use miroar_protocol::desktop_tuning::DesktopTuning;
 use miroar_protocol::fec::CompleteFrame;
 use miroar_protocol::layout::Layout;
 use miroar_protocol::video::{Resolution, SourceColor, VideoFormat};
@@ -98,6 +99,8 @@ pub struct WindowOptions {
     /// fullscreen, nor with a host that does not tell where its windows are.
     #[serde(default)]
     pub hides_desktop: bool,
+    #[serde(default)]
+    pub desktop_tuning: DesktopTuning,
 }
 
 impl WindowOptions {
@@ -150,6 +153,7 @@ impl Default for WindowOptions {
             min_loader_ms: DEFAULT_MIN_LOADER_MS,
             has_auto_crop: true,
             hides_desktop: false,
+            desktop_tuning: DesktopTuning::default(),
         }
     }
 }
@@ -705,6 +709,7 @@ mod tests {
                 .expect("settings saved before the option");
         assert_eq!(older.min_loader_ms, DEFAULT_MIN_LOADER_MS);
         assert!(older.has_auto_crop && !older.hides_desktop);
+        assert_eq!(older.desktop_tuning, DesktopTuning::default());
     }
 
     #[test]

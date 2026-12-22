@@ -4,13 +4,14 @@ use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::encode_pcm;
 use miroar_protocol::control::HostStats;
 use miroar_protocol::crypto::PacketCipher;
+use miroar_protocol::desktop_tuning::DesktopTuning;
 use miroar_protocol::fec::{FecEncoder, FrameInfo, MAX_DATAGRAM_LEN};
 use miroar_protocol::now_us;
 use miroar_protocol::packet::PacketKind;
@@ -286,11 +287,29 @@ struct Sent {
     send_time: Duration,
 }
 
+/// How the client hides the desktop; `None` when it shows it.
+#[derive(Clone, Default)]
+pub struct HiddenDesktop(Arc<Mutex<Option<DesktopTuning>>>);
+
+impl HiddenDesktop {
+    pub fn set(&self, is_hidden: bool, tuning: Option<DesktopTuning>) {
+        *self.lock() = is_hidden.then(|| tuning.unwrap_or_default().within_bounds());
+    }
+
+    fn get(&self) -> Option<DesktopTuning> {
+        *self.lock()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<DesktopTuning>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 /// What the client can change while the stream plays.
 pub struct ViewRequests {
     /// `None` when the client or the host cannot hide the side bars.
     pub crop: Option<Arc<CropWatch>>,
-    pub is_desktop_hidden: Arc<AtomicBool>,
+    pub hidden_desktop: HiddenDesktop,
 }
 
 /// Two threads: encoding of the next frame moves on while the previous one is sent.
@@ -343,7 +362,7 @@ impl EncodeLoop {
             if let Some(crop) = &self.requests.crop {
                 scan_pace = crop.observe(self.stream.scan_sides(scan_pace), now);
             }
-            self.stream.hide_desktop(self.requests.is_desktop_hidden.load(Ordering::Relaxed));
+            self.stream.hide_desktop(self.requests.hidden_desktop.get());
             let asked = recovery::lock(&self.recovery).next(can_invalidate);
             let frame = match self.stream.next_frame(POLL, asked) {
                 Ok(Some(frame)) => frame,

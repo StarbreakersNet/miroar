@@ -10,6 +10,7 @@ use crate::audio::AudioFormat;
 use crate::capabilities::DecoderCapabilities;
 use crate::crop::{Crop, CropRequest};
 use crate::crypto::{Key, MessageCipher};
+use crate::desktop_tuning::DesktopTuning;
 use crate::logs::{LogPage, LogQuery};
 use crate::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
 
@@ -34,6 +35,9 @@ pub struct StreamRequest {
     /// See [`ClientMessage::HideDesktop`]. Absent from a client that does not read a frame's layout.
     #[serde(default)]
     pub hides_desktop: Option<bool>,
+    /// Absent from an older client, like [`ClientMessage::HideDesktop`]'s.
+    #[serde(default)]
+    pub desktop_tuning: Option<DesktopTuning>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +98,8 @@ pub enum ClientMessage {
     #[serde(rename_all = "camelCase")]
     HideDesktop {
         is_hidden: bool,
+        #[serde(default)]
+        tuning: Option<DesktopTuning>,
     },
     Stop,
     /// A message of a newer client.
@@ -448,13 +454,16 @@ mod tests {
             display: None,
             crop: Some(CropRequest { is_automatic: true, side: None }),
             hides_desktop: Some(true),
+            desktop_tuning: Some(DesktopTuning::default()),
         };
         let mut json = serde_json::to_value(&request).unwrap();
-        for field in ["crop", "hidesDesktop"] {
+        for field in ["crop", "hidesDesktop", "desktopTuning"] {
             assert!(json.as_object_mut().unwrap().remove(field).is_some());
         }
         let older = serde_json::from_value::<StreamRequest>(json).unwrap();
-        assert_eq!((older.crop, older.hides_desktop), (None, None));
+        assert_eq!((older.crop, older.hides_desktop, older.desktop_tuning), (None, None, None));
+        let message = serde_json::from_str::<ClientMessage>(r#"{"type":"hideDesktop","isHidden":true}"#).unwrap();
+        assert_eq!(message, ClientMessage::HideDesktop { is_hidden: true, tuning: None });
     }
 
     #[test]

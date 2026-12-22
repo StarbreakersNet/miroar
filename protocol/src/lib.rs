@@ -9,6 +9,7 @@ pub mod capabilities;
 pub mod control;
 pub mod crop;
 pub mod crypto;
+pub mod desktop_tuning;
 pub mod discovery;
 pub mod fec;
 pub mod handshake;

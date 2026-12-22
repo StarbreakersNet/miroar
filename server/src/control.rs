@@ -26,7 +26,7 @@ use crate::network;
 use crate::recovery::{self, RecoveryPlanner};
 use crate::side_bars::CropWatch;
 use crate::store::{PairedClient, ServerStore};
-use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, ViewRequests, Worker};
+use crate::stream::{self, ErrorHandler, HiddenDesktop, PacketSender, StatsHandler, ViewRequests, Worker};
 
 const BUSY_GRACE: Duration = Duration::from_secs(2);
 /// Whole handshake, typing the pairing code included: an unauthenticated peer never holds a thread longer.
@@ -299,7 +299,7 @@ impl Server {
         let mut _workers: Vec<Worker> = Vec::new();
         let mut has_streamed = false;
         let mut crop: Option<Arc<CropWatch>> = None;
-        let is_desktop_hidden = Arc::new(AtomicBool::new(false));
+        let hidden_desktop = HiddenDesktop::default();
         let mut update_relay = UpdateRelay::default();
         loop {
             match reader.recv::<ClientMessage>().map_err(|error| error.to_string())? {
@@ -311,8 +311,8 @@ impl Server {
                     }
                     let peer_ip = peer.ok_or("unknown client address")?.ip();
                     let udp_peer = SocketAddr::new(peer_ip, request.udp_port);
-                    is_desktop_hidden.store(request.hides_desktop == Some(true), Ordering::Relaxed);
-                    let hidden = is_desktop_hidden.clone();
+                    hidden_desktop.set(request.hides_desktop == Some(true), request.desktop_tuning);
+                    let hidden = hidden_desktop.clone();
                     let started = self.start_stream(&request, (local, udp_peer), &cipher, &planner, hidden, &writer);
                     match started {
                         Ok(StartedStream { reply, workers, crop: started_crop }) => {
@@ -358,7 +358,7 @@ impl Server {
                         crop.request(request);
                     }
                 }
-                ClientMessage::HideDesktop { is_hidden } => is_desktop_hidden.store(is_hidden, Ordering::Relaxed),
+                ClientMessage::HideDesktop { is_hidden, tuning } => hidden_desktop.set(is_hidden, tuning),
                 ClientMessage::Stop => return Ok(()),
                 ClientMessage::Unknown => log::debug!("Ignored a message of a newer client"),
                 _ => return Err("unexpected message".to_owned()),
@@ -372,7 +372,7 @@ impl Server {
         (source, udp_peer): (IpAddr, SocketAddr),
         cipher: &PacketCipher,
         planner: &Arc<Mutex<RecoveryPlanner>>,
-        is_desktop_hidden: Arc<AtomicBool>,
+        hidden_desktop: HiddenDesktop,
         writer: &Writer,
     ) -> Result<StartedStream, MediaError> {
         let config = self.config();
@@ -405,7 +405,7 @@ impl Server {
             PacketSender::new(socket()?, udp_peer, cipher.clone()),
             request.parity_percent,
             planner.clone(),
-            ViewRequests { crop: crop.clone(), is_desktop_hidden },
+            ViewRequests { crop: crop.clone(), hidden_desktop },
             on_error.clone(),
             stats_handler(writer.clone(), self.events.clone()),
         );

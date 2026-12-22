@@ -21,6 +21,7 @@ use miroar_protocol::control::{
 };
 use miroar_protocol::crop::{Crop, CropRequest};
 use miroar_protocol::crypto::{Key, PacketCipher};
+use miroar_protocol::desktop_tuning::DesktopTuning;
 use miroar_protocol::fec::{CompleteFrame, FrameAssembler};
 use miroar_protocol::handshake::{self, HandshakeError, Identity};
 use miroar_protocol::layout::Layout;
@@ -76,6 +77,8 @@ pub struct SessionConfig {
     pub has_auto_crop: bool,
     /// Only the host's windows are to be shown; [`Session::hide_desktop`] changes it later.
     pub hides_desktop: bool,
+    /// [`Session::tune_desktop`] changes it later.
+    pub desktop_tuning: DesktopTuning,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -199,6 +202,8 @@ struct Shared {
     /// The host watches the side bars; the crop is only a choice by hand otherwise.
     can_crop: bool,
     can_hide_desktop: bool,
+    /// The last request: whether the desktop is hidden, and how.
+    hidden_desktop: Mutex<(bool, DesktopTuning)>,
 }
 
 impl Shared {
@@ -293,6 +298,7 @@ impl Session {
             display: config.display,
             crop: Some(CropRequest { is_automatic: config.has_auto_crop, side: None }),
             hides_desktop: Some(config.hides_desktop),
+            desktop_tuning: Some(config.desktop_tuning),
         };
         channel.send(&ClientMessage::StartStream { request }).map_err(SessionError::Connect)?;
         let (
@@ -373,6 +379,7 @@ impl Session {
             is_host_updating: AtomicBool::new(false),
             can_crop,
             can_hide_desktop,
+            hidden_desktop: Mutex::new((config.hides_desktop, config.desktop_tuning)),
         });
         let receiver = MediaReceiver {
             shared: shared.clone(),
@@ -461,7 +468,23 @@ impl Session {
     /// While the desktop is hidden, each frame comes with where the host's windows are. Nothing changes with
     /// a host that cannot tell.
     pub fn hide_desktop(&self, is_hidden: bool) -> io::Result<()> {
-        if self.shared.can_hide_desktop { self.shared.send(&ClientMessage::HideDesktop { is_hidden }) } else { Ok(()) }
+        self.request_desktop(|desktop| desktop.0 = is_hidden)
+    }
+
+    /// Changes how the host cuts its windows out, at once if its desktop is hidden.
+    pub fn tune_desktop(&self, tuning: DesktopTuning) -> io::Result<()> {
+        self.request_desktop(|desktop| desktop.1 = tuning)
+    }
+
+    fn request_desktop(&self, change: impl FnOnce(&mut (bool, DesktopTuning))) -> io::Result<()> {
+        let mut desktop = self.shared.hidden_desktop.lock().unwrap_or_else(|e| e.into_inner());
+        let before = *desktop;
+        change(&mut desktop);
+        if *desktop == before || !self.shared.can_hide_desktop {
+            return Ok(());
+        }
+        let (is_hidden, tuning) = *desktop;
+        self.shared.send(&ClientMessage::HideDesktop { is_hidden, tuning: Some(tuning) })
     }
 
     pub fn stop(self) {

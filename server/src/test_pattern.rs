@@ -8,6 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::AudioFormat;
+use miroar_protocol::desktop_tuning::DesktopTuning;
 use miroar_protocol::layout::{Area, HostWindow, Layout};
 use miroar_protocol::now_us;
 use miroar_protocol::video::{EncoderInfo, EncoderKind, HostDisplay, Resolution, VideoFormat};
@@ -121,8 +122,11 @@ impl VideoStream for TestPatternVideo {
         true
     }
 
-    fn hide_desktop(&mut self, is_hidden: bool) {
-        self.layout = is_hidden.then(|| Layout { windows: vec![WINDOW], cursor: None });
+    fn hide_desktop(&mut self, tuning: Option<DesktopTuning>) {
+        self.layout = tuning.map(|tuning| {
+            let window = HostWindow { radius: tuning.corner_radius, ..WINDOW };
+            Layout { windows: vec![window], cursor: None }
+        });
     }
 
     fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError> {

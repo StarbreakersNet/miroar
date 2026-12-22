@@ -16,6 +16,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::discovery::LocalNetwork;
 use crate::host::HostState;
 use crate::mode::AppMode;
+use crate::session;
 use crate::window_look;
 
 #[derive(Serialize)]
@@ -133,10 +134,17 @@ pub fn stream_settings(store: State<'_, Store>) -> StreamSettings {
 }
 
 #[tauri::command]
-pub fn save_stream_settings(settings: StreamSettings, store: State<'_, Store>, network: State<'_, LocalNetwork>) {
+pub fn save_stream_settings(
+    app: AppHandle,
+    settings: StreamSettings,
+    store: State<'_, Store>,
+    network: State<'_, LocalNetwork>,
+) {
     let interface = settings.network_interface.clone();
+    let tuning = settings.window.desktop_tuning;
     store.lock().save_settings(settings);
     network.set_interface(interface);
+    tauri::async_runtime::spawn_blocking(move || session::tune_desktop(&app, tuning));
 }
 
 #[tauri::command]

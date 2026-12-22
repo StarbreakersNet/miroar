@@ -7,6 +7,7 @@
 
 use std::collections::VecDeque;
 
+use miroar_protocol::desktop_tuning::DesktopTuning;
 use miroar_protocol::layout::{Area, HostWindow};
 
 use crate::desktop_layout::History;
@@ -15,10 +16,9 @@ const STEP_US: u64 = 500;
 /// Up to a whole frame of a 60 Hz display.
 const CANDIDATES: usize = 35;
 const LONGEST_US: u64 = STEP_US * (CANDIDATES as u64 - 1);
-/// Until the delay is learnt: a frame of a 100 Hz display.
-const UNLEARNT_US: u64 = 10_000;
-/// Windows does not start at the same moment of every frame.
-const ACCURACY_US: u64 = 1500;
+/// Until the delay is learnt, with this many times the margin: up to a whole frame of a 100 Hz display.
+const UNLEARNT_US: u64 = 5000;
+const UNLEARNT_MARGINS: u64 = 3;
 const KEPT_SAMPLES: usize = 48;
 const NEEDED_SAMPLES: usize = 24;
 /// In stream pixels: a slower window says nothing.
@@ -48,11 +48,14 @@ impl Default for ComposeDelay {
 
 impl ComposeDelay {
     /// Between which moments the windows of an image shown at `shown_at_us` were read.
-    pub fn composed_between(&self, shown_at_us: u64) -> (u64, u64) {
-        let (longest, shortest) = match self.delay_us {
-            Some(delay_us) => (delay_us + ACCURACY_US, delay_us.saturating_sub(ACCURACY_US)),
-            None => (UNLEARNT_US, 0),
+    pub fn composed_between(&self, shown_at_us: u64, tuning: &DesktopTuning) -> (u64, u64) {
+        let margin_us = u64::from(tuning.motion_margin_us);
+        let (delay_us, margin_us) = match self.delay_us {
+            Some(delay_us) => (delay_us, margin_us),
+            None => (UNLEARNT_US, margin_us * UNLEARNT_MARGINS),
         };
+        let delay_us = delay_us.saturating_add_signed(i64::from(tuning.motion_shift_us));
+        let (longest, shortest) = (delay_us + margin_us, delay_us.saturating_sub(margin_us));
         (shown_at_us.saturating_sub(longest), shown_at_us.saturating_sub(shortest))
     }
 
@@ -196,9 +199,12 @@ mod tests {
 
     #[test]
     fn the_images_time_gives_the_windows() {
-        let mut delay = ComposeDelay::default();
-        assert_eq!((delay.composed_between(50_000), delay.composed_between(10)), ((40_000, 50_000), (0, 10)));
+        let (mut delay, mut tuning) = (ComposeDelay::default(), DesktopTuning::default());
+        assert_eq!(delay.composed_between(50_000, &tuning), (40_500, 49_500));
+        assert_eq!(delay.composed_between(10, &tuning), (0, 0));
         delay.delay_us = Some(6000);
-        assert_eq!(delay.composed_between(50_000), (42_500, 45_500));
+        assert_eq!(delay.composed_between(50_000, &tuning), (42_500, 45_500));
+        (tuning.motion_margin_us, tuning.motion_shift_us) = (0, -2000);
+        assert_eq!(delay.composed_between(50_000, &tuning), (46_000, 46_000));
     }
 }

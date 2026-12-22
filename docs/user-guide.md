@@ -148,12 +148,24 @@ Move the pointer near the top center of the stream: a bar appears over the pictu
 
 - The red, yellow and green lights, in **No title bar** and **Full screen**: close the window (which stops the stream), put it in the Dock, enter or leave full screen.
 - The dot next to the host's name shows the connection's quality and its latency: **Excellent**, **Fair** or **Poor**.
-- **Statistics** shows or hides the statistics over the picture. **Mute** and the slider set the stream's volume, without changing the client's.
+- **Statistics** shows or hides the statistics over the picture.
+- **Crop** hides the black bars on the left and right of a game, and **Back to the whole picture** shows them again (see [Black bars on the sides](#black-bars-on-the-sides)).
+- **Mute** and the slider set the stream's volume, without changing the client's.
 - **Control**, when a command to take control is set, runs it like a click on the picture (see [Take control of the host](#control)).
 - **Reconnect** connects to the host again. **Stop** ends the stream, like closing the window.
-- **More options** (**…**): **Take control of the host** (⌘ ↩), when a command is set, **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
+- **More options** (**…**): **Take control of the host** (⌘ ↩), when a command is set, **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Automatic crop**, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
 
-The presentation, the statistics and their detail, the volume and **Always on top** chosen here are kept for the next streams, like the settings. In full screen, macOS's menu bar stays hidden so that it does not cover the bar.
+The presentation, the statistics and their detail, the volume, **Always on top** and **Automatic crop** chosen here are kept for the next streams, like the settings. In full screen, macOS's menu bar stays hidden so that it does not cover the bar. In a narrow window, the volume slider leaves the bar; **Mute** stays.
+
+### Black bars on the sides
+
+A game that forces 16:9 on a wider display leaves black bars on its left and right. With **Automatic crop** (on by default), the window tightens around the game a second and a half after the bars appear: they close like a curtain, the game does not move, and the window keeps its height. A shared window then shows only the game. In full screen, the game grows instead.
+
+- As soon as something shows in a hidden bar, such as a notification, the window takes its whole size back. It tightens again a few seconds after the bars are black again, and waits longer each time this happens in the same game.
+- Only black, symmetric bars around a usual format (4:3, 16:10, 16:9, 21:9…) are cropped, never the top or the bottom. A game that shows something permanently in a bar, such as a frame rate counter, is not cropped by itself.
+- The **Crop** button works in every case, even with **Automatic crop** off: it takes the last bars found in this stream, otherwise those of a 16:9 picture. What is already in the bars is ignored; anything new still brings the whole picture back. Your choice lasts until you click again or another game comes to the front.
+- The window comes back to its whole size where you moved it meanwhile, and that size is the one remembered.
+- The host must run Miroar 0.9.0 or later. With an older one, only the **Crop** button works, in 16:9, and nothing brings the whole picture back but the button.
 
 ## Commands for other apps
 
@@ -170,7 +182,7 @@ Shortcuts, Keyboard Maestro, Raycast or a script can start watching a host witho
 | `miroar hosts` | Saved hosts and those announced on the local network, one per line: name, address, `paired`, `unpaired` or `unsaved`, `announced` or `-` |
 
 - `watch` starts Miroar if needed (without its window) and waits until the stream is shown. A host announced on the local network but not added yet is added. A host not paired yet shows the pairing window first.
-- `locate` is for a tool that shares the mouse: when you come back from the host, it can put the cursor back at the same point of the picture. `--at` takes a point of the host's display, from 0 to 1 from its top left corner, and `--display` says which display. The host can be called by the name it has for the commands (see [Control](#control)); an empty host or display means the watched one. The answer is one line, `X,Y DISPLAY`: the position on the client's display, counted the same way, then this display's number. Without an answer, the exit code is 1: nothing watched, another host or display, stream window closed, minimized or covered, or point cut out of the picture. Miroar never moves the cursor itself. The command is ready to copy in **Settings** > **Control**, with the path of Miroar.
+- `locate` is for a tool that shares the mouse: when you come back from the host, it can put the cursor back at the same point of the picture. `--at` takes a point of the host's display, from 0 to 1 from its top left corner, and `--display` says which display. The host can be called by the name it has for the commands (see [Control](#control)); an empty host or display means the watched one. The answer is one line, `X,Y DISPLAY`: the position on the client's display, counted the same way, then this display's number. Without an answer, the exit code is 1: nothing watched, another host or display, stream window closed, minimized or covered, or point cut out of the picture. A point in a side bar hidden by the crop gives the nearest edge of the picture. Miroar never moves the cursor itself. The command is ready to copy in **Settings** > **Control**, with the path of Miroar.
 - When a command fails (unknown host, host unreachable…), the reason is written on the error output and the exit code is 1; otherwise it is 0.
 - `miroar --help` lists the commands. Only the user who runs Miroar can send it commands.
 
@@ -213,6 +225,7 @@ At the top of the page, a drawing of this client's screen shows where the window
 | **Picture scaling** | **Integer** (default): each host pixel becomes 1, 2, 3… whole screen pixels, with no blur (a 1080p picture on a 4K screen: ×2), black bars around. **Fit**: the whole picture, as large as possible, with black bars if the proportions differ; the window keeps the stream's proportions. **Fill**: the picture covers the whole window, the edges that overflow are cut off. **Stretch**: the picture covers the whole window, deformed. **1:1**: one host pixel per screen pixel, edges cut off if the picture is larger than the window. |
 | **Stats over the stream** | Shows the statistics on top of the picture. |
 | **Detailed stats** | Off by default. The statistics panel shows every measure, from host to client, instead of the main ones. |
+| **Automatic crop** | On by default. When a game leaves black bars on the left and right, the window tightens around it, then takes its size back as soon as something shows there (see [Black bars on the sides](#black-bars-on-the-sides)). |
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
 | **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
 

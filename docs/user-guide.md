@@ -146,7 +146,7 @@ Click **Watch** on a paired host. The stream window opens at once, where you lef
 
 Move the pointer near the top center of the stream: a bar appears over the picture, and hides again 2.5 seconds after the pointer leaves it. The picture itself no longer moves the window: drag the host's name, on the left of the bar, to move it (or the title bar in **Window**). The pointer hides over the stream once it stops moving.
 
-- The red, yellow and green lights, in **No title bar** and **Full screen**: close the window (which stops the stream), put it in the Dock, enter or leave full screen.
+- The red, yellow and green lights, in **No title bar** and **Full screen**: close the window (which stops the stream), put it in the Dock, enter or leave full screen, for this stream only.
 - The dot next to the host's name shows the connection's quality and its latency: **Excellent**, **Fair** or **Poor**.
 - **Statistics** shows or hides the statistics over the picture.
 - **Crop** hides the black bars on the left and right of a game, and **Back to the whole picture** shows them again (see [Black bars on the sides](#black-bars-on-the-sides)).
@@ -156,7 +156,7 @@ Move the pointer near the top center of the stream: a bar appears over the pictu
 - **Reconnect** connects to the host again. **Stop** ends the stream, like closing the window.
 - **More options** (**…**): **Take control of the host** (⌘ ↩), when a command is set, **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Automatic crop**, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
 
-The presentation, the statistics and their detail, the volume, **Always on top**, **Automatic crop** and the hidden desktop chosen here are kept for the next streams, like the settings. In full screen, macOS's menu bar stays hidden so that it does not cover the bar. In a narrow window, the volume slider leaves the bar; **Mute** stays.
+The presentation, the statistics and their detail, the volume, **Always on top**, **Automatic crop** and the hidden desktop chosen here are kept for the next streams, like the settings. The green light and **Esc** do not change the presentation kept. In full screen, macOS's menu bar stays hidden so that it does not cover the bar. In a narrow window, the volume slider leaves the bar; **Mute** stays.
 
 ### Black bars on the sides
 

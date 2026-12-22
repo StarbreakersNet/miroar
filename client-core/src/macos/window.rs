@@ -629,6 +629,9 @@ struct Controls {
     options: Rc<Cell<WindowOptions>>,
     /// The mode fullscreen goes back to.
     windowed_mode: Cell<WindowMode>,
+    /// The mode of the next streams: the last one chosen by name, not with the green light or Escape,
+    /// which are easy to hit by accident.
+    kept_mode: Cell<WindowMode>,
     stats: StatsView,
     menu: Rc<Menu>,
     notice: Rc<Notice>,
@@ -671,6 +674,7 @@ impl Controls {
                 window: window.clone(),
                 options: stage.options().clone(),
                 windowed_mode: Cell::new(windowed_mode),
+                kept_mode: Cell::new(options.mode),
                 stats,
                 menu,
                 notice,
@@ -691,7 +695,11 @@ impl Controls {
             MenuCommand::Minimize => self.window.miniaturize(None),
             MenuCommand::ToggleFullscreen if self.is_fullscreen() => self.set_mode(self.windowed_mode.get()),
             MenuCommand::ToggleFullscreen => self.set_mode(WindowMode::Fullscreen),
-            MenuCommand::Mode(mode) => self.set_mode(mode),
+            MenuCommand::Mode(mode) => {
+                self.kept_mode.set(mode);
+                self.set_mode(mode);
+                self.change(self.options.get(), true);
+            }
             MenuCommand::ToggleStats => {
                 options.show_stats = !options.show_stats;
                 self.change(options, true);
@@ -785,7 +793,7 @@ impl Controls {
         self.follow_desktop();
         self.stats.show_options(&options);
         if is_final {
-            (self.on_action)(ViewAction::Changed(options));
+            (self.on_action)(ViewAction::Changed(WindowOptions { mode: self.kept_mode.get(), ..options }));
         }
     }
 
@@ -798,14 +806,16 @@ impl Controls {
                 self.window.toggleFullScreen(None);
             }
         } else if mode == WindowMode::Fullscreen {
-            self.windowed_mode.set(current);
+            if current != WindowMode::Fullscreen {
+                self.windowed_mode.set(current);
+            }
             if current == WindowMode::Borderless {
                 self.apply_style(WindowMode::Windowed);
             }
             self.window.toggleFullScreen(None);
         } else if mode != current {
             self.apply_style(mode);
-            self.change(WindowOptions { mode, ..self.options.get() }, true);
+            self.change(WindowOptions { mode, ..self.options.get() }, false);
             self.stage.dress();
         }
     }
@@ -815,14 +825,14 @@ impl Controls {
         let options = self.options.get();
         if options.mode != WindowMode::Fullscreen {
             self.windowed_mode.set(options.mode);
-            self.change(WindowOptions { mode: WindowMode::Fullscreen, ..options }, true);
+            self.change(WindowOptions { mode: WindowMode::Fullscreen, ..options }, false);
         }
     }
 
     fn exited_fullscreen(&self) {
         let mode = self.windowed_mode.get();
         self.apply_style(mode);
-        self.change(WindowOptions { mode, ..self.options.get() }, true);
+        self.change(WindowOptions { mode, ..self.options.get() }, false);
         self.stage.exit_fullscreen();
     }
 

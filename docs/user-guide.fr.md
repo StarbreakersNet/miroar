@@ -146,7 +146,7 @@ Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout
 
 Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-dessus l'image, et se cache 2,5 secondes après que le pointeur l'a quitté. L'image ne déplace plus la fenêtre : faites glisser le nom de l'hôte, à gauche du bandeau, pour la déplacer (ou la barre de titre en **Fenêtre**). Le pointeur se cache sur le flux dès qu'il ne bouge plus.
 
-- Les pastilles rouge, jaune et verte, en **Sans barre de titre** et en **Plein écran** : fermer la fenêtre (ce qui arrête le flux), la ranger dans le Dock, passer en plein écran ou en sortir.
+- Les pastilles rouge, jaune et verte, en **Sans barre de titre** et en **Plein écran** : fermer la fenêtre (ce qui arrête le flux), la ranger dans le Dock, passer en plein écran ou en sortir, pour ce flux seulement.
 - La pastille à côté du nom de l'hôte montre la qualité de la connexion et sa latence : **Excellente**, **Moyenne** ou **Mauvaise**.
 - **Statistiques** affiche ou cache les statistiques sur l'image.
 - **Recadrer** cache les bandes noires à gauche et à droite d'un jeu, et **Revenir à l'image entière** les remontre (voir [Bandes noires sur les côtés](#bandes-noires-sur-les-côtés)).
@@ -156,7 +156,7 @@ Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-d
 - **Reconnecter** relance la connexion à l'hôte. **Arrêter** met fin au flux, comme la fermeture de la fenêtre.
 - **Plus d'options** (**…**) : **Prendre le contrôle de l'hôte** (⌘ ↩), quand une commande est réglée, **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Recadrage automatique**, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
 
-La présentation, les statistiques et leur détail, le volume, **Toujours au premier plan**, **Recadrage automatique** et le bureau masqué choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau. Dans une fenêtre étroite, le curseur du volume quitte le bandeau ; **Couper le son** reste.
+La présentation, les statistiques et leur détail, le volume, **Toujours au premier plan**, **Recadrage automatique** et le bureau masqué choisis ici sont gardés pour les flux suivants, comme les réglages. La pastille verte et **Échap** ne changent pas la présentation gardée. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau. Dans une fenêtre étroite, le curseur du volume quitte le bandeau ; **Couper le son** reste.
 
 ### Bandes noires sur les côtés
 

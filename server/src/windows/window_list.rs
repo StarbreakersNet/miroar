@@ -115,14 +115,13 @@ impl WindowTracker {
         reading(&self.shared.lock().history);
     }
 
-    /// The windows as they were at `time_us` on the server clock, or the latest ones.
-    pub fn windows(&self, time_us: Option<u64>) -> Option<Vec<HostWindow>> {
+    /// What the windows covered between two moments of the server clock, or the latest ones.
+    pub fn windows(&self, between: Option<(u64, u64)>) -> Option<Vec<HostWindow>> {
         let state = self.shared.lock();
-        let windows = match time_us {
-            Some(time_us) => state.history.at(time_us),
-            None => state.history.latest(),
-        };
-        windows.map(<[HostWindow]>::to_vec)
+        match between {
+            Some((from_us, to_us)) => state.history.covered(from_us, to_us),
+            None => state.history.latest().map(<[HostWindow]>::to_vec),
+        }
     }
 }
 

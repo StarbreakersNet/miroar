@@ -232,9 +232,9 @@ impl WindowsVideo {
             self.learn_compose_delay(update);
         }
         let is_settled = now_us().saturating_sub(self.image_shown_at_us) > SETTLE_US;
-        let composed_at_us = self.compose_delay.composed_at(self.image_shown_at_us);
+        let composed_between = self.compose_delay.composed_between(self.image_shown_at_us);
         let layout = self.windows.as_ref().and_then(|tracker| {
-            let windows = tracker.windows((!is_settled).then_some(composed_at_us))?;
+            let windows = tracker.windows((!is_settled).then_some(composed_between))?;
             let cursor = self.cursor().and_then(|cursor| cursor_in_the_open(cursor, &windows));
             Some(Layout { windows, cursor })
         });

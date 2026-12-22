@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-23
+
+### Added
+
+- Advanced settings for the hidden desktop, in Settings > Window: the edge and the rounding of the windows, menus and panels, and the margin while a window moves. They apply at once to the running stream. The host needs this version too
+
+### Changed
+
+- "Hide the host's desktop" is marked as experimental
+- With the host's desktop hidden, one more pixel is taken off the edges of the windows, menus and panels. The host needs this version
+
+### Fixed
+
+- With the host's desktop hidden, all the menus, tooltips and panels of Windows have rounded corners, tooltips and context menus no longer keep a strip of wallpaper around them, and Start is cut closer to its panel. The host needs this version
+
 ## [0.10.3] - 2026-12-22
 
 ### Changed

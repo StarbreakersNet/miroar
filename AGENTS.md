@@ -60,6 +60,8 @@ First read the file in [`docs/conventions/`](docs/conventions/README.md) that ma
   - recall how Vue, Naive UI, Rust or the browser work;
   - tell the development history: what existed before, what was tried, why it was not done another way;
   - repeat a rule of these conventions or the message of a lint rule.
+- **Never a comment in a Vue `<template>`** once the PR is ready; an intermediate commit may have some. A reason worth keeping goes in the script or the style, next to what it explains.
+- **Before marking a PR ready**, reread its diff and remove the comments that break these rules.
 - Exception in Rust: every `unsafe` block keeps its `// SAFETY:` comment, which says why the call is sound.
 - A comment fits on one line if possible.
 - No commented-out code: git history keeps it.

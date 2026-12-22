@@ -8,7 +8,8 @@
 //! [`fallback`] lowers the format to what the GPU encodes; [`test_pattern`] provides
 //! a test pattern everywhere, for tests and to try the pipeline without a GPU.
 //! [`recovery`] repairs the client's picture after a loss; [`side_bars`] decides when the black bars of
-//! a game are hidden; [`desktop_layout`] tells where the windows are, for a client that hides the desktop.
+//! a game are hidden; [`desktop_layout`] tells where the windows are, for a client that hides the desktop,
+//! and [`compose_delay`] at which moment to look at them.
 //! [`service`] runs it all for the app: listening, settings changed while running, status;
 //! [`discovery`] announces the host on the local network. On Windows, `windows::boot` starts it
 //! with Windows, before any sign-in, with the command lines of [`boot_args`].
@@ -16,6 +17,7 @@
 pub mod audio_packets;
 pub mod boot_args;
 pub mod check;
+pub mod compose_delay;
 pub mod config;
 pub mod control;
 pub mod desktop_layout;

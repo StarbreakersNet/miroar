@@ -9,8 +9,8 @@ use std::collections::VecDeque;
 use miroar_protocol::layout::{Area, HostCursor, HostWindow};
 use miroar_protocol::video::Resolution;
 
-/// Some hundred milliseconds of a window being dragged: a frame is never older.
-const KEPT_PLACES: usize = 32;
+/// Over a hundred milliseconds of a window being dragged: a frame is never older.
+const KEPT_PLACES: usize = 128;
 
 /// In physical pixels of the host's whole desktop.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -24,6 +24,40 @@ pub struct Bounds {
 impl Bounds {
     pub fn is_empty(&self) -> bool {
         self.left >= self.right || self.top >= self.bottom
+    }
+
+    /// The smallest bounds that hold both.
+    pub fn around(&self, other: &Self) -> Self {
+        Self {
+            left: self.left.min(other.left),
+            top: self.top.min(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+
+    /// Without the border Windows draws over the desktop, which shows through it.
+    pub fn inside(&self, border: i32) -> Self {
+        Self {
+            left: self.left + border,
+            top: self.top + border,
+            right: self.right - border,
+            bottom: self.bottom - border,
+        }
+    }
+
+    /// These bounds, once what they follow went from `before` to `now`.
+    pub fn moved(&self, before: &Self, now: &Self) -> Self {
+        Self {
+            left: self.left + now.left - before.left,
+            top: self.top + now.top - before.top,
+            right: self.right + now.right - before.right,
+            bottom: self.bottom + now.bottom - before.bottom,
+        }
+    }
+
+    pub fn has_size_of(&self, other: &Self) -> bool {
+        self.right - self.left == other.right - other.left && self.bottom - self.top == other.bottom - other.top
     }
 
     pub fn intersects(&self, other: &Self) -> bool {
@@ -130,10 +164,15 @@ impl History {
         self.places.push_back((at_us, windows));
     }
 
-    /// The windows read last before `time_us`: when a frame shows on the host, those it was composed with.
+    /// The windows read last before `time_us`.
     pub fn at(&self, time_us: u64) -> Option<&[HostWindow]> {
         let earlier = self.places.iter().rev().find(|(at_us, _)| *at_us <= time_us);
         earlier.or_else(|| self.places.front())?.1.as_deref()
+    }
+
+    /// Whether [`Self::at`] knows where the windows were at `time_us`.
+    pub fn reaches(&self, time_us: u64) -> bool {
+        self.places.front().is_some_and(|(at_us, _)| *at_us <= time_us)
     }
 
     pub fn latest(&self) -> Option<&[HostWindow]> {
@@ -163,6 +202,15 @@ mod tests {
         let desktop = [window(2020, 50, 3020, 650), window(100, 100, 900, 900), window(1800, 900, 2000, 1200)];
         let areas: Vec<Area> = projection.windows(&desktop).iter().map(|window| window.area).collect();
         assert_eq!(areas, [area(100, 50, 1000, 600), area(-120, 900, 200, 300)]);
+    }
+
+    #[test]
+    fn bounds_follow_the_window_they_belong_to() {
+        let (frame, shown) = (window(93, 0, 507, 307).bounds, window(100, 0, 500, 300).bounds);
+        assert_eq!(shown.moved(&frame, &window(113, 5, 547, 322).bounds), window(120, 5, 540, 315).bounds);
+        assert_eq!(shown.inside(2), window(102, 2, 498, 298).bounds);
+        assert_eq!(shown.around(&frame), frame);
+        assert!(!shown.has_size_of(&frame) && shown.has_size_of(&window(0, 50, 400, 350).bounds));
     }
 
     #[test]
@@ -221,10 +269,11 @@ mod tests {
     #[test]
     fn the_history_is_bounded() {
         let mut history = History::default();
-        for index in 0..100 {
+        for index in 0..200 {
             history.record(index, Some(vec![HostWindow { area: area(index as i16, 0, 100, 100), radius: 8 }]));
         }
         assert_eq!(history.places.len(), KEPT_PLACES);
-        assert_eq!(history.at(0).unwrap()[0].area.x, 68);
+        assert_eq!(history.at(0).unwrap()[0].area.x, 72);
+        assert!(history.reaches(72) && !history.reaches(71));
     }
 }

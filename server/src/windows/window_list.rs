@@ -4,6 +4,9 @@
 //! `EnumWindows` leaves out the system's own surfaces above the others (Start, search, notifications),
 //! which `FindWindowExW` goes through: both are read. The secure desktop's windows are not listed, and
 //! the client then shows the whole picture.
+//!
+//! Windows places the windows of an image when it starts to compose it, up to a whole frame after the last
+//! one was captured. While one moves, their places alone, which take no time, are read all along.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
@@ -23,7 +26,8 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetLayeredWindowAttributes, GetWindowLongW,
-    IsIconic, IsWindowVisible, IsZoomed, LWA_ALPHA, WS_CAPTION, WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_THICKFRAME,
+    GetWindowRect, IsIconic, IsWindowVisible, IsZoomed, LWA_ALPHA, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_THICKFRAME,
 };
 use windows::core::{BOOL, PCWSTR};
 
@@ -32,13 +36,21 @@ use crate::desktop_layout::{Bounds, DesktopWindow, History, Projection, is_snapp
 
 /// Without a new frame: a window's last move, or one that opened, is seen after this at most.
 const IDLE_INTERVAL: Duration = Duration::from_millis(16);
+const MOVING_INTERVAL: Duration = Duration::from_millis(1);
+/// How long a window that stopped is still followed closely: a hand often pauses.
+const MOVING_FOR: Duration = Duration::from_millis(200);
 /// The desktop itself, and its icons.
 const DESKTOP_CLASSES: [&str; 2] = ["Progman", "WorkerW"];
+/// The system's surfaces and the modern apps' popups, larger than what they draw.
+const SURFACE_CLASS: &str = "Windows.UI.Core.CoreWindow";
 const MENU_CLASS: &str = "#32768";
 const TOOLTIP_CLASS: &str = "tooltips_class32";
 /// What Windows 11 rounds, at 100 %.
 const WINDOW_RADIUS: u32 = 8;
 const TOOLTIP_RADIUS: u32 = 4;
+/// Taken off a window on top of its border: the desktop also bleeds into the pixel next to it when
+/// the picture is encoded.
+const BLEED: i32 = 1;
 const DEFAULT_DPI: u32 = 96;
 
 #[derive(Default)]
@@ -59,13 +71,20 @@ impl Shared {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// `false` once stopped.
-    fn wait(&self) -> bool {
+    /// Whether a new frame came, or nothing for a while; `None` once stopped.
+    fn wait_moving(&self) -> Option<bool> {
+        thread::sleep(MOVING_INTERVAL);
+        let mut state = self.lock();
+        (!state.is_stopped).then(|| std::mem::take(&mut state.has_new_frame))
+    }
+
+    /// The same without any window moving: waits for one or the other.
+    fn wait_idle(&self) -> Option<bool> {
         let is_idle = |state: &mut State| !state.has_new_frame && !state.is_stopped;
         let (mut state, _) =
             self.changed.wait_timeout_while(self.lock(), IDLE_INTERVAL, is_idle).unwrap_or_else(|e| e.into_inner());
         state.has_new_frame = false;
-        !state.is_stopped
+        (!state.is_stopped).then_some(true)
     }
 }
 
@@ -92,7 +111,11 @@ impl WindowTracker {
         self.shared.changed.notify_one();
     }
 
-    /// The windows of the frame shown at `time_us` on the server clock, or the latest ones.
+    pub fn read(&self, reading: impl FnOnce(&History)) {
+        reading(&self.shared.lock().history);
+    }
+
+    /// The windows as they were at `time_us` on the server clock, or the latest ones.
     pub fn windows(&self, time_us: Option<u64>) -> Option<Vec<HostWindow>> {
         let state = self.shared.lock();
         let windows = match time_us {
@@ -117,11 +140,23 @@ fn follow(shared: &Shared, mut reader: WindowReader) {
     // SAFETY: only changes this thread's DPI awareness, so that every rectangle is in physical pixels.
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let mut times = ReadTimes::default();
-    while shared.wait() {
+    let (mut moved_at, mut listed_at): (Option<Instant>, Option<Instant>) = (None, None);
+    loop {
+        let is_moving = moved_at.is_some_and(|moved_at| moved_at.elapsed() < MOVING_FOR);
+        let Some(is_due) = (if is_moving { shared.wait_moving() } else { shared.wait_idle() }) else {
+            break;
+        };
         let start = Instant::now();
+        if is_due || listed_at.is_none_or(|listed_at| listed_at.elapsed() >= IDLE_INTERVAL) {
+            reader.list();
+            listed_at = Some(start);
+            times.record(start.elapsed());
+        }
         let at_us = now_us();
-        let windows = reader.read();
-        times.record(start.elapsed());
+        if reader.follow_places() {
+            moved_at = Some(start);
+        }
+        let windows = reader.windows();
         shared.lock().history.record(at_us, windows);
     }
     times.log();
@@ -151,22 +186,61 @@ impl ReadTimes {
     }
 }
 
+struct KeptWindow {
+    window: HWND,
+    /// The whole window, invisible edges included: what Windows gives at once.
+    frame: Bounds,
+    shown: DesktopWindow,
+}
+
+impl KeptWindow {
+    /// While it moves, its other bounds come from DWM, which may still have the former ones.
+    fn moved_to(&self, frame: &Bounds) -> DesktopWindow {
+        DesktopWindow { bounds: self.shown.bounds.moved(&self.frame, frame), ..self.shown }
+    }
+}
+
 struct WindowReader {
     monitor: isize,
     stream: Resolution,
     /// Windows 11: older versions draw square windows.
-    has_rounded_corners: Option<bool>,
+    has_rounded_corners: bool,
     is_attached: bool,
     is_logged: bool,
+    /// The display and its windows, from front to back; `None` when they cannot be read, or on the secure
+    /// desktop.
+    listed: Option<(Bounds, Vec<KeptWindow>)>,
 }
 
 impl WindowReader {
     fn new(monitor: isize, stream: Resolution) -> Self {
-        Self { monitor, stream, has_rounded_corners: None, is_attached: false, is_logged: false }
+        Self { monitor, stream, has_rounded_corners: false, is_attached: false, is_logged: false, listed: None }
     }
 
-    /// From front to back; `None` when they cannot be read, or on the secure desktop.
-    fn read(&mut self) -> Option<Vec<HostWindow>> {
+    fn list(&mut self) {
+        self.listed = self.read();
+    }
+
+    /// Returns whether a window moved since the last reading.
+    fn follow_places(&mut self) -> bool {
+        let mut has_moved = false;
+        for kept in self.listed.iter_mut().flat_map(|(_, windows)| windows) {
+            if let Some(frame) = frame_bounds(kept.window).filter(|frame| *frame != kept.frame) {
+                kept.shown = kept.moved_to(&frame);
+                kept.frame = frame;
+                has_moved = true;
+            }
+        }
+        has_moved
+    }
+
+    fn windows(&self) -> Option<Vec<HostWindow>> {
+        let (display, windows) = self.listed.as_ref()?;
+        let desktop: Vec<DesktopWindow> = windows.iter().map(|kept| kept.shown).collect();
+        Some(Projection::new(*display, self.stream).windows(&desktop))
+    }
+
+    fn read(&mut self) -> Option<(Bounds, Vec<KeptWindow>)> {
         if !desktop::is_user_desktop_shown() {
             self.is_attached = false;
             return None;
@@ -176,19 +250,27 @@ impl WindowReader {
             self.is_attached = true;
         }
         let (display, work_area) = self.monitor_bounds()?;
-        let mut desktop = Vec::new();
+        let previous = self.listed.take().map(|(_, windows)| windows).unwrap_or_default();
+        let mut kept = Vec::new();
         for window in visible_windows()? {
             let class = class_name(window);
+            let Some(frame) = frame_bounds(window) else {
+                continue;
+            };
             let Some(bounds) = shown_bounds(window, &class).filter(|bounds| bounds.intersects(&display)) else {
                 continue;
             };
+            let shown = match previous.iter().find(|kept| kept.window == window) {
+                Some(kept) if kept.frame != frame && kept.frame.has_size_of(&frame) => kept.moved_to(&frame),
+                _ => self.shape(window, &class, bounds, &work_area),
+            };
             if !self.is_logged {
-                log::info!("Window kept while the desktop is hidden: {class:?} at {bounds:?}");
+                log::info!("Window kept while the desktop is hidden: {class:?} at {bounds:?}, shown as {shown:?}");
             }
-            desktop.push(DesktopWindow { bounds, radius: self.radius(window, &class, &bounds, &work_area) });
+            kept.push(KeptWindow { window, frame, shown });
         }
         self.is_logged = true;
-        Some(Projection::new(display, self.stream).windows(&desktop))
+        Some((display, kept))
     }
 
     /// The display, and what the taskbar leaves of it.
@@ -199,19 +281,24 @@ impl WindowReader {
         is_read.as_bool().then(|| (to_bounds(&info.rcMonitor), to_bounds(&info.rcWork)))
     }
 
-    fn radius(&mut self, window: HWND, class: &str, bounds: &Bounds, work_area: &Bounds) -> u32 {
-        let has_rounded_corners = *self
-            .has_rounded_corners
-            .get_or_insert_with(|| attribute::<u32>(window, DWMWA_VISIBLE_FRAME_BORDER_THICKNESS).is_some());
+    /// The window without what lets the desktop show: its border, and the outside of its corners.
+    fn shape(&mut self, window: HWND, class: &str, bounds: Bounds, work_area: &Bounds) -> DesktopWindow {
+        let border = attribute::<u32>(window, DWMWA_VISIBLE_FRAME_BORDER_THICKNESS);
+        self.has_rounded_corners |= border.is_some();
+        let has_frame = has_frame(window);
         let radius = match class {
             MENU_CLASS => WINDOW_RADIUS,
             TOOLTIP_CLASS => TOOLTIP_RADIUS,
-            _ if has_frame(window) && !is_snapped(bounds, work_area) => WINDOW_RADIUS,
+            _ if (has_frame || is_borderless_app(window, class)) && !is_snapped(&bounds, work_area) => WINDOW_RADIUS,
             _ => 0,
         };
         // SAFETY: no pointer involved; 0 for a window closed meanwhile.
         let dpi = unsafe { GetDpiForWindow(window) }.max(DEFAULT_DPI);
-        if has_rounded_corners { radius * dpi / DEFAULT_DPI } else { 0 }
+        let radius = if self.has_rounded_corners { radius * dpi / DEFAULT_DPI } else { 0 };
+        let has_border = has_frame || radius > 0;
+        let inside =
+            bounds.inside(if has_border { border.map_or(1, |border| border.clamp(1, 4) as i32) + BLEED } else { 0 });
+        DesktopWindow { bounds: if inside.is_empty() { bounds } else { inside }, radius }
     }
 }
 
@@ -276,6 +363,22 @@ fn has_frame(window: HWND) -> bool {
     !is_maximized && (style & WS_THICKFRAME.0 != 0 || style & WS_CAPTION.0 == WS_CAPTION.0)
 }
 
+/// An app without any system frame, not a surface laid over the desktop such as a notification. Windows does
+/// not tell whether it rounded it: a corner cut for nothing shows less than a point of desktop.
+fn is_borderless_app(window: HWND, class: &str) -> bool {
+    // SAFETY: no pointer involved; 0 for a window closed meanwhile.
+    let (style, is_maximized) = unsafe { (GetWindowLongW(window, GWL_EXSTYLE) as u32, IsZoomed(window).as_bool()) };
+    let overlay = WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOPMOST.0;
+    class != SURFACE_CLASS && !is_maximized && style & overlay == 0
+}
+
+fn frame_bounds(window: HWND) -> Option<Bounds> {
+    let mut frame = RECT::default();
+    // SAFETY: `frame` is writable; fails for a window closed meanwhile.
+    unsafe { GetWindowRect(window, &mut frame) }.ok()?;
+    Some(to_bounds(&frame))
+}
+
 fn class_name(window: HWND) -> String {
     let mut name = [0u16; 128];
     // SAFETY: `name` is writable for its length.
@@ -291,6 +394,6 @@ fn attribute<T: Copy + Default>(window: HWND, kind: DWMWINDOWATTRIBUTE) -> Optio
     Some(value)
 }
 
-fn to_bounds(rect: &RECT) -> Bounds {
+pub fn to_bounds(rect: &RECT) -> Bounds {
     Bounds { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
 }

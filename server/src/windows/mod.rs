@@ -31,6 +31,7 @@ pub mod priority;
 mod qpc;
 mod qsv;
 mod shader;
+mod side_scan;
 mod video;
 #[allow(
     clippy::all,

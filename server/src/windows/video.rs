@@ -18,10 +18,15 @@ use super::cuda::CudaInterop;
 use super::d3d::{Gpu, Vendor};
 use super::display::DisplayColor;
 use super::nvenc::{Api, Encoder, Settings};
+use super::side_scan::SideScanner;
 use super::{amf, d3d, display, qsv};
 use crate::fallback::{self, Sampling};
 use crate::media::{EncodedFrame, MediaError, VideoStream};
 use crate::recovery::Recovery;
+use crate::side_bars::{ScanPace, SideScan};
+
+/// Longest wait for a frame while the sides of the last one are being scanned.
+const SCAN_POLL: Duration = Duration::from_millis(5);
 
 /// Conversion of the captured desktop, then encoding of the result.
 pub trait FrameEncoder: Send {
@@ -92,6 +97,7 @@ impl EncodeTarget<'_> {
 pub struct WindowsVideo {
     encoder: Box<dyn FrameEncoder>,
     capture: DesktopCapture,
+    side_scanner: Option<SideScanner>,
     format: VideoFormat,
     buffer: Vec<u8>,
     has_image: bool,
@@ -153,9 +159,13 @@ impl WindowsVideo {
         };
         log::info!("Video format: {format:?}, encoder {} on {:?}", kind.name(), gpu.name);
         let source_color = display_color.to_source(capture.is_linear());
+        let side_scanner = SideScanner::new(&gpu, source, width, capture.is_linear())
+            .inspect_err(|error| log::warn!("Cannot look for black side bars: {error}"))
+            .ok();
         Ok(Self {
             encoder: opened.encoder,
             capture,
+            side_scanner,
             format,
             buffer: Vec::new(),
             has_image: false,
@@ -294,10 +304,39 @@ impl VideoStream for WindowsVideo {
         self.encoder.can_invalidate_frames()
     }
 
+    fn can_scan_sides(&self) -> bool {
+        self.side_scanner.is_some()
+    }
+
+    fn scan_sides(&mut self, pace: ScanPace) -> Option<SideScan> {
+        let scanner = self.side_scanner.as_mut()?;
+        match scanner.take() {
+            Ok(scan) => {
+                if let Some(desktop) = self.capture.desktop_view() {
+                    scanner.scan_if_due(desktop, pace);
+                }
+                scan
+            }
+            Err(error) => {
+                log::warn!("Black side bars are no longer looked for: {error}");
+                self.side_scanner = None;
+                None
+            }
+        }
+    }
+
     /// A recovery leaves right away, with the last desktop image if nothing changed.
     fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError> {
-        let wait = if recovery.is_needed() && self.has_image { Duration::ZERO } else { timeout };
+        let is_scanning = self.side_scanner.as_ref().is_some_and(SideScanner::is_busy);
+        let wait = match (recovery.is_needed() && self.has_image, is_scanning) {
+            (true, _) => Duration::ZERO,
+            (false, true) => timeout.min(SCAN_POLL),
+            (false, false) => timeout,
+        };
         let update = self.capture.acquire(wait)?;
+        if let Some(scanner) = self.side_scanner.as_mut().filter(|_| update.image) {
+            scanner.desktop_changed();
+        }
         let capture_time_us = update.shown_at_us.unwrap_or_else(now_us);
         if update.shape {
             self.encoder.converter().set_cursor(self.capture.pointer().shape.as_ref())?;

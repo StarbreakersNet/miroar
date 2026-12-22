@@ -7,7 +7,8 @@
 //! experimentally AMF and Quick Sync) and audio (WASAPI) are in [`windows`];
 //! [`fallback`] lowers the format to what the GPU encodes; [`test_pattern`] provides
 //! a test pattern everywhere, for tests and to try the pipeline without a GPU.
-//! [`recovery`] repairs the client's picture after a loss.
+//! [`recovery`] repairs the client's picture after a loss; [`side_bars`] decides when the black bars of
+//! a game are hidden.
 //! [`service`] runs it all for the app: listening, settings changed while running, status;
 //! [`discovery`] announces the host on the local network. On Windows, `windows::boot` starts it
 //! with Windows, before any sign-in, with the command lines of [`boot_args`].
@@ -23,6 +24,7 @@ pub mod media;
 pub mod network;
 pub mod recovery;
 pub mod service;
+pub mod side_bars;
 pub mod store;
 pub mod stream;
 pub mod test_pattern;

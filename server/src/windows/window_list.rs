@@ -26,8 +26,8 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetLayeredWindowAttributes, GetWindowLongW,
-    GetWindowRect, IsIconic, IsWindowVisible, IsZoomed, LWA_ALPHA, WS_CAPTION, WS_EX_LAYERED, WS_EX_TRANSPARENT,
-    WS_THICKFRAME,
+    GetWindowRect, IsIconic, IsWindowVisible, IsZoomed, LWA_ALPHA, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_THICKFRAME,
 };
 use windows::core::{BOOL, PCWSTR};
 
@@ -41,11 +41,16 @@ const MOVING_INTERVAL: Duration = Duration::from_millis(1);
 const MOVING_FOR: Duration = Duration::from_millis(200);
 /// The desktop itself, and its icons.
 const DESKTOP_CLASSES: [&str; 2] = ["Progman", "WorkerW"];
+/// The system's surfaces and the modern apps' popups, larger than what they draw.
+const SURFACE_CLASS: &str = "Windows.UI.Core.CoreWindow";
 const MENU_CLASS: &str = "#32768";
 const TOOLTIP_CLASS: &str = "tooltips_class32";
 /// What Windows 11 rounds, at 100 %.
 const WINDOW_RADIUS: u32 = 8;
 const TOOLTIP_RADIUS: u32 = 4;
+/// Taken off a window on top of its border: the desktop also bleeds into the pixel next to it when
+/// the picture is encoded.
+const BLEED: i32 = 1;
 const DEFAULT_DPI: u32 = 96;
 
 #[derive(Default)]
@@ -199,7 +204,7 @@ struct WindowReader {
     monitor: isize,
     stream: Resolution,
     /// Windows 11: older versions draw square windows.
-    has_rounded_corners: Option<bool>,
+    has_rounded_corners: bool,
     is_attached: bool,
     is_logged: bool,
     /// The display and its windows, from front to back; `None` when they cannot be read, or on the secure
@@ -209,7 +214,7 @@ struct WindowReader {
 
 impl WindowReader {
     fn new(monitor: isize, stream: Resolution) -> Self {
-        Self { monitor, stream, has_rounded_corners: None, is_attached: false, is_logged: false, listed: None }
+        Self { monitor, stream, has_rounded_corners: false, is_attached: false, is_logged: false, listed: None }
     }
 
     fn list(&mut self) {
@@ -257,10 +262,10 @@ impl WindowReader {
             };
             let shown = match previous.iter().find(|kept| kept.window == window) {
                 Some(kept) if kept.frame != frame && kept.frame.has_size_of(&frame) => kept.moved_to(&frame),
-                _ => DesktopWindow { bounds, radius: self.radius(window, &class, &bounds, &work_area) },
+                _ => self.shape(window, &class, bounds, &work_area),
             };
             if !self.is_logged {
-                log::info!("Window kept while the desktop is hidden: {class:?} at {bounds:?}");
+                log::info!("Window kept while the desktop is hidden: {class:?} at {bounds:?}, shown as {shown:?}");
             }
             kept.push(KeptWindow { window, frame, shown });
         }
@@ -276,19 +281,24 @@ impl WindowReader {
         is_read.as_bool().then(|| (to_bounds(&info.rcMonitor), to_bounds(&info.rcWork)))
     }
 
-    fn radius(&mut self, window: HWND, class: &str, bounds: &Bounds, work_area: &Bounds) -> u32 {
-        let has_rounded_corners = *self
-            .has_rounded_corners
-            .get_or_insert_with(|| attribute::<u32>(window, DWMWA_VISIBLE_FRAME_BORDER_THICKNESS).is_some());
+    /// The window without what lets the desktop show: its border, and the outside of its corners.
+    fn shape(&mut self, window: HWND, class: &str, bounds: Bounds, work_area: &Bounds) -> DesktopWindow {
+        let border = attribute::<u32>(window, DWMWA_VISIBLE_FRAME_BORDER_THICKNESS);
+        self.has_rounded_corners |= border.is_some();
+        let has_frame = has_frame(window);
         let radius = match class {
             MENU_CLASS => WINDOW_RADIUS,
             TOOLTIP_CLASS => TOOLTIP_RADIUS,
-            _ if has_frame(window) && !is_snapped(bounds, work_area) => WINDOW_RADIUS,
+            _ if (has_frame || is_borderless_app(window, class)) && !is_snapped(&bounds, work_area) => WINDOW_RADIUS,
             _ => 0,
         };
         // SAFETY: no pointer involved; 0 for a window closed meanwhile.
         let dpi = unsafe { GetDpiForWindow(window) }.max(DEFAULT_DPI);
-        if has_rounded_corners { radius * dpi / DEFAULT_DPI } else { 0 }
+        let radius = if self.has_rounded_corners { radius * dpi / DEFAULT_DPI } else { 0 };
+        let has_border = has_frame || radius > 0;
+        let inside =
+            bounds.inside(if has_border { border.map_or(1, |border| border.clamp(1, 4) as i32) + BLEED } else { 0 });
+        DesktopWindow { bounds: if inside.is_empty() { bounds } else { inside }, radius }
     }
 }
 
@@ -351,6 +361,15 @@ fn has_frame(window: HWND) -> bool {
     // SAFETY: no pointer involved; 0 for a window closed meanwhile.
     let (style, is_maximized) = unsafe { (GetWindowLongW(window, GWL_STYLE) as u32, IsZoomed(window).as_bool()) };
     !is_maximized && (style & WS_THICKFRAME.0 != 0 || style & WS_CAPTION.0 == WS_CAPTION.0)
+}
+
+/// An app without any system frame, not a surface laid over the desktop such as a notification. Windows does
+/// not tell whether it rounded it: a corner cut for nothing shows less than a point of desktop.
+fn is_borderless_app(window: HWND, class: &str) -> bool {
+    // SAFETY: no pointer involved; 0 for a window closed meanwhile.
+    let (style, is_maximized) = unsafe { (GetWindowLongW(window, GWL_EXSTYLE) as u32, IsZoomed(window).as_bool()) };
+    let overlay = WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOPMOST.0;
+    class != SURFACE_CLASS && !is_maximized && style & overlay == 0
 }
 
 fn frame_bounds(window: HWND) -> Option<Bounds> {

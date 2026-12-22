@@ -164,6 +164,14 @@
         },
         "fillForBaskul": "Remplir pour Baskul",
         "baskulNotFound": "Baskul est introuvable sur ce client. Les commandes utilisent {path} : corrigez ce chemin s'il est ailleurs.",
+        "back": {
+          "title": "Au retour de l'hôte, avec Baskul",
+          "help": "Quand vous revenez de l'hôte avec le raccourci de Baskul, l'outil qui partage le clavier et la souris, le curseur réapparaît au même point de l'image, dans la fenêtre du flux. Sans cette commande, il reprend sa dernière position sur ce client.",
+          "where": "À coller une seule fois dans Baskul, sur ce client : Réglages, Avancé, \"Point d'arrivée du curseur\".",
+          "version": "Il faut une version de Baskul plus récente que la 0.10.0, sur toutes vos machines.",
+          "notInstalled": "Miroar est ouvert depuis un dossier temporaire : placez-le dans Applications, puis rouvrez-le. La commande utilise {path}.",
+          "copy": "Copier"
+        },
         "aliasTitle": "Nom des hôtes pour les commandes",
         "aliasHelp": "Transmis en MIROAR_HOST_ALIAS, si l'outil connaît l'hôte sous un autre nom (Baskul : le nom de l'hôte affiché dans Baskul). Vide : le nom de l'hôte.",
         "noHosts": "Aucun hôte ajouté.",

@@ -12,6 +12,7 @@ import HRadioButton from "@/components/c/hRadioButton.vue";
 import HRadioGroup from "@/components/c/hRadioGroup.vue";
 import ExpandBlock from "@/components/ExpandBlock.vue";
 import HorizonSteps from "@/components/scene/HorizonSteps.vue";
+import ReturnCommand from "@/components/settings/ReturnCommand.vue";
 import TriggerPreview from "@/components/settings/TriggerPreview.vue";
 import SettingRow from "@/components/SettingRow.vue";
 import { useLoader } from "@/composables/useLoader";
@@ -123,6 +124,7 @@ function saveActionName(host: HostEntry, name: string) {
         </expand-block>
       </div>
     </h-card>
+    <return-command />
     <h-card size="small">
       <h-collapse>
         <h-collapse-item name="aliases" :title="t('settings.actions.aliasTitle')">

@@ -10,6 +10,8 @@ export interface AppInfo {
   capabilities: DecoderCapabilities;
   defaultSettings: StreamSettings;
   logDir: string | null;
+  /** Missing when the app runs from a temporary folder */
+  executable: string | null;
   /** The system draws its own material behind the transparent parts of the page */
   hasBackdrop: boolean;
   /** Otherwise the page keeps room for the window's buttons and moves the window */

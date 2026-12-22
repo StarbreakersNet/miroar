@@ -164,6 +164,14 @@
         },
         "fillForBaskul": "Fill in for Baskul",
         "baskulNotFound": "Baskul was not found on this client. The commands use {path}: change this path if it is elsewhere.",
+        "back": {
+          "title": "Coming back from the host, with Baskul",
+          "help": "When you come back from the host with the shortcut of Baskul, the tool that shares the keyboard and mouse, the cursor reappears at the same point of the picture, in the stream window. Without this command, it goes back to its last position on this client.",
+          "where": "Paste it once in Baskul, on this client: Settings, Advanced, \"Pointer arrival point\".",
+          "version": "It takes a version of Baskul later than 0.10.0, on all your machines.",
+          "notInstalled": "Miroar is running from a temporary folder: move it to Applications, then open it again. The command uses {path}.",
+          "copy": "Copy"
+        },
         "aliasTitle": "Host names for the commands",
         "aliasHelp": "Given as MIROAR_HOST_ALIAS, when the tool knows the host by another name (Baskul: the host's name shown in Baskul). Empty: the host's name.",
         "noHosts": "No host added.",

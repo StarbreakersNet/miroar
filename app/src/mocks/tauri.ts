@@ -66,6 +66,7 @@ const APP_INFO: AppInfo = {
     },
   },
   logDir: "~/Library/Logs/Miroar",
+  executable: "/Applications/Miroar.app/Contents/MacOS/miroar",
   hasBackdrop: false,
   hasTitleBar: true,
 };

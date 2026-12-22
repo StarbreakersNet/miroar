@@ -53,6 +53,7 @@ const FADE_S: f64 = 0.15;
 const DAWN_LIGHT: u32 = 0xF9A8D4;
 const TAKE_SYMBOL: &str = "cursorarrow.rays";
 const CROP_SYMBOL: &str = "rectangle.arrowtriangle.2.inward";
+const DESKTOP_SYMBOL: &str = "square.on.square.dashed";
 const TOGGLED_ALPHA: CGFloat = 0.22;
 
 /// What a control of the menu asks for: its tag.
@@ -76,10 +77,11 @@ pub enum MenuCommand {
     TakeControl,
     ToggleCrop,
     ToggleAutoCrop,
+    ToggleDesktop,
 }
 
 impl MenuCommand {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::Close,
         Self::Minimize,
         Self::ToggleFullscreen,
@@ -98,6 +100,7 @@ impl MenuCommand {
         Self::TakeControl,
         Self::ToggleCrop,
         Self::ToggleAutoCrop,
+        Self::ToggleDesktop,
     ];
 
     fn tag(self) -> NSInteger {
@@ -109,6 +112,17 @@ impl MenuCommand {
         let index = usize::try_from(tag).ok()?.checked_sub(1)?;
         Self::ALL.get(index).copied()
     }
+}
+
+/// The button that hides the host's desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopButton {
+    /// Not now: no stream yet, or fullscreen.
+    Off,
+    NeedsUpdate,
+    On {
+        is_hidden: bool,
+    },
 }
 
 pub type CommandHandler = Rc<dyn Fn(MenuCommand)>;
@@ -383,6 +397,9 @@ pub struct Menu {
     lights_divider: Retained<NSView>,
     stats: Retained<NSButton>,
     crop: Retained<NSButton>,
+    desktop: Retained<NSButton>,
+    /// The window has no title bar meanwhile.
+    is_desktop_hidden: Cell<bool>,
     mute: Retained<NSButton>,
     slider: Retained<NSSlider>,
     volume_label: Retained<NSTextField>,
@@ -414,6 +431,8 @@ impl Menu {
         let stats = icon_button(mtm, &target, "chart.bar.xaxis", &texts.stats, MenuCommand::ToggleStats);
         let crop = icon_button(mtm, &target, CROP_SYMBOL, &texts.crop, MenuCommand::ToggleCrop);
         crop.setEnabled(false);
+        let desktop = icon_button(mtm, &target, DESKTOP_SYMBOL, &texts.hide_desktop, MenuCommand::ToggleDesktop);
+        desktop.setEnabled(false);
         let mute = icon_button(mtm, &target, "speaker.wave.2.fill", &texts.mute, MenuCommand::ToggleMute);
         let slider = volume_slider(mtm, &target, options, &texts.volume);
         let volume_label = label(mtm, "", DETAIL_SIZE, &NSColor::secondaryLabelColor());
@@ -424,13 +443,14 @@ impl Menu {
         let stop = stop_button(mtm, &target, &texts.stop);
         let more = icon_button(mtm, &target, "ellipsis", &texts.more, MenuCommand::More);
 
-        let views: [&NSView; 15] = [
+        let views: [&NSView; 16] = [
             &lights,
             &lights_divider,
             &handle,
             &divider(mtm),
             &stats,
             &crop,
+            &desktop,
             &mute,
             &slider,
             &volume_label,
@@ -473,6 +493,8 @@ impl Menu {
             lights_divider,
             stats,
             crop,
+            desktop,
+            is_desktop_hidden: Cell::new(false),
             mute,
             slider,
             volume_label,
@@ -512,7 +534,7 @@ impl Menu {
     }
 
     pub fn show_options(&self, options: &WindowOptions) {
-        let has_lights = options.mode != WindowMode::Windowed;
+        let has_lights = options.mode != WindowMode::Windowed || self.is_desktop_hidden.get();
         self.lights.setHidden(!has_lights);
         self.lights_divider.setHidden(!has_lights);
         set_toggled(&self.stats, options.show_stats);
@@ -536,6 +558,32 @@ impl Menu {
         self.crop.setToolTip(Some(&NSString::from_str(tip)));
         self.crop.setEnabled(can_crop);
         set_toggled(&self.crop, is_cropped);
+    }
+
+    /// [`Self::show_options`] follows, for the window's lights.
+    pub fn show_desktop(&self, button: DesktopButton) {
+        let is_hidden = button == DesktopButton::On { is_hidden: true };
+        let tip = match button {
+            DesktopButton::NeedsUpdate => &self.texts.hide_desktop_needs_update,
+            _ if is_hidden => &self.texts.show_desktop,
+            _ => &self.texts.hide_desktop,
+        };
+        self.is_desktop_hidden.set(is_hidden);
+        self.desktop.setToolTip(Some(&NSString::from_str(tip)));
+        self.desktop.setEnabled(matches!(button, DesktopButton::On { .. }));
+        set_toggled(&self.desktop, is_hidden);
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.zone.ivars().is_shown.get()
+    }
+
+    pub fn show(&self) {
+        self.zone.show();
+    }
+
+    pub fn hide_later(&self) {
+        self.zone.hide_later();
     }
 
     /// `None` until the stream has a latency to show.

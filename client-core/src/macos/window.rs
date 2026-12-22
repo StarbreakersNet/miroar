@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use miroar_protocol::crop::{self, Crop, CropRequest};
+use miroar_protocol::layout::HostWindow;
 use miroar_protocol::video::Resolution;
 use objc2::rc::{Retained, Weak as ObjcWeak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
@@ -34,6 +35,7 @@ use objc2_foundation::{
 use objc2_quartz_core::CAMetalLayer;
 
 use super::audio;
+use super::desktop::Desktop;
 use super::loader::Loader;
 use super::main_thread::OnMain;
 use super::menu::{Menu, MenuCommand};
@@ -70,7 +72,7 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "MiroarStreamWindow"]
     #[ivars = NativeIvars]
-    struct NativeWindow;
+    pub struct NativeWindow;
 
     impl NativeWindow {
         #[unsafe(method(canBecomeKeyWindow))]
@@ -145,7 +147,7 @@ impl NativeWindow {
             Some(unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(CURSOR_HIDE_DELAY_S, false, &block) });
     }
 
-    fn stop_cursor_timer(&self) {
+    pub fn stop_cursor_timer(&self) {
         if let Some(timer) = self.ivars().cursor_timer.borrow_mut().take() {
             timer.invalidate();
         }
@@ -157,7 +159,6 @@ type Observer = Retained<ProtocolObject<dyn NSObjectProtocol>>;
 pub struct StreamWindow {
     window: Retained<NativeWindow>,
     controls: Rc<Controls>,
-    notice: Rc<Notice>,
     /// The size the window was opened for, until the stream's is known.
     size: Cell<Resolution>,
     surface: Retained<StreamSurface>,
@@ -211,7 +212,7 @@ impl StreamWindow {
             restore_frame(&window, name, options.scaling, size);
         }
         let controls = Controls::new(mtm, &window, &view, &stage, info, stats, on_action.clone());
-        let notice = Rc::new(Notice::new(mtm, &view));
+        let notice = controls.notice.clone();
         let content_size = window.contentRectForFrameRect(window.frame()).size;
         loader.layout(content_size);
         controls.menu.layout(content_size);
@@ -260,7 +261,6 @@ impl StreamWindow {
         Ok(Self {
             window,
             controls,
-            notice,
             size: Cell::new(size),
             surface: video,
             stage,
@@ -316,7 +316,7 @@ impl StreamWindow {
     }
 
     pub fn show_notice(&self, text: &str) {
-        self.notice.show(text);
+        self.controls.notice.show_warning(text);
     }
 
     /// See [`StreamView::screen_point`](crate::platform::StreamView::screen_point).
@@ -345,8 +345,18 @@ impl StreamWindow {
         self.controls.show_crop(crop);
     }
 
+    pub fn allow_hiding_desktop(&self, is_allowed: bool) {
+        self.controls.desktop.allow(is_allowed);
+        self.controls.follow_desktop();
+    }
+
+    pub fn show_host_windows(&self, windows: Option<Vec<HostWindow>>) {
+        self.controls.desktop.show_windows(windows);
+    }
+
     pub fn close(&self) {
         self.is_closing.set(true);
+        self.controls.desktop.stop();
         self.stage.widen_for_good();
         self.window.stop_cursor_timer();
         self.window.close();
@@ -620,7 +630,9 @@ struct Controls {
     /// The mode fullscreen goes back to.
     windowed_mode: Cell<WindowMode>,
     stats: StatsView,
-    menu: Menu,
+    menu: Rc<Menu>,
+    notice: Rc<Notice>,
+    desktop: Rc<Desktop>,
     /// The stream's place when the window opened, where "Reset position" puts it back.
     opening: Cell<NSRect>,
     /// The stream shows: the progress is gone.
@@ -650,20 +662,19 @@ impl Controls {
                     controls.run(command);
                 }
             });
+            let texts = &info.texts.menu;
+            let can_take_control = info.take_control.is_some();
+            let menu = Rc::new(Menu::new(mtm, content, &info.host_name, texts, &options, can_take_control, handler));
+            let notice = Rc::new(Notice::new(mtm, content));
+            let desktop = Desktop::new(window, stage, &menu, &notice, &texts.no_host_window, on_action.clone());
             Self {
                 window: window.clone(),
                 options: stage.options().clone(),
                 windowed_mode: Cell::new(windowed_mode),
                 stats,
-                menu: Menu::new(
-                    mtm,
-                    content,
-                    &info.host_name,
-                    &info.texts.menu,
-                    &options,
-                    info.take_control.is_some(),
-                    handler,
-                ),
+                menu,
+                notice,
+                desktop,
                 opening: Cell::new(window.contentRectForFrameRect(window.frame())),
                 is_playing: Cell::new(false),
                 stage: stage.clone(),
@@ -710,6 +721,10 @@ impl Controls {
                 self.change(options, true);
                 self.ask_crop(None);
             }
+            MenuCommand::ToggleDesktop => {
+                options.hides_desktop = !options.hides_desktop;
+                self.change(options, true);
+            }
             MenuCommand::ResetPosition => self.reset_position(),
             MenuCommand::Reconnect => (self.on_action)(ViewAction::Reconnect),
             MenuCommand::More => self.menu.pop_more(&options),
@@ -740,7 +755,14 @@ impl Controls {
 
     fn uncover(&self) {
         self.stage.uncover();
+        self.follow_desktop();
         self.follow_crop();
+    }
+
+    fn follow_desktop(&self) {
+        let options = self.options.get();
+        self.desktop.follow(&options);
+        self.menu.show_options(&options);
     }
 
     fn follow_crop(&self) {
@@ -760,7 +782,7 @@ impl Controls {
     fn change(&self, options: WindowOptions, is_final: bool) {
         self.options.set(options);
         audio::set_gain(options.gain());
-        self.menu.show_options(&options);
+        self.follow_desktop();
         self.stats.show_options(&options);
         if is_final {
             (self.on_action)(ViewAction::Changed(options));
@@ -784,6 +806,7 @@ impl Controls {
         } else if mode != current {
             self.apply_style(mode);
             self.change(WindowOptions { mode, ..self.options.get() }, true);
+            self.stage.dress();
         }
     }
 
@@ -810,7 +833,6 @@ impl Controls {
         window.setStyleMask(style_mask(mode));
         let frame = window.frameRectForContentRect(content);
         window.setFrame_display(window.constrainFrameRect_toScreen(frame, window.screen().as_deref()), true);
-        window.setHasShadow(has_shadow(mode, &self.options.get()));
     }
 
     fn reset_position(&self) {

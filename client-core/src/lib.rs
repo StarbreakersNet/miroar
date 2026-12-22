@@ -11,6 +11,7 @@ pub mod annexb;
 pub mod apps;
 pub mod capabilities;
 pub mod clock;
+pub mod curtain;
 pub mod discovery;
 pub mod hosts;
 pub mod jitter;
@@ -18,6 +19,7 @@ pub mod local_api;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod network;
+pub mod pass_through;
 pub mod placement;
 pub mod platform;
 pub mod receive_drops;

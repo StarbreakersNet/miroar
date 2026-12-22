@@ -72,6 +72,10 @@ impl StreamView for MacView {
         OnMain::run_later(&self.window, move |window| window.show_crop(crop));
     }
 
+    fn allow_hiding_desktop(&self, is_allowed: bool) {
+        OnMain::run_later(&self.window, move |window| window.allow_hiding_desktop(is_allowed));
+    }
+
     fn screen_point(&self, point: Point) -> Option<ScreenPoint> {
         let (reply, answer) = mpsc::sync_channel(1);
         OnMain::run_later(&self.window, move |window| {

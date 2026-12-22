@@ -13,14 +13,16 @@ use std::time::{Duration, Instant};
 
 use dispatch2::run_on_main;
 use miroar_protocol::fec::CompleteFrame;
+use miroar_protocol::layout::{HostWindow, Layout};
 use miroar_protocol::video::{SourceColor, VideoFormat};
 use objc2::rc::Retained;
 use objc2_quartz_core::CAMetalLayer;
 
 use super::decoder::{DecodeCounts, Decoder};
-use super::frame::FrameSlot;
+use super::frame::{FrameContext, FrameSlot};
 use super::main_thread::OnMain;
-use super::render::{Device, Output, Renderer, ScreenTimes};
+use super::render::{Device, Look, Output, Renderer, ScreenTimes};
+use super::stage::is_motion_reduced;
 use super::window::StreamWindow;
 use crate::platform::{self, ConnectStep, FrameTimes, OutputCounts, OutputError, VideoOutput, WindowOptions};
 use crate::stats::{Quality, StreamFormat, StreamStats};
@@ -49,6 +51,8 @@ pub struct MacVideo {
     screen_times: Arc<ScreenTimes>,
     display_hz: Option<u32>,
     progress: Progress,
+    /// Those the window knows, to tell which part of it takes the pointer.
+    windows: Option<Vec<HostWindow>>,
 }
 
 /// What the window waits for before leaving its progress for the stream.
@@ -75,13 +79,18 @@ impl MacVideo {
             let (window, device) = (window.clone(), device.clone());
             run_on_main(move |mtm| {
                 let window = window.get(mtm);
-                Attached { layer: window.attach(output, &device), display_hz: window.display_hz }
+                Attached {
+                    layer: window.attach(output, &device),
+                    display_hz: window.display_hz,
+                    is_motion_reduced: is_motion_reduced(),
+                }
             })
         };
         let presented = Arc::new(AtomicU64::new(0));
         let screen_times = Arc::new(ScreenTimes::default());
         let display_hz = attached.display_hz;
-        let renderer = Renderer::new(device, attached.layer, output, presented.clone(), screen_times.clone())?;
+        let look = Look { has_shadows: options.has_outline, is_motion_reduced: attached.is_motion_reduced };
+        let renderer = Renderer::new(device, attached.layer, output, look, presented.clone(), screen_times.clone())?;
         let slot = Arc::new(FrameSlot::default());
         let render_slot = slot.clone();
         let renderer = thread::Builder::new()
@@ -109,7 +118,17 @@ impl MacVideo {
             screen_times,
             display_hz,
             progress: Progress { is_shown: true, ..Progress::default() },
+            windows: None,
         })
+    }
+
+    fn follow_windows(&mut self, layout: Option<&Layout>) {
+        let windows = layout.map(|layout| &layout.windows);
+        if windows != self.windows.as_ref() {
+            self.windows = windows.cloned();
+            let windows = self.windows.clone();
+            OnMain::run_later(&self.window, move |window| window.show_host_windows(windows));
+        }
     }
 
     /// Called with each frame, sound and statistics: the progress leaves once the stream plays.
@@ -147,9 +166,10 @@ impl MacVideo {
 }
 
 impl VideoOutput for MacVideo {
-    fn submit(&mut self, frame: CompleteFrame, times: FrameTimes) -> Result<(), OutputError> {
+    fn submit(&mut self, frame: CompleteFrame, times: FrameTimes, layout: Option<Layout>) -> Result<(), OutputError> {
         self.follow_progress(true);
-        self.decoding.submit(frame, times)
+        self.follow_windows(layout.as_ref());
+        self.decoding.submit(frame, FrameContext { times, layout })
     }
 
     fn take_counts(&mut self) -> Option<OutputCounts> {
@@ -190,7 +210,7 @@ impl Drop for MacVideo {
 
 /// The decoder on its own thread. A failure it meets is reported by the next `submit`.
 struct DecodeThread {
-    frames: Option<SyncSender<(CompleteFrame, FrameTimes)>>,
+    frames: Option<SyncSender<(CompleteFrame, FrameContext)>>,
     needs_keyframe: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
@@ -207,11 +227,11 @@ impl DecodeThread {
         Ok(Self { frames: Some(frames), needs_keyframe, handle: Some(handle) })
     }
 
-    fn submit(&self, frame: CompleteFrame, times: FrameTimes) -> Result<(), OutputError> {
+    fn submit(&self, frame: CompleteFrame, context: FrameContext) -> Result<(), OutputError> {
         let is_keyframe = frame.is_keyframe;
         let has_failed = self.needs_keyframe.swap(false, Ordering::AcqRel) && !is_keyframe;
         let frames = self.frames.as_ref().ok_or_else(|| OutputError::Failed("decoder stopped".to_owned()))?;
-        match frames.try_send((frame, times)) {
+        match frames.try_send((frame, context)) {
             Ok(()) if has_failed => Err(OutputError::NeedKeyframe),
             Ok(()) => Ok(()),
             Err(TrySendError::Full((frame, _))) => {
@@ -233,16 +253,16 @@ impl Drop for DecodeThread {
 }
 
 /// After a failure, frames wait for a keyframe here too: the receive thread hears of it one frame late.
-fn decode_loop(mut decoder: Decoder, queue: &Receiver<(CompleteFrame, FrameTimes)>, needs_keyframe: &AtomicBool) {
+fn decode_loop(mut decoder: Decoder, queue: &Receiver<(CompleteFrame, FrameContext)>, needs_keyframe: &AtomicBool) {
     platform::raise_thread_priority();
     let mut is_waiting_keyframe = false;
     let mut slow_calls = SlowCalls::new(Instant::now());
-    for (frame, times) in queue {
+    for (frame, context) in queue {
         if is_waiting_keyframe && !frame.is_keyframe {
             continue;
         }
         let start = Instant::now();
-        let result = decoder.decode(&frame, times);
+        let result = decoder.decode(&frame, context);
         slow_calls.record(start, Instant::now());
         is_waiting_keyframe = false;
         match result {
@@ -292,6 +312,7 @@ impl SlowCalls {
 struct Attached {
     layer: Retained<CAMetalLayer>,
     display_hz: Option<u32>,
+    is_motion_reduced: bool,
 }
 
 // SAFETY: the layer, configured on the main thread, is then only used by the render thread (see

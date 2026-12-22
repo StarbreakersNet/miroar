@@ -48,9 +48,6 @@ const TOOLTIP_CLASS: &str = "tooltips_class32";
 /// What Windows 11 rounds, at 100 %.
 const WINDOW_RADIUS: u32 = 8;
 const TOOLTIP_RADIUS: u32 = 4;
-/// Taken off a window on top of its border: the desktop also bleeds into the pixel next to it when
-/// the picture is encoded.
-const BLEED: i32 = 1;
 const DEFAULT_DPI: u32 = 96;
 
 #[derive(Default)]
@@ -295,9 +292,8 @@ impl WindowReader {
         // SAFETY: no pointer involved; 0 for a window closed meanwhile.
         let dpi = unsafe { GetDpiForWindow(window) }.max(DEFAULT_DPI);
         let radius = if self.has_rounded_corners { radius * dpi / DEFAULT_DPI } else { 0 };
-        let has_border = has_frame || radius > 0;
-        let inside =
-            bounds.inside(if has_border { border.map_or(1, |border| border.clamp(1, 4) as i32) + BLEED } else { 0 });
+        let border = if has_frame || radius > 0 { border.map_or(1, |border| border.clamp(1, 4) as i32) } else { 0 };
+        let inside = bounds.inside(border);
         DesktopWindow { bounds: if inside.is_empty() { bounds } else { inside }, radius }
     }
 }

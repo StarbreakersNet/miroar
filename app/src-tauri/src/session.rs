@@ -13,11 +13,12 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
+use miroar_client_core::actions::Point;
 use miroar_client_core::hosts;
 use miroar_client_core::network;
 use miroar_client_core::platform::{
-    ConnectStep, LoaderInfo, LoaderTexts, MenuTexts, OutputError, Platform, StreamView, VideoOutput, ViewAction,
-    ViewHandler, WindowMode, WindowOptions,
+    ConnectStep, LoaderInfo, LoaderTexts, MenuTexts, OutputError, Platform, ScreenPoint, StreamView, VideoOutput,
+    ViewAction, ViewHandler, WindowMode, WindowOptions,
 };
 use miroar_client_core::protocol::control::HostUpdate;
 use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
@@ -389,6 +390,10 @@ impl StreamView for LateView {
         if let Some(view) = self.opened.get() {
             view.show_notice(text);
         }
+    }
+
+    fn screen_point(&self, point: Point) -> Option<ScreenPoint> {
+        self.opened.get()?.screen_point(point)
     }
 }
 

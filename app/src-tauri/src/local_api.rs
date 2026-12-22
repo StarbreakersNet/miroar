@@ -6,8 +6,11 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use miroar_client_core::actions::Point;
 use miroar_client_core::hosts::{self, FoundHost, LookupError};
-use miroar_client_core::local_api::{self, HostLine, LocalApi, Reply, Request, Status, WatchRequest, WatchedHost};
+use miroar_client_core::local_api::{
+    self, HostLine, LocalApi, LocateRequest, Reply, Request, Status, WatchRequest, WatchedHost,
+};
 use miroar_client_core::store::HostEntry;
 use tauri::{AppHandle, Manager};
 
@@ -45,6 +48,7 @@ fn answer(app: &AppHandle, request: Request) -> Reply {
     log::info!("Command from another app: {request:?}");
     let reply = match request {
         Request::Watch(watch) => watch_host(app, &watch),
+        Request::Locate(request) => return locate(app, &request),
         Request::Stop => {
             session::stop(app);
             Ok(Reply::Done)
@@ -70,6 +74,36 @@ fn watch_host(app: &AppHandle, watch: &WatchRequest) -> Result<Reply, String> {
     }
     let options = WatchOptions { display, window: watch.window };
     session::watch(app, address, &options).map(|_| Reply::Done).map_err(|error| error.message().to_owned())
+}
+
+/// Having no answer is ordinary: the tool asks each time it comes back, stream or not.
+fn locate(app: &AppHandle, request: &LocateRequest) -> Reply {
+    find_point(app, request).unwrap_or_else(|message| {
+        log::debug!("No point to give: {message}");
+        Reply::Failed { message }
+    })
+}
+
+fn find_point(app: &AppHandle, request: &LocateRequest) -> Result<Reply, String> {
+    let info = session::watched(app).ok_or("no host is watched")?;
+    let host = saved_host(app, info.address);
+    if let Some(query) = &request.host
+        && !host.as_ref().is_some_and(|host| hosts::is_named(query, host))
+    {
+        return Err(format!("the watched host is not {query:?}"));
+    }
+    if let (Some(query), Some(watched)) = (&request.display, &info.display) {
+        let displays = host.map(|host| host.displays).unwrap_or_default();
+        let id = hosts::find_display(query, &displays).map_or(query, |display| &display.id);
+        if id != watched {
+            return Err(format!("display {query:?} is not the one watched"));
+        }
+    }
+    let view = session::stream_view(app).ok_or("no host is watched")?;
+    let point = view
+        .screen_point(Point { x: request.x, y: request.y })
+        .ok_or("this point of the stream is not visible on this client")?;
+    Ok(Reply::Point { x: point.at.x, y: point.at.y, display: point.display })
 }
 
 /// An announced host not saved yet is saved, as the window's "Add" button does.

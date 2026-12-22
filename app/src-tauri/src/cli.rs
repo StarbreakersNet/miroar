@@ -1,5 +1,5 @@
-//! Command line, for other apps (Shortcuts, Keyboard Maestro, Raycast, scripts). `watch`, `stop`,
-//! `status` and `hosts` go to the running app through `local_api`; `watch` starts the app first if
+//! Command line, for other apps (Shortcuts, Keyboard Maestro, Raycast, scripts). `watch`, `locate`,
+//! `stop`, `status` and `hosts` go to the running app through `local_api`; `watch` starts the app first if
 //! needed. Exit code 0 on success, 1 otherwise, with the reason on the error output.
 
 use std::ffi::OsString;
@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use miroar_client_core::local_api::{self, CallError, HostLine, Reply, Request, Status, WatchRequest};
+use miroar_client_core::local_api::{self, CallError, HostLine, LocateRequest, Reply, Request, Status, WatchRequest};
 use miroar_client_core::platform::WindowMode;
 use miroar_client_core::store::ClientStore;
 
@@ -28,6 +28,7 @@ const START_POLL: Duration = Duration::from_millis(250);
 const HELP: &str = "\
 Usage: miroar [--hidden]
        miroar watch HOST [--display DISPLAY] [--window MODE]
+       miroar locate HOST --at X,Y [--display DISPLAY]
        miroar stop
        miroar status
        miroar hosts
@@ -37,6 +38,12 @@ Usage: miroar [--hidden]
   --display DISPLAY  host display to watch, this time only: its number in the app's list,
                      its name or its id
   --window MODE      stream window, this time only: windowed, borderless or fullscreen
+  locate HOST        where a point of the watched host's display is on this client's screen, for
+                     a tool that places the cursor there. Prints one line, \"X,Y DISPLAY\": the
+                     position on the client's display, from 0 to 1 from its top left corner,
+                     then this display's number. Fails when that point is not visible
+  --at X,Y           the point on the host's display, from 0 to 1 from its top left corner
+                     An empty HOST or DISPLAY means the watched one
   stop               stop watching
   status             what is watched, one item per line
   hosts              saved hosts and those announced on the local network, one per line:
@@ -89,12 +96,18 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
     let (mut is_hidden, mut has_watch_options) = (false, false);
     let mut resume = None;
     let mut unknown = None;
+    let (mut locate_host, mut at) = (String::new(), None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "watch" => {
                 watch.host = args.next().ok_or("watch needs a host: its name, its address or its id")?;
                 command = Some(Request::Watch(WatchRequest::default()));
             }
+            "locate" => {
+                locate_host = args.next().ok_or("locate needs a host: its name, its address or its id")?;
+                command = Some(Request::Locate(LocateRequest { host: None, display: None, x: 0.0, y: 0.0 }));
+            }
+            "--at" => at = Some(parse_position(&args.next().unwrap_or_default())?),
             "stop" => command = Some(Request::Stop),
             "status" => command = Some(Request::Status),
             "hosts" => command = Some(Request::Hosts),
@@ -131,12 +144,19 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
         return Err(format!("unknown argument {arg:?}"));
     }
     match command {
+        Some(Request::Locate(_)) if watch.window.is_some() => Err("--window goes with watch".to_owned()),
+        Some(Request::Locate(_)) => {
+            let (x, y) = at.ok_or("locate needs --at X,Y")?;
+            let host = given(locate_host);
+            Ok(Parsed::Command(Request::Locate(LocateRequest { host, display: watch.display.and_then(given), x, y })))
+        }
+        _ if at.is_some() => Err("--at goes with locate".to_owned()),
         Some(Request::Watch(_)) => Ok(Parsed::Command(Request::Watch(watch))),
         None if resume.is_some() => {
             let resume = resume.map(|host| WatchRequest { host, ..watch });
             Ok(Parsed::App { is_hidden, resume })
         }
-        _ if has_watch_options => Err("--display and --window go with watch".to_owned()),
+        _ if has_watch_options => Err("--display and --window do not go with this command".to_owned()),
         Some(request) => Ok(Parsed::Command(request)),
         None => Ok(Parsed::App { is_hidden, resume: None }),
     }
@@ -152,6 +172,17 @@ pub fn resume_args(address: SocketAddr, display: Option<&str>, window: Option<Wi
         args.extend(["--window".into(), window_name(window).into()]);
     }
     args
+}
+
+fn given(text: String) -> Option<String> {
+    Some(text).filter(|text| !text.trim().is_empty())
+}
+
+fn parse_position(text: &str) -> Result<(f64, f64), String> {
+    let number = |text: &str| text.trim().parse::<f64>().ok().filter(|value| (0.0..=1.0).contains(value));
+    text.split_once(',')
+        .and_then(|(x, y)| Some((number(x)?, number(y)?)))
+        .ok_or_else(|| "--at needs X,Y, two numbers from 0 to 1".to_owned())
 }
 
 fn window_name(mode: WindowMode) -> &'static str {
@@ -177,6 +208,7 @@ fn run(request: &Request) -> i32 {
     };
     let reply = match (local_api::call(&path, request), request) {
         (Err(CallError::NotRunning), Request::Watch(_)) => start_app().and_then(|()| call_when_started(&path, request)),
+        (Err(CallError::NotRunning), Request::Locate(_)) => Err("Miroar is not running".to_owned()),
         (Err(CallError::NotRunning), Request::Stop) => Ok(Reply::Done),
         (Err(CallError::NotRunning), Request::Status) => return print("running: no\nwatching: no\n"),
         (Err(CallError::NotRunning), Request::Hosts) => Ok(Reply::Hosts { hosts: saved_hosts() }),
@@ -185,6 +217,7 @@ fn run(request: &Request) -> i32 {
     };
     match reply {
         Ok(Reply::Done) => 0,
+        Ok(Reply::Point { x, y, display }) => print(&point_text(x, y, &display)),
         Ok(Reply::Status(status)) => print(&status_text(&status)),
         Ok(Reply::Hosts { hosts }) => print(&hosts_text(&hosts)),
         Ok(Reply::Failed { message }) | Err(message) => fail(&message),
@@ -237,6 +270,11 @@ fn saved_hosts() -> Vec<HostLine> {
             is_on_local_network: false,
         })
         .collect()
+}
+
+/// Six decimals: less than a pixel on any display.
+fn point_text(x: f64, y: f64, display: &str) -> String {
+    format!("{x:.6},{y:.6} {display}\n")
 }
 
 fn status_text(status: &Status) -> String {
@@ -331,6 +369,29 @@ mod tests {
             window: Some(WindowMode::Fullscreen),
         }));
         assert_eq!(parse_line("--window fullscreen watch Tower"), Ok(expected));
+    }
+
+    #[test]
+    fn locate_takes_a_point_of_the_host() {
+        let args = |line: &[&str]| parse(line.iter().map(|&arg| arg.to_owned()));
+        let locate = |host: Option<&str>, display: Option<&str>| {
+            let (host, display) = (host.map(str::to_owned), display.map(str::to_owned));
+            Ok(Parsed::Command(Request::Locate(LocateRequest { host, display, x: 0.25, y: 0.6 })))
+        };
+        let given = args(&["locate", "Gaming host", "--at", "0.25,0.6", "--display", r"\\?\DISPLAY#1"]);
+        assert_eq!(given, locate(Some("Gaming host"), Some(r"\\?\DISPLAY#1")));
+        assert_eq!(args(&["locate", "", "--display", "", "--at", "0.25,0.6"]), locate(None, None));
+        for position in ["", ",", "0.5", "0.5,1.2", "NaN,0", "a,b"] {
+            assert!(args(&["locate", "Tower", "--at", position]).is_err(), "{position:?}");
+        }
+        assert!(parse_line("locate Tower").is_err());
+        assert!(parse_line("locate Tower --at 0,0 --window fullscreen").is_err());
+        assert!(parse_line("watch Tower --at 0,0").is_err());
+    }
+
+    #[test]
+    fn a_point_is_one_line_with_its_display() {
+        assert_eq!(point_text(0.25, 2.0 / 3.0, "1"), "0.250000,0.666667 1\n");
     }
 
     #[test]

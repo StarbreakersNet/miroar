@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `miroar locate HOST --at X,Y`: tells a tool that shares the mouse where a point of the watched host is on the client's screen, so that the cursor comes back at the same point of the picture
+
 ## [0.8.1] - 2026-12-22
 
 ### Fixed

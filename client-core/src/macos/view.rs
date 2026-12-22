@@ -1,7 +1,8 @@
 //! The stream window as the session sees it, from the connection's first step to the end of the stream.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use miroar_protocol::video::{SourceColor, VideoFormat};
 
@@ -9,7 +10,11 @@ use super::main_thread::OnMain;
 use super::render::Device;
 use super::video::MacVideo;
 use super::window::StreamWindow;
-use crate::platform::{ConnectStep, OutputError, StreamView, VideoOutput, WindowOptions};
+use crate::actions::Point;
+use crate::platform::{ConnectStep, OutputError, ScreenPoint, StreamView, VideoOutput, WindowOptions};
+
+/// A tool waits for the answer to place the pointer: late, it is useless.
+const SCREEN_POINT_TIMEOUT: Duration = Duration::from_millis(300);
 
 pub struct MacView {
     window: Arc<OnMain<StreamWindow>>,
@@ -60,5 +65,13 @@ impl StreamView for MacView {
     fn show_notice(&self, text: &str) {
         let text = text.to_owned();
         OnMain::run_later(&self.window, move |window| window.show_notice(&text));
+    }
+
+    fn screen_point(&self, point: Point) -> Option<ScreenPoint> {
+        let (reply, answer) = mpsc::sync_channel(1);
+        OnMain::run_later(&self.window, move |window| {
+            let _ = reply.try_send(window.screen_point(point));
+        });
+        answer.recv_timeout(SCREEN_POINT_TIMEOUT).ok().flatten()
     }
 }

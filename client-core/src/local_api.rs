@@ -21,10 +21,14 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// Watching can wait for the PIN typed on the host.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(180);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A tool waits for it to place the pointer.
+const LOCATE_REPLY_TIMEOUT: Duration = Duration::from_secs(1);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "camelCase")]
 pub enum Request {
     Watch(WatchRequest),
+    Locate(LocateRequest),
     Stop,
     Status,
     Hosts,
@@ -41,13 +45,36 @@ pub struct WatchRequest {
     pub window: Option<WindowMode>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Where a point of the watched host's display is on this client's displays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocateRequest {
+    /// The host's name, the one it has for the commands, its address or its id; `None`: the watched one.
+    pub host: Option<String>,
+    /// The host's display: its number in the app's list, its name or its id; `None`: the watched one.
+    pub display: Option<String>,
+    /// From 0 to 1, from the display's top left corner.
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "reply", rename_all = "camelCase")]
 pub enum Reply {
     Done,
+    /// The answer to [`Request::Locate`]; see [`ScreenPoint`](crate::platform::ScreenPoint).
+    Point {
+        x: f64,
+        y: f64,
+        display: String,
+    },
     Status(Status),
-    Hosts { hosts: Vec<HostLine> },
-    Failed { message: String },
+    Hosts {
+        hosts: Vec<HostLine>,
+    },
+    Failed {
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,7 +221,8 @@ pub fn call(path: &Path, request: &Request) -> Result<Reply, CallError> {
     let file: ApiFile = serde_json::from_str(&file).map_err(|_| CallError::NotRunning)?;
     let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, file.port)).map_err(|_| CallError::NotRunning)?;
     let failed = |error: io::Error| CallError::Failed(error.to_string());
-    stream.set_read_timeout(Some(REPLY_TIMEOUT)).map_err(failed)?;
+    let timeout = if matches!(request, Request::Locate(_)) { LOCATE_REPLY_TIMEOUT } else { REPLY_TIMEOUT };
+    stream.set_read_timeout(Some(timeout)).map_err(failed)?;
     let mut line = serde_json::to_string(&Envelope { token: file.token, request: request.clone() })
         .map_err(|error| CallError::Failed(error.to_string()))?;
     line.push('\n');

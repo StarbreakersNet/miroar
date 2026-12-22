@@ -164,11 +164,13 @@ Raccourcis, Keyboard Maestro, Raycast ou un script peuvent lancer le visionnage 
 | `miroar watch Tour` | Regarde l'hôte nommé « Tour » (le nom affiché dans l'app, majuscules indifférentes), comme **Regarder**. Son adresse (`192.168.1.20`) ou son identifiant marchent aussi |
 | `miroar watch Tour --window borderless` | Pareil, avec la fenêtre du flux `windowed` (avec barre de titre), `borderless` (sans barre de titre) ou `fullscreen` (plein écran), cette fois seulement |
 | `miroar watch Tour --display 2` | Pareil, sur l'écran n° 2 de l'hôte (son numéro dans le menu **Écran**), ou `--display "Odyssey Ark"` par son nom, cette fois seulement |
+| `miroar locate Tour --at 0.25,0.6` | Où se trouve ce point de l'hôte regardé sur l'écran du client (voir ci-dessous) |
 | `miroar stop` | Arrête le visionnage |
 | `miroar status` | Ce qui est regardé, une information par ligne (`running`, `watching`, `host`, `address`, `display`, `connecting`) |
 | `miroar hosts` | Les hôtes enregistrés et ceux annoncés sur le réseau local, un par ligne : nom, adresse, `paired` (appairé), `unpaired` (pas appairé) ou `unsaved` (pas ajouté), `announced` (annoncé) ou `-` |
 
 - `watch` lance Miroar s'il le faut (sans sa fenêtre) et attend que le flux s'affiche. Un hôte annoncé sur le réseau local mais pas encore ajouté est ajouté. Un hôte pas encore appairé affiche d'abord la fenêtre d'appairage.
+- `locate` sert à un outil qui partage la souris : au retour de l'hôte, il peut remettre le curseur au même point de l'image. `--at` prend un point de l'écran de l'hôte, de 0 à 1 depuis le coin haut gauche, et `--display` dit de quel écran il s'agit. L'hôte peut être désigné par son nom pour les commandes (voir [Contrôle](#contrôle)) ; un hôte ou un écran vide désigne celui qui est regardé. La réponse tient en une ligne, `X,Y ÉCRAN` : la position sur l'écran du client, comptée de la même façon, puis le numéro de cet écran. Sans réponse, le code de sortie vaut 1 : rien n'est regardé, autre hôte ou autre écran, fenêtre du flux fermée, réduite ou recouverte, ou point coupé de l'image. Miroar ne déplace jamais le curseur lui-même.
 - Quand une commande échoue (hôte inconnu, injoignable…), la raison s'écrit sur la sortie d'erreur et le code de sortie vaut 1 ; sinon il vaut 0. Les commandes et leurs réponses sont en anglais.
 - `miroar --help` liste les commandes. Seul l'utilisateur qui lance Miroar peut lui envoyer des commandes.
 

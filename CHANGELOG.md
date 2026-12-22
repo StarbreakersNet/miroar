@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-22
+
+### Added
+
+- In Settings > Control, a command ready to copy into Baskul: when you come back from the host, the cursor reappears at the same point of the picture. It takes a version of Baskul later than 0.10.0 on all your machines
+
 ## [0.8.1] - 2026-12-22
 
 ### Added

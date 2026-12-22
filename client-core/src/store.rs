@@ -83,7 +83,6 @@ impl Default for StreamSettings {
     }
 }
 
-/// A host, as the app shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostEntry {

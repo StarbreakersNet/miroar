@@ -40,13 +40,11 @@ pub trait FrameEncoder: Send {
     fn last_qp(&self) -> Option<u32>;
 }
 
-/// An encoder ready to stream, and the sampling it accepted.
 pub struct OpenedEncoder {
     pub encoder: Box<dyn FrameEncoder>,
     pub sampling: Sampling,
 }
 
-/// What every encoder needs to open, whatever the GPU.
 pub struct EncodeTarget<'a> {
     pub gpu: &'a Gpu,
     /// The desktop's size; `width` and `height` are the stream's, at most as large.

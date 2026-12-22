@@ -67,7 +67,6 @@ export const clientCore = {
     listen<HostUpdate>("session-host-update", event => handler(event.payload)),
   listenReconnecting: (handler: (reconnecting: Reconnecting | null) => void) =>
     listen<Reconnecting | null>("session-reconnecting", event => handler(event.payload)),
-  // Host mode
   hostStatus: () => invoke<HostStatus>("host_status"),
   hostSettings: () => invoke<HostSettings>("host_settings"),
   hostDefaultSettings: () => invoke<HostSettings>("host_default_settings"),

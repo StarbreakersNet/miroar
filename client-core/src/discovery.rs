@@ -19,7 +19,6 @@ pub struct DiscoveredHost {
     pub server_id: String,
     pub name: String,
     pub address: SocketAddr,
-    /// Host version, for display.
     pub version: String,
     /// Same protocol as this client: otherwise the host refuses the connection.
     pub is_compatible: bool,

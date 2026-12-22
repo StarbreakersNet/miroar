@@ -147,7 +147,6 @@ pub async fn disconnect(app: AppHandle) {
     .await;
 }
 
-/// The stream window's texts, in the language of the main window.
 #[tauri::command]
 pub fn set_stream_texts(texts: LoaderTexts, active: State<'_, ActiveSession>) {
     *lock(&active.texts) = texts;
@@ -424,7 +423,6 @@ pub fn cancel_pin(app: &AppHandle) {
     }
 }
 
-/// The stream window's menu texts, in the language of the main window.
 pub fn menu_texts(app: &AppHandle) -> MenuTexts {
     lock(&app.state::<ActiveSession>().texts).menu.clone()
 }
@@ -437,17 +435,14 @@ pub fn connecting(app: &AppHandle) -> Option<SocketAddr> {
     *lock(&app.state::<ActiveSession>().connecting)
 }
 
-/// The current session, to read its host's logs.
 pub fn current(app: &AppHandle) -> Option<Arc<Session>> {
     lock(&app.state::<ActiveSession>().current).as_ref().map(|current| current.session.clone())
 }
 
-/// The window of the stream being watched.
 pub fn stream_view(app: &AppHandle) -> Option<Arc<dyn StreamView>> {
     lock(&app.state::<ActiveSession>().current).as_ref().map(|current| current.view.clone())
 }
 
-/// The current session with its id, which tells sessions apart.
 pub fn current_with_id(app: &AppHandle) -> Option<(u64, Arc<Session>)> {
     lock(&app.state::<ActiveSession>().current).as_ref().map(|current| (current.id, current.session.clone()))
 }

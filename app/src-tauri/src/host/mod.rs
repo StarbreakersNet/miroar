@@ -95,7 +95,6 @@ impl HostState {
         }
     }
 
-    /// The host's log, for the Logs page.
     pub fn read_logs(&self, query: LogQuery) -> Result<LogPage, CommandError> {
         match &self.control {
             Control::Local(_) => Ok(miroar_logging::read(&query, LOCAL_LOG_PAGE)),
@@ -119,7 +118,6 @@ impl HostState {
         })
     }
 
-    /// Where the Logs page says the files are.
     pub fn log_dir(&self) -> Option<PathBuf> {
         match &self.control {
             Control::Local(_) => miroar_logging::dir(),
@@ -408,7 +406,6 @@ pub fn host_status(host: State<'_, HostState>) -> Value {
     }
 }
 
-/// The pairing code a client waits for, if any.
 #[tauri::command]
 pub fn host_pin(host: State<'_, HostState>) -> Option<String> {
     if let Some(Ok(Reply::Pin { pin })) = host.agent().map(|link| link.call(&Request::Pin)) {

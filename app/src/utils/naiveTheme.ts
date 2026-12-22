@@ -98,7 +98,6 @@ const DARK: GlobalThemeOverrides["common"] = {
   scrollbarColorHover: "rgba(243, 236, 240, 0.34)",
 };
 
-/** Panel radius: cards */
 export const PANEL_RADIUS = "16px";
 
 const COMPONENTS: GlobalThemeOverrides = {

@@ -49,7 +49,6 @@ pub fn generate_pin() -> String {
     }
 }
 
-/// Why the server refuses to start a pairing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PairingRefusal {
     InProgress,

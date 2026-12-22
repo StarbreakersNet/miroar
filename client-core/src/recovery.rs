@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 /// Without the recovery frame after this long, a keyframe is asked for.
 const RECOVERY_TIMEOUT: Duration = Duration::from_millis(100);
 
-/// What to ask the host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
     Keyframe,

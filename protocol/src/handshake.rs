@@ -152,7 +152,6 @@ fn refusal(message: ServerMessage) -> HandshakeError {
     }
 }
 
-/// Paired clients, kept by the server.
 pub trait PairingStore {
     fn secret(&self, client_id: &str) -> Option<Key>;
     fn save(&mut self, client: &Identity, secret: Key);
@@ -256,7 +255,6 @@ fn pair_server<S: Read + Write>(
     Ok(())
 }
 
-/// Announces the error to the client (best effort) and returns it.
 fn refuse<S: Read + Write>(channel: &mut Channel<S>, kind: ErrorKind) -> HandshakeError {
     let _ = channel.send(&ServerMessage::Error { kind });
     HandshakeError::Refused(kind)

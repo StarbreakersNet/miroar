@@ -66,7 +66,6 @@ impl Resolution {
 #[serde(rename_all = "camelCase")]
 pub struct VideoFormat {
     pub resolution: Resolution,
-    /// Frames per second.
     pub fps: u16,
     pub codec: Codec,
     pub chroma: ChromaSampling,
@@ -76,7 +75,6 @@ pub struct VideoFormat {
     pub bitrate_kbps: u32,
 }
 
-/// A display of the host, listed for the client to choose the captured one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostDisplay {
@@ -105,7 +103,6 @@ pub struct SourceColor {
     pub sdr_white_nits: u16,
 }
 
-/// Hardware encoder of the host's GPU.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum EncoderKind {
@@ -139,7 +136,6 @@ impl EncoderKind {
 #[serde(rename_all = "camelCase")]
 pub struct EncoderInfo {
     pub kind: EncoderKind,
-    /// Name of the GPU, as Windows reports it.
     pub gpu: String,
 }
 

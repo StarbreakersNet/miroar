@@ -897,7 +897,6 @@ pub(super) fn semibold() -> NSFontWeight {
     unsafe { NSFontWeightSemibold }
 }
 
-/// Animates `view`'s opacity to `alpha`, then runs `done`.
 pub(super) fn fade(view: &NSView, alpha: CGFloat, done: Option<&block2::DynBlock<dyn Fn()>>) {
     let view = view.retain();
     let changes = RcBlock::new(move |context: NonNull<NSAnimationContext>| {

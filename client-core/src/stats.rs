@@ -199,7 +199,6 @@ fn milliseconds(us: u32) -> f64 {
     f64::from(us) / 1000.0
 }
 
-/// One line of the statistics panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatsRow {
     pub label: String,

@@ -11,11 +11,11 @@ import type { LogSide } from "@/types/Log";
 const appStore = useAppStore();
 const { t } = useI18n();
 
+// The host has only its own logs; a client also reads those of the host it watches
 const side = ref<LogSide>("client");
 </script>
 
 <template>
-  <!-- The host has only its own logs; a client also reads those of the host it watches -->
   <h-card v-if="appStore.isHost" class="logs-view" size="small">
     <log-panel side="host" />
   </h-card>

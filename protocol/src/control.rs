@@ -114,7 +114,6 @@ pub enum ServerMessage {
         audio: Option<AudioFormat>,
         /// Absent when the server cannot read the display state (test pattern).
         color: Option<SourceColor>,
-        /// The host's displays, to choose another one next time.
         displays: Vec<HostDisplay>,
         /// [`HostDisplay::id`] of the captured display.
         display: Option<String>,
@@ -150,7 +149,6 @@ pub enum ServerMessage {
     Unknown,
 }
 
-/// The host's update, as the client shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostUpdate {
@@ -264,7 +262,6 @@ fn write_frame(writer: &mut impl Write, body: &[u8]) -> io::Result<()> {
     writer.flush()
 }
 
-/// Reading half of the channel.
 pub struct ChannelReader<S> {
     stream: S,
     cipher: Option<MessageCipher>,
@@ -280,7 +277,6 @@ impl<S: Read> ChannelReader<S> {
     }
 }
 
-/// Writing half of the channel.
 pub struct ChannelWriter<S> {
     stream: S,
     cipher: Option<MessageCipher>,

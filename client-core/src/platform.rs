@@ -66,7 +66,6 @@ pub const MAX_MIN_LOADER_MS: u16 = 10_000;
 pub struct WindowOptions {
     pub mode: WindowMode,
     pub placement: WindowPlacement,
-    /// Statistics overlaid in a corner of the stream.
     pub show_stats: bool,
     /// Every statistic, by step from host to client, rather than the main ones.
     #[serde(default)]
@@ -77,7 +76,6 @@ pub struct WindowOptions {
     pub hdr_peak_nits: u16,
     #[serde(default)]
     pub scaling: Scaling,
-    /// Above the other apps' windows.
     #[serde(default)]
     pub is_always_on_top: bool,
     /// Stream sound, in % of the host's.
@@ -329,12 +327,10 @@ impl Default for MenuTexts {
     }
 }
 
-/// The statistics panel over the stream: labels and the words of its values.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StatsTexts {
     pub decimal_separator: String,
-    /// Frames per second.
     pub fps: String,
     pub host: String,
     pub link: String,
@@ -460,7 +456,6 @@ pub struct LoaderInfo {
     pub take_control: Option<TakeTrigger>,
 }
 
-/// What the user did in the stream window.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ViewAction {
     /// Closed it: with its button, its close button, its menu's Stop or ⌘W. Not sent when the app closes it.
@@ -475,7 +470,6 @@ pub enum ViewAction {
     TakeControl { trigger: ActionTrigger, point: Option<Point> },
 }
 
-/// A point of one of this client's displays.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScreenPoint {
     /// From 0 to 1, from the display's top left corner.

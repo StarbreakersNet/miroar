@@ -69,7 +69,6 @@ pub struct FecEncoder {
     encoder: Option<ReedSolomonEncoder>,
 }
 
-/// A frame's shards, ready to encrypt and send.
 pub struct EncodedFrame<'a> {
     template: PacketHeader,
     shard_len: usize,
@@ -258,7 +257,6 @@ impl FrameAssembler {
         self.pending.last_key_value().map(|(index, _)| *index).or(self.last_done)
     }
 
-    /// Starts over, for example at the start of a new stream.
     pub fn reset(&mut self) {
         self.pending.clear();
         self.last_done = None;

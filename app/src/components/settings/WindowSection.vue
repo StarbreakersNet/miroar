@@ -8,6 +8,7 @@ import HRadioButton from "@/components/c/hRadioButton.vue";
 import HRadioGroup from "@/components/c/hRadioGroup.vue";
 import HSwitch from "@/components/c/hSwitch.vue";
 import SettingRow from "@/components/SettingRow.vue";
+import DesktopTuningFields from "@/components/settings/DesktopTuningFields.vue";
 import WindowPreview from "@/components/settings/WindowPreview.vue";
 import { MIN_LOADER_MAX_SECONDS } from "@/models/VideoPreset";
 import { useStreamStore } from "@/stores/stream";
@@ -65,11 +66,17 @@ const minLoaderSeconds = computed({
       <setting-row :help="t('settings.hasAutoCropHelp')" :label="t('settings.hasAutoCrop')">
         <h-switch v-model:value="streamStore.settings.window.hasAutoCrop" />
       </setting-row>
-      <setting-row :help="t('settings.hidesDesktopHelp')" :label="t('settings.hidesDesktop')">
+      <setting-row
+        :help="t('settings.hidesDesktopHelp')"
+        :label="t('settings.hidesDesktop')"
+        :tag="t('common.experimental')">
         <h-switch
           v-model:value="streamStore.settings.window.hidesDesktop"
           :disabled="streamStore.settings.window.mode === 'fullscreen'" />
       </setting-row>
+      <desktop-tuning-fields
+        v-model="streamStore.settings.window.desktopTuning"
+        @reset-asked="streamStore.resetDesktopTuning()" />
       <setting-row :help="t('settings.hasOutlineHelp')" :label="t('settings.hasOutline')">
         <h-switch v-model:value="streamStore.settings.window.hasOutline" />
       </setting-row>

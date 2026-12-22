@@ -92,7 +92,7 @@ function fact(key: string, value: number): Fact {
         <dt>{{ t("session.encoder") }}</dt>
         <dd>
           <h-tag v-if="isExperimental(encoder)" :bordered="false" size="small" type="warning">
-            {{ t("session.experimental") }}
+            {{ t("common.experimental") }}
           </h-tag>
           <span class="mono">{{ formatEncoder(encoder) }}</span>
         </dd>

@@ -87,6 +87,23 @@
       "hasAutoCropHelp": "Quand un jeu laisse des bandes noires à gauche et à droite, la fenêtre se resserre autour de lui, puis reprend sa taille dès que quelque chose s'y affiche. Le bouton \"Recadrer\" de la fenêtre du flux marche toujours.",
       "hidesDesktop": "Masquer le bureau de l'hôte",
       "hidesDesktopHelp": "On ne voit que les fenêtres, la barre des tâches, les menus et les notifications de l'hôte : entre eux apparaît ce qui est derrière le flux, et les clics y vont. Sans effet en plein écran.",
+      "desktopTuning": {
+        "title": "Réglages avancés du bureau masqué",
+        "intro": "Pour ajuster à l'œil la découpe des fenêtres : chaque valeur s'applique tout de suite au flux en cours. L'hôte doit être en version 0.10.4 ou plus récente.",
+        "edgeTrim": "Bord des fenêtres",
+        "edgeTrimHelp": "Pixels retirés tout autour, en plus de la bordure de Windows. Augmenter si le fond d'écran se voit au bord, baisser s'il manque un bout des fenêtres.",
+        "cornerRadius": "Arrondi des fenêtres",
+        "cornerRadiusHelp": "Augmenter si le fond d'écran se voit dans les coins. 0 pour des coins carrés, sans ombre.",
+        "panelTrim": "Bord des menus et panneaux",
+        "panelTrimHelp": "La même chose pour le menu Démarrer, les réglages rapides, les notifications, les menus et les infobulles.",
+        "panelRadius": "Arrondi des menus et panneaux",
+        "panelRadiusHelp": "Les infobulles prennent la moitié de cette valeur.",
+        "motionMarginUs": "Marge pendant un déplacement",
+        "motionMarginUsHelp": "Augmenter si le bureau laisse une traînée quand une fenêtre bouge vite, baisser si la fenêtre rétrécit trop pendant le geste.",
+        "motionShiftUs": "Décalage pendant un déplacement",
+        "motionShiftUsHelp": "Corrige le moment que Miroar trouve tout seul. Augmenter si la découpe est en avance sur la fenêtre, baisser si elle est en retard.",
+        "reset": "Revenir aux valeurs d'origine"
+      },
       "hasOutline": "Contour de la fenêtre",
       "hasOutlineHelp": "Sans barre de titre, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près.",
       "minLoader": "Durée minimale de l'animation de connexion",
@@ -269,7 +286,6 @@
       "waiting": "En attente des premières images…",
       "stop": "Arrêter",
       "encoder": "Encodeur de l'hôte",
-      "experimental": "Expérimental",
       "limits": {
         "title": "Format abaissé :",
         "decoderChroma": "4:2:0 au lieu de 4:4:4 : le décodeur du client ne lit pas le HEVC 4:4:4",
@@ -481,7 +497,8 @@
     "common": {
       "copied": "Copié",
       "copyFailed": "Copie impossible : sélectionnez le texte et copiez-le à la main.",
-      "saved": "Enregistré"
+      "saved": "Enregistré",
+      "experimental": "Expérimental"
     },
     "logs": {
       "client": "Client",

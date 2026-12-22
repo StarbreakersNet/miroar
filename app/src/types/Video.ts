@@ -34,6 +34,16 @@ export type WindowPlacement = "center" | "topHalf" | "bottomHalf" | "remembered"
 
 export type Scaling = "fit" | "fill" | "stretch" | "integer" | "native";
 
+/** How the host cuts its windows out while its desktop is hidden; times in microseconds */
+export interface DesktopTuning {
+  edgeTrim: number;
+  cornerRadius: number;
+  panelTrim: number;
+  panelRadius: number;
+  motionMarginUs: number;
+  motionShiftUs: number;
+}
+
 export interface WindowOptions {
   mode: WindowMode;
   placement: WindowPlacement;
@@ -47,6 +57,7 @@ export interface WindowOptions {
   isMuted: boolean;
   hasAutoCrop: boolean;
   hidesDesktop: boolean;
+  desktopTuning: DesktopTuning;
   hasOutline: boolean;
   /** Shortest time the connection progress stays shown */
   minLoaderMs: number;

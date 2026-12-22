@@ -60,6 +60,14 @@ export const useStreamStore = defineStore("stream", () => {
     }
   }
 
+  function resetDesktopTuning() {
+    if (appStore.info && settings.value) {
+      settings.value.window.desktopTuning = structuredClone(
+        toRaw(appStore.info.defaultSettings.window.desktopTuning)
+      );
+    }
+  }
+
   // The commands are the user's own, like the hosts: kept
   function resetAll() {
     if (appStore.info && settings.value) {
@@ -129,6 +137,7 @@ export const useStreamStore = defineStore("stream", () => {
     listen,
     loadNetworkInterfaces,
     resetFormat,
+    resetDesktopTuning,
     resetAll,
     testAction,
     fillForBaskul,

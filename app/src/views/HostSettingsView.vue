@@ -66,7 +66,7 @@ onMounted(() => {
 // One floating bar at the bottom of the window, over a long page as well as under a short one
 .host-settings-actions {
   position: sticky;
-  bottom: 0;
+  bottom: variables.$page-padding;
   z-index: 1;
   display: flex;
   align-items: center;

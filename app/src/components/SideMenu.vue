@@ -233,8 +233,8 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
 
 .side-menu {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
-  min-height: 100%;
 }
 
 .side-menu-brand {

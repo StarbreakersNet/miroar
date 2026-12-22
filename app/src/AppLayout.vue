@@ -101,20 +101,32 @@ onBeforeUnmount(() => clearTimeout(savedTimer));
 </script>
 
 <template>
-  <h-layout has-sider position="absolute" :theme-overrides="layoutTheme">
+  <h-layout
+    content-class="layout-root"
+    has-sider
+    :native-scrollbar="false"
+    position="absolute"
+    :theme-overrides="layoutTheme">
     <h-layout-sider
       bordered
       collapse-mode="width"
       :collapsed="isNarrow"
       :collapsed-width="collapsedWidth"
+      content-class="layout-sider-content"
+      :native-scrollbar="false"
       :theme-overrides="layoutTheme"
       :width="SIDER_WIDTH">
       <side-menu :collapsed="isNarrow" :collapsed-width="collapsedWidth" />
     </h-layout-sider>
     <div class="layout-main" :class="{ 'layout-main--bare': !appStore.hasTitleBar }">
       <div v-if="!appStore.hasTitleBar" class="layout-grip" data-tauri-drag-region />
-      <h-layout-content ref="contentRef" class="layout-scroll" content-class="layout-content">
-        <div class="layout-page" :class="{ 'layout-page--filled': route.meta.fillsPage }">
+      <h-layout-content
+        ref="contentRef"
+        class="layout-scroll"
+        :class="{ 'layout-scroll--filled': route.meta.fillsPage }"
+        content-class="layout-content"
+        :native-scrollbar="false">
+        <div class="layout-page">
           <div class="layout-head">
             <h1 class="layout-title">{{ title }}</h1>
             <transition name="fade">
@@ -158,18 +170,13 @@ onBeforeUnmount(() => clearTimeout(savedTimer));
   min-height: 0;
 }
 
-// At least the window's height: a page can pin something at its bottom
 .layout-page {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
+  width: 100%;
   max-width: variables.$page-max-width;
-  min-height: 100%;
   margin: 0 auto;
-}
-
-// The page itself never scrolls: only what it holds does
-.layout-page--filled {
-  height: 100%;
 }
 
 .layout-head {
@@ -192,8 +199,32 @@ onBeforeUnmount(() => clearTimeout(savedTimer));
   color: var(--mr-ready);
 }
 
+:deep(.layout-root) {
+  height: 100%;
+}
+
+// At least the window's height: a page or the menu can pin something at its bottom
+:deep(.layout-sider-content),
+:deep(.layout-content) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
 :deep(.layout-content) {
   padding: variables.$page-padding 24px;
+}
+
+// The page itself never scrolls: only what it holds does
+.layout-scroll--filled {
+  :deep(.layout-content) {
+    height: 100%;
+  }
+
+  .layout-page {
+    flex: 1;
+    min-height: 0;
+  }
 }
 
 .layout-main--bare :deep(.layout-content) {

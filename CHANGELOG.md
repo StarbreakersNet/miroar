@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Pages and the side menu scroll with a thin scrollbar in the app's style, shown on hover, instead of the system's own
+
 ## [0.8.0] - 2026-12-22
 
 ### Added

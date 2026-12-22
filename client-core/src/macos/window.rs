@@ -54,7 +54,6 @@ use crate::stats::{Quality, StreamFormat, StreamStats};
 
 /// The stream has no translatable title: it is the app's name.
 const TITLE: &str = "Miroar";
-const ESCAPE_KEY: u16 = 53;
 const RETURN_KEYS: [u16; 2] = [36, 76];
 const FRAME_NAME_WINDOWED: &str = "MiroarStream.windowed";
 const FRAME_NAME_BORDERLESS: &str = "MiroarStream.borderless";
@@ -91,13 +90,10 @@ define_class!(
             self.close();
         }
 
-        /// Viewing only: keys are not sent to the host. Escape leaves fullscreen, ⌘↩ takes control.
+        /// Viewing only: keys are not sent to the host. ⌘↩ takes control.
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
-            let is_fullscreen = self.styleMask().contains(NSWindowStyleMask::FullScreen);
-            if event.keyCode() == ESCAPE_KEY && is_fullscreen {
-                self.toggleFullScreen(None);
-            } else if is_take_shortcut(event) {
+            if is_take_shortcut(event) {
                 let take = self.ivars().on_take_shortcut.borrow().clone();
                 if let Some(take) = take {
                     take();
@@ -611,7 +607,7 @@ fn closed_observer(
     })
 }
 
-/// Whichever way fullscreen starts or ends (menu, green light, Escape), the mode follows.
+/// Whichever way fullscreen starts or ends (menu, green light, shortcut), the mode follows.
 fn fullscreen_observers(window: &NativeWindow, controls: &Rc<Controls>) -> [Observer; 2] {
     let (entered, exited) = (controls.clone(), controls.clone());
     // SAFETY: AppKit constants, valid for the whole run.
@@ -629,8 +625,8 @@ struct Controls {
     options: Rc<Cell<WindowOptions>>,
     /// The mode fullscreen goes back to.
     windowed_mode: Cell<WindowMode>,
-    /// The mode of the next streams: the last one chosen by name, not with the green light or Escape,
-    /// which are easy to hit by accident.
+    /// The mode of the next streams: the last one chosen by name, not with the green light, which is
+    /// easy to hit by accident.
     kept_mode: Cell<WindowMode>,
     stats: StatsView,
     menu: Rc<Menu>,

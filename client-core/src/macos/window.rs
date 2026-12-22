@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
+use miroar_protocol::crop::{self, Crop, CropRequest};
 use miroar_protocol::video::Resolution;
 use objc2::rc::{Retained, Weak as ObjcWeak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
@@ -27,11 +28,10 @@ use objc2_app_kit::{
     NSWindowOcclusionState, NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillEnterFullScreenNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_core_graphics::CGColor;
 use objc2_foundation::{
-    NSNotification, NSNotificationCenter, NSNotificationName, NSNumber, NSObject, NSPoint, NSRect, NSString, NSTimer,
+    NSNotification, NSNotificationCenter, NSNotificationName, NSNumber, NSObject, NSRect, NSString, NSTimer,
 };
-use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction, kCAFilterNearest};
+use objc2_quartz_core::CAMetalLayer;
 
 use super::audio;
 use super::loader::Loader;
@@ -39,6 +39,7 @@ use super::main_thread::OnMain;
 use super::menu::{Menu, MenuCommand};
 use super::notice::Notice;
 use super::render::{Device, Output, configure_layer};
+use super::stage::Stage;
 use super::stats_view::StatsView;
 use super::surface::{ClickHandler, StreamSurface};
 use crate::actions::{self, ActionTrigger, Point, TakeTrigger};
@@ -160,9 +161,8 @@ pub struct StreamWindow {
     /// The size the window was opened for, until the stream's is known.
     size: Cell<Resolution>,
     surface: Retained<StreamSurface>,
-    container: Retained<CALayer>,
+    stage: Rc<Stage>,
     loader: Rc<Loader>,
-    picture: Rc<RefCell<Option<Picture>>>,
     /// Closed by the app rather than the user: no [`ViewAction::Closed`].
     is_closing: Rc<Cell<bool>>,
     observers: Vec<Observer>,
@@ -190,15 +190,11 @@ impl StreamWindow {
         configure_window(&window, options, size);
 
         let bounds = CGRect::new(CGPoint::ZERO, content.size);
-        let container = CALayer::new();
-        container.setFrame(bounds);
-        container.setBackgroundColor(Some(&CGColor::new_srgb(0.0, 0.0, 0.0, 1.0)));
-        container.setMasksToBounds(true);
-
+        let stage = Stage::new(&window, Rc::new(Cell::new(*options)), bounds);
         let view = NSView::initWithFrame(mtm.alloc(), bounds);
         view.setWantsLayer(true);
         let video = StreamSurface::new(mtm, bounds);
-        video.setLayer(Some(&container));
+        video.setLayer(Some(stage.layer()));
         video.setWantsLayer(true);
         video.setAutoresizingMask(
             NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
@@ -214,7 +210,7 @@ impl StreamWindow {
         {
             restore_frame(&window, name, options.scaling, size);
         }
-        let controls = Controls::new(mtm, &window, &view, options, info, stats, on_action.clone());
+        let controls = Controls::new(mtm, &window, &view, &stage, info, stats, on_action.clone());
         let notice = Rc::new(Notice::new(mtm, &view));
         let content_size = window.contentRectForFrameRect(window.frame()).size;
         loader.layout(content_size);
@@ -227,9 +223,8 @@ impl StreamWindow {
             screen.frame().size,
             screen.backingScaleFactor()
         );
-        let picture = Rc::new(RefCell::new(None::<Picture>));
         if let Some(trigger) = info.take_control {
-            video.set_handler(take_on_click(trigger, &controls, &picture));
+            video.set_handler(take_on_click(trigger, &controls));
             let shortcut = Rc::downgrade(&controls);
             *window.ivars().on_take_shortcut.borrow_mut() = Some(Rc::new(move || {
                 if let Some(controls) = shortcut.upgrade() {
@@ -238,16 +233,13 @@ impl StreamWindow {
             }));
         }
         let is_closing = Rc::new(Cell::new(false));
-        let mut observers = vec![closed_observer(&window, is_closed, is_closing.clone(), on_action)];
+        let mut observers = vec![closed_observer(&window, &stage, is_closed, is_closing.clone(), on_action)];
         // SAFETY: AppKit constants, valid for the whole run.
         let resized = unsafe { [NSWindowDidResizeNotification, NSWindowDidChangeBackingPropertiesNotification] };
         observers.extend(resized.into_iter().map(|name| {
-            let (picture, loader, controls, notice) =
-                (picture.clone(), loader.clone(), controls.clone(), notice.clone());
+            let (stage, loader, controls, notice) = (stage.clone(), loader.clone(), controls.clone(), notice.clone());
             observe(&window, name, move |window| {
-                if let Some(picture) = picture.borrow().as_ref() {
-                    picture.place(window);
-                }
+                stage.layout();
                 let size = window.contentRectForFrameRect(window.frame()).size;
                 loader.set_scale(window.backingScaleFactor());
                 loader.layout(size);
@@ -260,7 +252,7 @@ impl StreamWindow {
         if let Some(name) = frame_name(options.mode) {
             window.saveFrameUsingName(&name);
         }
-        observers.extend(save_frame(&window, controls.options.clone()));
+        observers.extend(save_frame(&window, &stage, controls.options.clone()));
         window.makeKeyAndOrderFront(None);
         if options.mode == WindowMode::Fullscreen {
             window.toggleFullScreen(None);
@@ -271,9 +263,8 @@ impl StreamWindow {
             notice,
             size: Cell::new(size),
             surface: video,
-            container,
+            stage,
             loader,
-            picture,
             is_closing,
             observers,
             loader_until: Instant::now() + options.min_loader(),
@@ -287,8 +278,6 @@ impl StreamWindow {
         let scaling = self.controls.options.get().scaling;
         let layer = CAMetalLayer::new();
         configure_layer(&layer, device, output);
-        set_filter(&layer, scaling);
-        self.container.insertSublayer_atIndex(&layer, 0);
         let size = Resolution { width: output.width, height: output.height };
         if scaling == Scaling::Fit {
             self.window.setContentAspectRatio(CGSize::new(f64::from(output.width), f64::from(output.height)));
@@ -296,9 +285,8 @@ impl StreamWindow {
         if self.size.replace(size) != size {
             self.refit(size);
         }
-        let picture = Picture { layer: layer.clone(), output, scaling };
-        picture.place(&self.window);
-        *self.picture.borrow_mut() = Some(picture);
+        self.stage.attach(&layer, output);
+        self.controls.show_crop(self.controls.crop.get());
         layer
     }
 
@@ -315,12 +303,14 @@ impl StreamWindow {
         self.controls.is_playing.set(true);
         let remaining = self.loader_until.saturating_duration_since(Instant::now());
         if remaining == Duration::ZERO {
-            return self.loader.hide();
+            self.loader.hide();
+            return self.controls.uncover();
         }
-        let loader = Arc::new(OnMain::new(self.loader.clone(), self.window.mtm()));
-        OnMain::run_after(&loader, remaining, |loader| {
+        let covered = Arc::new(OnMain::new((self.loader.clone(), self.controls.clone()), self.window.mtm()));
+        OnMain::run_after(&covered, remaining, |(loader, controls)| {
             if loader.is_in_progress() {
                 loader.hide();
+                controls.uncover();
             }
         });
     }
@@ -336,10 +326,7 @@ impl StreamWindow {
         if !is_visible || !self.controls.is_playing.get() {
             return None;
         }
-        let image = self.picture.borrow().as_ref()?.frame();
-        let view = self.surface.bounds().size;
-        let (x, y) = placement::point_in_view(image, view.width, view.height, point)?;
-        let in_window = self.surface.convertPoint_toView(NSPoint::new(x, y), None);
+        let in_window = self.surface.convertPoint_toView(self.stage.place_of(point)?, None);
         let on_desktop = self.window.convertPointToScreen(in_window);
         NSScreen::screens(self.window.mtm()).iter().find_map(|screen| {
             let at = placement::point_on_screen(rect(screen.frame()), on_desktop.x, on_desktop.y)?;
@@ -350,11 +337,17 @@ impl StreamWindow {
     /// The statistics panel, shown if the menu says so, and the menu's connection quality.
     pub fn show_stats(&self, stats: &StreamStats, stream: &StreamFormat, quality: Option<Quality>) {
         self.controls.menu.show_quality(quality, stats.headline_latency_ms());
-        self.controls.stats.show(stats, stream, quality);
+        let stream = StreamFormat { crop_side: self.stage.shown_side(), ..*stream };
+        self.controls.stats.show(stats, &stream, quality);
+    }
+
+    pub fn show_crop(&self, crop: Crop) {
+        self.controls.show_crop(crop);
     }
 
     pub fn close(&self) {
         self.is_closing.set(true);
+        self.stage.widen_for_good();
         self.window.stop_cursor_timer();
         self.window.close();
     }
@@ -392,6 +385,7 @@ impl StreamWindow {
 
 impl Drop for StreamWindow {
     fn drop(&mut self) {
+        self.stage.widen_for_good();
         let center = NSNotificationCenter::defaultCenter();
         for observer in &self.observers {
             // SAFETY: `observer` was returned by `addObserverForName:…` of this same center.
@@ -505,11 +499,11 @@ fn keep_aspect(window: &NSWindow, size: Resolution) {
     }
 }
 
-fn rect(frame: NSRect) -> Rect {
+pub(super) fn rect(frame: NSRect) -> Rect {
     Rect::new(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height)
 }
 
-fn ns_rect(rect: Rect) -> NSRect {
+pub(super) fn ns_rect(rect: Rect) -> NSRect {
     NSRect::new(CGPoint::new(rect.x, rect.y), CGSize::new(rect.width, rect.height))
 }
 
@@ -546,7 +540,7 @@ fn configure_window(window: &NSWindow, options: &WindowOptions, size: Resolution
     audio::set_gain(options.gain());
 }
 
-fn has_shadow(mode: WindowMode, options: &WindowOptions) -> bool {
+pub(super) fn has_shadow(mode: WindowMode, options: &WindowOptions) -> bool {
     mode != WindowMode::Borderless || options.has_outline
 }
 
@@ -554,63 +548,16 @@ fn level(options: &WindowOptions) -> isize {
     if options.is_always_on_top { NSFloatingWindowLevel } else { NSNormalWindowLevel }
 }
 
-/// Sharp pixels when they are shown whole.
-fn set_filter(layer: &CAMetalLayer, scaling: Scaling) {
-    if matches!(scaling, Scaling::Integer | Scaling::Native) {
-        // SAFETY: Core Animation constant, valid for the whole run.
-        let nearest = unsafe { kCAFilterNearest };
-        layer.setMagnificationFilter(nearest);
-        layer.setMinificationFilter(nearest);
-    }
-}
-
-/// The Metal layer inside the window's content, placed according to the scaling mode.
-#[derive(Clone)]
-struct Picture {
-    layer: Retained<CAMetalLayer>,
-    output: Output,
-    scaling: Scaling,
-}
-
-impl Picture {
-    /// Where `point`, in the content's coordinates, falls on the host's picture.
-    fn point_at(&self, point: NSPoint) -> Point {
-        placement::point_in_image(self.frame(), point.x, point.y)
-    }
-
-    fn frame(&self) -> Rect {
-        rect(self.layer.frame())
-    }
-
-    fn place(&self, window: &NSWindow) {
-        let content = window.contentRectForFrameRect(window.frame()).size;
-        let scale = window.backingScaleFactor();
-        let rect = placement::image_rect(
-            content.width,
-            content.height,
-            scale,
-            self.output.width,
-            self.output.height,
-            self.scaling,
-        );
-        CATransaction::begin();
-        CATransaction::setDisableActions(true);
-        self.layer.setFrame(CGRect::new(CGPoint::new(rect.x, rect.y), CGSize::new(rect.width, rect.height)));
-        // The drawable keeps the stream's pixels, whatever the layer's size.
-        self.layer.setDrawableSize(CGSize::new(f64::from(self.output.width), f64::from(self.output.height)));
-        CATransaction::commit();
-    }
-}
-
 /// The frame is saved after every move or resize, under the current mode's name, except in fullscreen
-/// and during its transitions.
-fn save_frame(window: &NativeWindow, options: Rc<Cell<WindowOptions>>) -> [Observer; 4] {
+/// and during its transitions, nor while the crop narrows the window.
+fn save_frame(window: &NativeWindow, stage: &Rc<Stage>, options: Rc<Cell<WindowOptions>>) -> [Observer; 4] {
     let in_fullscreen = Rc::new(Cell::new(false));
     let save = {
-        let in_fullscreen = in_fullscreen.clone();
+        let (in_fullscreen, stage) = (in_fullscreen.clone(), stage.clone());
         Rc::new(move |window: &NSWindow| {
             let mode = options.get().mode;
             if !in_fullscreen.get()
+                && !stage.is_narrowed()
                 && window.styleMask() == style_mask(mode)
                 && let Some(name) = frame_name(mode)
             {
@@ -637,13 +584,16 @@ fn save_frame(window: &NativeWindow, options: Rc<Cell<WindowOptions>>) -> [Obser
 /// `is_closed` turns true when the window closes, and the app hears it unless it closed it.
 fn closed_observer(
     window: &NativeWindow,
+    stage: &Rc<Stage>,
     is_closed: Arc<AtomicBool>,
     is_closing: Rc<Cell<bool>>,
     on_action: ViewHandler,
 ) -> Observer {
     // SAFETY: an AppKit constant, valid for the whole run.
     let closed = unsafe { NSWindowWillCloseNotification };
+    let stage = stage.clone();
     observe(window, closed, move |_| {
+        stage.widen_for_good();
         is_closed.store(true, Ordering::Release);
         if !is_closing.get() {
             on_action(ViewAction::Closed);
@@ -675,6 +625,8 @@ struct Controls {
     opening: Cell<NSRect>,
     /// The stream shows: the progress is gone.
     is_playing: Cell<bool>,
+    stage: Rc<Stage>,
+    crop: Cell<Crop>,
     on_action: ViewHandler,
 }
 
@@ -683,11 +635,12 @@ impl Controls {
         mtm: MainThreadMarker,
         window: &Retained<NativeWindow>,
         content: &NSView,
-        options: &WindowOptions,
+        stage: &Rc<Stage>,
         info: &LoaderInfo,
         stats: StatsView,
         on_action: ViewHandler,
     ) -> Rc<Self> {
+        let options = stage.options().get();
         let windowed_mode =
             if options.mode == WindowMode::Borderless { WindowMode::Borderless } else { WindowMode::Windowed };
         Rc::new_cyclic(|this: &std::rc::Weak<Self>| {
@@ -699,7 +652,7 @@ impl Controls {
             });
             Self {
                 window: window.clone(),
-                options: Rc::new(Cell::new(*options)),
+                options: stage.options().clone(),
                 windowed_mode: Cell::new(windowed_mode),
                 stats,
                 menu: Menu::new(
@@ -707,12 +660,14 @@ impl Controls {
                     content,
                     &info.host_name,
                     &info.texts.menu,
-                    options,
+                    &options,
                     info.take_control.is_some(),
                     handler,
                 ),
                 opening: Cell::new(window.contentRectForFrameRect(window.frame())),
                 is_playing: Cell::new(false),
+                stage: stage.clone(),
+                crop: Cell::new(Crop::default()),
                 on_action,
             }
         })
@@ -749,10 +704,48 @@ impl Controls {
                 self.window.setLevel(level(&options));
                 self.change(options, true);
             }
+            MenuCommand::ToggleCrop => self.ask_crop(Some(self.next_side())),
+            MenuCommand::ToggleAutoCrop => {
+                options.has_auto_crop = !options.has_auto_crop;
+                self.change(options, true);
+                self.ask_crop(None);
+            }
             MenuCommand::ResetPosition => self.reset_position(),
             MenuCommand::Reconnect => (self.on_action)(ViewAction::Reconnect),
             MenuCommand::More => self.menu.pop_more(&options),
             MenuCommand::TakeControl => self.take_control(ActionTrigger::Button, None),
+        }
+    }
+
+    /// Hides the bars last found in the stream, those of a 16:9 picture otherwise; or shows it whole again.
+    fn next_side(&self) -> u32 {
+        match (self.crop.get(), self.stage.stream_size()) {
+            (Crop { side: 1.., .. }, _) | (_, None) => 0,
+            (Crop { found: found @ 1.., .. }, _) => found,
+            (_, Some(size)) => crop::widescreen_side(size),
+        }
+    }
+
+    fn ask_crop(&self, side: Option<u32>) {
+        let is_automatic = self.options.get().has_auto_crop;
+        (self.on_action)(ViewAction::Crop(CropRequest { is_automatic, side }));
+    }
+
+    fn show_crop(&self, crop: Crop) {
+        self.crop.set(crop);
+        self.menu.show_crop(crop.side > 0, crop.side > 0 || self.next_side() > 0);
+        self.stage.want_side(crop.side);
+        self.follow_crop();
+    }
+
+    fn uncover(&self) {
+        self.stage.uncover();
+        self.follow_crop();
+    }
+
+    fn follow_crop(&self) {
+        if let Some(glide) = self.stage.follow() {
+            self.stats.glide(glide);
         }
     }
 
@@ -795,6 +788,7 @@ impl Controls {
     }
 
     fn entered_fullscreen(&self) {
+        self.stage.enter_fullscreen();
         let options = self.options.get();
         if options.mode != WindowMode::Fullscreen {
             self.windowed_mode.set(options.mode);
@@ -806,6 +800,7 @@ impl Controls {
         let mode = self.windowed_mode.get();
         self.apply_style(mode);
         self.change(WindowOptions { mode, ..self.options.get() }, true);
+        self.stage.exit_fullscreen();
     }
 
     /// The stream keeps its size and place: the title bar comes or goes above it.
@@ -820,7 +815,8 @@ impl Controls {
 
     fn reset_position(&self) {
         if !self.is_fullscreen() {
-            let frame = self.window.frameRectForContentRect(self.opening.get());
+            let content = self.stage.content_at(rect(self.opening.get()));
+            let frame = self.window.frameRectForContentRect(ns_rect(content));
             self.window.setFrame_display_animate(frame, true, true);
         }
     }
@@ -838,19 +834,14 @@ impl Controls {
 }
 
 /// A click on the picture takes control if it is the one the settings chose, away from the menu.
-fn take_on_click(
-    trigger: TakeTrigger,
-    controls: &Rc<Controls>,
-    picture: &Rc<RefCell<Option<Picture>>>,
-) -> ClickHandler {
-    let (controls, picture) = (Rc::downgrade(controls), picture.clone());
+fn take_on_click(trigger: TakeTrigger, controls: &Rc<Controls>) -> ClickHandler {
+    let controls = Rc::downgrade(controls);
     Rc::new(move |point, count, modifiers| {
         let Some(controls) = controls.upgrade() else {
             return;
         };
         if actions::is_take_click(trigger, count, modifiers) && !controls.menu.covers(point) {
-            let at = picture.borrow().as_ref().map(|picture| picture.point_at(point));
-            controls.take_control(ActionTrigger::Click, at);
+            controls.take_control(ActionTrigger::Click, controls.stage.point_at(point));
         }
     })
 }

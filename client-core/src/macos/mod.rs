@@ -10,6 +10,7 @@ mod menu;
 pub mod net;
 mod notice;
 mod render;
+mod stage;
 mod stats_view;
 mod surface;
 mod video;

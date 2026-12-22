@@ -99,7 +99,12 @@ impl MacVideo {
             window,
             is_closed,
             frames_lost: 0,
-            stream: StreamFormat { format: *format, color: color.copied(), hdr_peak_nits: options.hdr_peak_nits() },
+            stream: StreamFormat {
+                format: *format,
+                color: color.copied(),
+                hdr_peak_nits: options.hdr_peak_nits(),
+                crop_side: 0,
+            },
             presented,
             screen_times,
             display_hz,

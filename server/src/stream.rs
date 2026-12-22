@@ -19,6 +19,7 @@ use quinn_udp::{Transmit, UdpSocketState};
 use crate::media::{AudioStream, MediaError, VideoStream};
 use crate::network;
 use crate::recovery::{self, RecoveryPlanner};
+use crate::side_bars::{CropWatch, ScanPace};
 
 /// Longest wait for a frame or an audio packet before checking for a stop again.
 const POLL: Duration = Duration::from_millis(100);
@@ -291,13 +292,14 @@ pub fn spawn_video(
     sender: PacketSender,
     parity_percent: u8,
     recovery: Arc<Mutex<RecoveryPlanner>>,
+    crop: Option<Arc<CropWatch>>,
     on_error: ErrorHandler,
     on_stats: StatsHandler,
 ) -> Vec<Worker> {
     let (outgoing_tx, outgoing_rx) = mpsc::sync_channel(SEND_QUEUE);
     let (sent_tx, sent_rx) = mpsc::channel();
     let encoder = Worker::spawn("miroar-video", move |stop| {
-        let loop_state = EncodeLoop { stream, recovery, on_error, on_stats, outgoing_tx, sent_rx };
+        let loop_state = EncodeLoop { stream, recovery, crop, on_error, on_stats, outgoing_tx, sent_rx };
         loop_state.run(&stop);
     });
     let sending =
@@ -308,6 +310,7 @@ pub fn spawn_video(
 struct EncodeLoop {
     stream: Box<dyn VideoStream>,
     recovery: Arc<Mutex<RecoveryPlanner>>,
+    crop: Option<Arc<CropWatch>>,
     on_error: ErrorHandler,
     on_stats: StatsHandler,
     outgoing_tx: SyncSender<Outgoing>,
@@ -319,6 +322,7 @@ impl EncodeLoop {
         let can_invalidate = self.stream.can_invalidate_frames();
         let mut window = HostWindow::new(Instant::now());
         let mut buffers: Vec<Vec<u8>> = Vec::new();
+        let mut scan_pace = ScanPace::Slow;
         while !stop.load(Ordering::Relaxed) {
             for sent in self.sent_rx.try_iter() {
                 window.record_sent(sent.send_time);
@@ -328,6 +332,9 @@ impl EncodeLoop {
             if window.is_due(now) {
                 let screen_frames = self.stream.take_screen_frames();
                 (self.on_stats)(window.take(now, screen_frames, self.stream.has_gpu_priority()));
+            }
+            if let Some(crop) = &self.crop {
+                scan_pace = crop.observe(self.stream.scan_sides(scan_pace), now);
             }
             let asked = recovery::lock(&self.recovery).next(can_invalidate);
             let frame = match self.stream.next_frame(POLL, asked) {

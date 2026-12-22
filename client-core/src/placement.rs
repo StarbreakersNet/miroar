@@ -129,6 +129,69 @@ pub fn image_rect(
     Rect::new(snap((view.width - width) / 2.0), snap((view.height - height) / 2.0), snap(width), snap(height))
 }
 
+/// [`image_rect`] with `side` pixels hidden on each side of the video: what remains is placed as if
+/// it were the whole video, and the hidden sides overflow it.
+pub fn cropped_image_rect(
+    view: (f64, f64),
+    scale: f64,
+    (video_width, video_height): (u32, u32),
+    side: u32,
+    scaling: Scaling,
+) -> Rect {
+    let shown_width = video_width.saturating_sub(2 * side).max(1);
+    let shown = image_rect(view.0, view.1, scale, shown_width, video_height, scaling);
+    let bar = ((shown.width * f64::from(side) / f64::from(shown_width)) * scale).round() / scale;
+    Rect::new(shown.x - bar, shown.y, shown.width + 2.0 * bar, shown.height)
+}
+
+/// What a window showing the picture at `image`, in its content, can lose on each side when `side` of
+/// the video's `video_width` pixels are hidden: whole points, never a part of what remains.
+pub fn side_cut(image: Rect, video_width: u32, side: u32) -> f64 {
+    let bar = image.width * f64::from(side) / f64::from(video_width.max(1));
+    (image.x + bar).max(0.0).floor()
+}
+
+/// A content narrowed to hide the side bars, and the one it comes back to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Narrowed {
+    pub full: Rect,
+    pub shown: Rect,
+}
+
+impl Narrowed {
+    pub fn new(full: Rect, cut: f64) -> Self {
+        Self { full, shown: Rect { x: full.x + cut, width: (full.width - 2.0 * cut).max(1.0), ..full } }
+    }
+
+    /// The whole content for a window now at `shown`, centered on it: moved or resized by the user
+    /// meanwhile, it stays on `screen` if it can.
+    pub fn widened(&self, shown: Rect, scaling: Scaling, screen: Rect) -> Rect {
+        if shown == self.shown {
+            return self.full;
+        }
+        let width = if shown.width == self.shown.width {
+            self.full.width
+        } else if matches!(scaling, Scaling::Fit | Scaling::Stretch) {
+            (shown.width * self.full.width / self.shown.width).round()
+        } else {
+            shown.width + self.full.width - self.shown.width
+        };
+        let x = shown.x - ((width - shown.width) / 2.0).round();
+        let x = x.min(screen.x + screen.width - width).max(screen.x);
+        Rect { x, width, ..shown }
+    }
+}
+
+/// `point` of the picture, brought back to the nearest edge of what `side` hidden pixels leave.
+pub fn shown_point(point: Point, video_width: u32, side: u32) -> Point {
+    if side == 0 {
+        return point;
+    }
+    // One pixel inside, whatever the rounding of the picture's place.
+    let edge = (f64::from(side + 1) / f64::from(video_width.max(1))).min(0.5);
+    Point { x: point.x.clamp(edge, 1.0 - edge), ..point }
+}
+
 /// Where a point of the content (origin at the bottom left) falls on the picture placed at `image`:
 /// from 0 to 1, from the picture's top left corner. A point beside the picture (black bars) is brought
 /// back to its nearest edge.
@@ -333,6 +396,74 @@ mod tests {
         assert_eq!((odd.width, odd.height), (1280.0, 1024.0));
         let too_large = image_rect(960.0, 540.0, 2.0, 3840, 2160, Scaling::Integer);
         assert_eq!(too_large, Rect::new(0.0, 0.0, 960.0, 540.0));
+    }
+
+    const SCALINGS: [Scaling; 5] = [Scaling::Fit, Scaling::Fill, Scaling::Stretch, Scaling::Integer, Scaling::Native];
+    const ULTRAWIDE: (u32, u32) = (3840, 1080);
+
+    #[test]
+    fn hiding_the_bars_narrows_the_window_without_moving_the_picture() {
+        for scaling in SCALINGS {
+            for (width, height) in [(1920.0, 540.0), (1600.0, 450.0), (1500.0, 900.0), (3000.0, 700.0), (2000.0, 500.0)]
+            {
+                let whole = image_rect(width, height, 2.0, ULTRAWIDE.0, ULTRAWIDE.1, scaling);
+                let content = Narrowed::new(Rect::new(0.0, 0.0, width, height), side_cut(whole, ULTRAWIDE.0, 960));
+                let cropped = cropped_image_rect((content.shown.width, height), 2.0, ULTRAWIDE, 960, scaling);
+                let case = format!("{scaling:?} in {width} × {height}: {whole:?} then {cropped:?}");
+                assert!((cropped.x + content.shown.x - whole.x).abs() <= 1.0, "{case}");
+                assert!((cropped.width - whole.width).abs() <= 2.0, "{case}");
+                assert!((cropped.y - whole.y).abs() <= 1.0, "{case}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pixel_exact_ultrawide_becomes_a_pixel_exact_game() {
+        let whole = image_rect(1920.0, 540.0, 2.0, ULTRAWIDE.0, ULTRAWIDE.1, Scaling::Fit);
+        let content = Narrowed::new(Rect::new(0.0, 0.0, 1920.0, 540.0), side_cut(whole, ULTRAWIDE.0, 960));
+        assert_eq!(content.shown, Rect::new(480.0, 0.0, 960.0, 540.0));
+        let cropped = cropped_image_rect((960.0, 540.0), 2.0, ULTRAWIDE, 960, Scaling::Fit);
+        assert_eq!(cropped, Rect::new(-480.0, 0.0, 1920.0, 540.0));
+    }
+
+    #[test]
+    fn fill_only_loses_the_bars_it_still_shows() {
+        let whole = image_rect(1200.0, 540.0, 2.0, ULTRAWIDE.0, ULTRAWIDE.1, Scaling::Fill);
+        assert_eq!(side_cut(whole, ULTRAWIDE.0, 960), 120.0);
+        let narrow = image_rect(800.0, 540.0, 2.0, ULTRAWIDE.0, ULTRAWIDE.1, Scaling::Fill);
+        assert_eq!(side_cut(narrow, ULTRAWIDE.0, 960), 0.0);
+    }
+
+    #[test]
+    fn fullscreen_enlarges_the_game() {
+        let rect = cropped_image_rect((1920.0, 1080.0), 2.0, ULTRAWIDE, 960, Scaling::Fit);
+        assert_eq!(rect, Rect::new(-960.0, 0.0, 3840.0, 1080.0));
+        let whole = cropped_image_rect((1920.0, 1080.0), 2.0, ULTRAWIDE, 0, Scaling::Fit);
+        assert_eq!(whole, image_rect(1920.0, 1080.0, 2.0, ULTRAWIDE.0, ULTRAWIDE.1, Scaling::Fit));
+    }
+
+    #[test]
+    fn the_whole_window_comes_back_where_the_user_left_it() {
+        let narrowed = Narrowed::new(Rect::new(-100.0, 0.0, 1600.0, 450.0), 400.0);
+        let screen = ark().frame;
+        assert_eq!(narrowed.widened(narrowed.shown, Scaling::Fit, screen), narrowed.full);
+        let moved = Rect { x: 700.0, y: 80.0, ..narrowed.shown };
+        assert_eq!(narrowed.widened(moved, Scaling::Fit, screen), Rect::new(300.0, 80.0, 1600.0, 450.0));
+        let at_the_edge = Rect { x: 1120.0, ..narrowed.shown };
+        assert_eq!(narrowed.widened(at_the_edge, Scaling::Fit, screen).x, 320.0);
+        let resized = Rect::new(300.0, 0.0, 400.0, 225.0);
+        assert_eq!(narrowed.widened(resized, Scaling::Fit, screen), Rect::new(100.0, 0.0, 800.0, 225.0));
+        assert_eq!(narrowed.widened(resized, Scaling::Fill, screen).width, 1200.0);
+    }
+
+    #[test]
+    fn a_point_of_a_hidden_bar_goes_to_the_nearest_edge() {
+        let image = cropped_image_rect((960.0, 540.0), 2.0, ULTRAWIDE, 960, Scaling::Fit);
+        let place = |x| point_in_view(image, 960.0, 540.0, shown_point(Point { x, y: 0.5 }, ULTRAWIDE.0, 960));
+        assert_eq!(place(0.1).map(|(x, _)| x.round()), Some(1.0));
+        assert_eq!(place(0.9).map(|(x, _)| x.round()), Some(960.0));
+        assert_eq!(place(0.5), Some((480.0, 270.0)));
+        assert_eq!(shown_point(Point { x: 0.1, y: 0.5 }, ULTRAWIDE.0, 0), Point { x: 0.1, y: 0.5 });
     }
 
     #[test]

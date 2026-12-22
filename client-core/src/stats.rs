@@ -232,6 +232,8 @@ pub struct StreamFormat {
     pub format: VideoFormat,
     pub color: Option<SourceColor>,
     pub hdr_peak_nits: u16,
+    /// Width hidden on each side of the picture.
+    pub crop_side: u32,
 }
 
 pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsTexts) -> StatsPanel {
@@ -365,6 +367,10 @@ fn format_text(stream: &StreamFormat, is_detailed: bool, texts: &StatsTexts) -> 
     if !format.resolution.is_native() {
         parts.push(format!("{} × {}", format.resolution.width, format.resolution.height));
     }
+    if stream.crop_side > 0 {
+        let width = format.resolution.width.saturating_sub(2 * stream.crop_side);
+        parts.push(texts.cropped.replace("{size}", &format!("{width} × {}", format.resolution.height)));
+    }
     if !is_detailed {
         return parts.join(" · ");
     }
@@ -451,7 +457,7 @@ mod tests {
     }
 
     fn stream() -> StreamFormat {
-        StreamFormat { format: VideoFormat::default(), color: None, hdr_peak_nits: 1000 }
+        StreamFormat { format: VideoFormat::default(), color: None, hdr_peak_nits: 1000, crop_side: 0 }
     }
 
     #[test]
@@ -574,12 +580,12 @@ mod tests {
         let color = SourceColor { is_hdr_display: true, is_hdr_capture: true, sdr_white_nits: 240 };
         let format =
             VideoFormat { hdr: true, resolution: Resolution { width: 3840, height: 1080 }, ..VideoFormat::default() };
-        let hdr = StreamFormat { format, color: Some(color), hdr_peak_nits: 1000 };
+        let hdr = StreamFormat { format, color: Some(color), hdr_peak_nits: 1000, crop_side: 960 };
         let panel = stats_panel(&StreamStats::default(), &hdr, &StatsTexts::default());
-        assert_eq!(panel.format, "HEVC · 4:4:4 · 10 bits · HDR10 · 3840 × 1080");
+        assert_eq!(panel.format, "HEVC · 4:4:4 · 10 bits · HDR10 · 3840 × 1080 · cropped to 1920 × 1080");
         assert_eq!(
             panel.detailed_format,
-            "HEVC · 4:4:4 · 10 bits · HDR10 PQ BT.2020 · 3840 × 1080 · 1000 nits peak · host in HDR, HDR capture, SDR white 240 nits"
+            "HEVC · 4:4:4 · 10 bits · HDR10 PQ BT.2020 · 3840 × 1080 · cropped to 1920 × 1080 · 1000 nits peak · host in HDR, HDR capture, SDR white 240 nits"
         );
         let sdr = stats_panel(&StreamStats::default(), &stream(), &StatsTexts::default());
         assert_eq!(sdr.latency, "");

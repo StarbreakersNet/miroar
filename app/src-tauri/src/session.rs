@@ -21,6 +21,7 @@ use miroar_client_core::platform::{
     ViewAction, ViewHandler, WindowMode, WindowOptions,
 };
 use miroar_client_core::protocol::control::HostUpdate;
+use miroar_client_core::protocol::crop::{Crop, CropRequest};
 use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
 use miroar_client_core::session::{EndReason, EventHandler, Session, SessionConfig, SessionError, SessionEvent};
 use serde::Serialize;
@@ -308,9 +309,18 @@ fn view_actions(app: &AppHandle, address: SocketAddr, options: WatchOptions) -> 
                 let _ = watch(&app, address, &options);
             }
             ViewAction::Changed(window) => keep_menu_choices(&app, &window),
+            ViewAction::Crop(request) => set_crop(&app, request),
             ViewAction::TakeControl { trigger, point } => crate::actions::take_control(&app, trigger, point),
         });
     })
+}
+
+fn set_crop(app: &AppHandle, request: CropRequest) {
+    if let Some(session) = current(app)
+        && let Err(error) = session.set_crop(request)
+    {
+        log::warn!("Cannot ask the host for this crop: {error}");
+    }
 }
 
 /// The stream window's menu choices become the settings of the next streams.
@@ -388,6 +398,12 @@ impl StreamView for LateView {
     fn show_notice(&self, text: &str) {
         if let Some(view) = self.opened.get() {
             view.show_notice(text);
+        }
+    }
+
+    fn show_crop(&self, crop: Crop) {
+        if let Some(view) = self.opened.get() {
+            view.show_crop(crop);
         }
     }
 
@@ -554,6 +570,7 @@ fn connect_to(
         audio: settings.audio,
         display,
         interface: settings.network_interface,
+        has_auto_crop: settings.window.has_auto_crop,
     };
 
     let active = app.state::<ActiveSession>();
@@ -574,7 +591,7 @@ fn connect_to(
     };
     let id = active.next_id.fetch_add(1, Ordering::Relaxed);
     let has_ended = Arc::new(AtomicBool::new(false));
-    let on_event = session_events(app, id, has_ended.clone(), (target, options.clone()));
+    let on_event = session_events(app, id, view.clone(), has_ended.clone(), (target, options.clone()));
 
     let platform = native_platform().map_err(|error| CommandError::new("output", error))?;
     let result = Session::connect(config, view.as_ref(), platform.as_ref(), &mut ask_pin, on_event);
@@ -620,6 +637,7 @@ fn connect_to(
 fn session_events(
     app: &AppHandle,
     id: u64,
+    view: Arc<dyn StreamView>,
     has_ended: Arc<AtomicBool>,
     watched: (SocketAddr, WatchOptions),
 ) -> EventHandler {
@@ -628,6 +646,10 @@ fn session_events(
         if let SessionEvent::HostUpdate { update } = &event {
             emit(&app, EVENT_HOST_UPDATE, update);
             host_update::host_update_changed(&app, id, update);
+            return;
+        }
+        if let SessionEvent::Crop { crop } = &event {
+            view.show_crop(*crop);
             return;
         }
         if let Err(error) = app.emit(EVENT_SESSION, &event) {

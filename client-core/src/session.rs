@@ -19,6 +19,7 @@ use miroar_protocol::control::{
     Channel, ChannelReader, ChannelWriter, ClientMessage, ErrorKind, HostStats, HostUpdate, HostUpdateState,
     ServerMessage, StreamRequest,
 };
+use miroar_protocol::crop::{Crop, CropRequest};
 use miroar_protocol::crypto::{Key, PacketCipher};
 use miroar_protocol::fec::{CompleteFrame, FrameAssembler};
 use miroar_protocol::handshake::{self, HandshakeError, Identity};
@@ -70,6 +71,8 @@ pub struct SessionConfig {
     /// [`NetworkInterface::name`](crate::network::NetworkInterface) to connect and receive through;
     /// the system's choice otherwise.
     pub interface: Option<String>,
+    /// The black side bars of a game hide by themselves; [`Session::set_crop`] changes it later.
+    pub has_auto_crop: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -99,6 +102,10 @@ pub enum SessionEvent {
     /// The host's own update changed; never sent by a host older than this message.
     HostUpdate {
         update: HostUpdate,
+    },
+    /// What to hide of the picture changed: for [`StreamView::show_crop`].
+    Crop {
+        crop: Crop,
     },
     Ended {
         end: EndReason,
@@ -184,6 +191,8 @@ struct Shared {
     host_update: Mutex<Option<HostUpdate>>,
     /// The host is installing the update asked for: its departure is expected.
     is_host_updating: AtomicBool,
+    /// The host watches the side bars; the crop is only a choice by hand otherwise.
+    can_crop: bool,
 }
 
 impl Shared {
@@ -276,9 +285,10 @@ impl Session {
             audio: config.audio,
             parity_percent: config.parity_percent,
             display: config.display,
+            crop: Some(CropRequest { is_automatic: config.has_auto_crop, side: None }),
         };
         channel.send(&ClientMessage::StartStream { request }).map_err(SessionError::Connect)?;
-        let (format, parity_percent, audio, color, displays, display, encoder, limits, can_invalidate_frames) =
+        let (format, parity_percent, audio, color, displays, display, encoder, limits, can_invalidate_frames, can_crop) =
             match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
                 ServerMessage::StreamStarted {
                     format,
@@ -290,7 +300,19 @@ impl Session {
                     encoder,
                     limits,
                     can_invalidate_frames,
-                } => (format, parity_percent, audio, color, displays, display, encoder, limits, can_invalidate_frames),
+                    can_crop,
+                } => (
+                    format,
+                    parity_percent,
+                    audio,
+                    color,
+                    displays,
+                    display,
+                    encoder,
+                    limits,
+                    can_invalidate_frames,
+                    can_crop,
+                ),
                 ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
                 _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
             };
@@ -329,6 +351,7 @@ impl Session {
             log_reply: Mutex::new(None),
             host_update: Mutex::new(None),
             is_host_updating: AtomicBool::new(false),
+            can_crop,
         });
         let receiver = MediaReceiver {
             shared: shared.clone(),
@@ -400,6 +423,17 @@ impl Session {
             self.shared.is_host_updating.store(false, Ordering::Release);
         }
         sent
+    }
+
+    /// What to hide of the picture, answered by [`SessionEvent::Crop`]: by the host, which shows it all
+    /// again when something appears in a hidden bar, or here for a host that does not watch them.
+    pub fn set_crop(&self, request: CropRequest) -> io::Result<()> {
+        if self.shared.can_crop {
+            return self.shared.send(&ClientMessage::Crop { request });
+        }
+        let crop = Crop { side: request.side.unwrap_or(0), found: 0 };
+        (self.shared.on_event)(SessionEvent::Crop { crop });
+        Ok(())
     }
 
     pub fn stop(self) {
@@ -480,6 +514,7 @@ fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream
                     }
                 }
                 Ok(ServerMessage::HostUpdate { update }) => shared.receive_host_update(update),
+                Ok(ServerMessage::Crop { crop }) => (shared.on_event)(SessionEvent::Crop { crop }),
                 Ok(ServerMessage::Error { kind }) => return shared.end(EndReason::ServerError { kind }),
                 Ok(_) => {}
                 Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {

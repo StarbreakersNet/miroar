@@ -12,17 +12,19 @@ use miroar_protocol::capabilities::{decoder_limits, negotiate};
 use miroar_protocol::control::{
     Channel, ChannelWriter, ClientMessage, ErrorKind, HostStats, HostUpdate, ServerMessage, StreamRequest,
 };
+use miroar_protocol::crop::CropRequest;
 use miroar_protocol::crypto::{Key, PacketCipher, SessionKeys};
 use miroar_protocol::handshake::{self, Identity, PairingStore, ServerOutcome};
 use miroar_protocol::now_us;
 use miroar_protocol::pairing::PairingLimiter;
-use miroar_protocol::video::{FormatLimit, VideoFormat};
+use miroar_protocol::video::{FormatLimit, Resolution, VideoFormat};
 use serde::Serialize;
 
 use crate::config::ServerConfig;
 use crate::media::{MediaBackend, MediaError};
 use crate::network;
 use crate::recovery::{self, RecoveryPlanner};
+use crate::side_bars::CropWatch;
 use crate::store::{PairedClient, ServerStore};
 use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, Worker};
 
@@ -296,6 +298,7 @@ impl Server {
         // Held until the session ends: dropping them stops the stream.
         let mut _workers: Vec<Worker> = Vec::new();
         let mut has_streamed = false;
+        let mut crop: Option<Arc<CropWatch>> = None;
         let mut update_relay = UpdateRelay::default();
         loop {
             match reader.recv::<ClientMessage>().map_err(|error| error.to_string())? {
@@ -309,8 +312,9 @@ impl Server {
                     let udp_peer = SocketAddr::new(peer_ip, request.udp_port);
                     let started = self.start_stream(&request, (local, udp_peer), &cipher, &planner, &writer);
                     match started {
-                        Ok((reply, started_workers)) => {
-                            _workers = started_workers;
+                        Ok(StartedStream { reply, workers, crop: started_crop }) => {
+                            _workers = workers;
+                            crop = started_crop;
                             if let ServerMessage::StreamStarted { format, audio, .. } = &reply {
                                 self.update_session(|session| {
                                     session.format = Some(*format);
@@ -346,6 +350,11 @@ impl Server {
                     install_for_client(context);
                     update_relay.relay(context, &writer);
                 }
+                ClientMessage::Crop { request } => {
+                    if let Some(crop) = &crop {
+                        crop.request(request);
+                    }
+                }
                 ClientMessage::Stop => return Ok(()),
                 ClientMessage::Unknown => log::debug!("Ignored a message of a newer client"),
                 _ => return Err("unexpected message".to_owned()),
@@ -360,7 +369,7 @@ impl Server {
         cipher: &PacketCipher,
         planner: &Arc<Mutex<RecoveryPlanner>>,
         writer: &Writer,
-    ) -> Result<(ServerMessage, Vec<Worker>), MediaError> {
+    ) -> Result<StartedStream, MediaError> {
         let config = self.config();
         let backend = self.backend();
         let negotiated = negotiate(&request.format, &request.capabilities);
@@ -383,11 +392,14 @@ impl Server {
         let socket = || UdpSocket::bind((source, 0)).map_err(|error| MediaError::Capture(error.to_string()));
         recovery::lock(planner).request_keyframe();
         let can_invalidate_frames = video.can_invalidate_frames();
+        let can_crop = video.can_scan_sides();
+        let crop = request.crop.filter(|_| can_crop).map(|crop| crop_watch(format.resolution, crop, writer.clone()));
         let mut workers = stream::spawn_video(
             video,
             PacketSender::new(socket()?, udp_peer, cipher.clone()),
             request.parity_percent,
             planner.clone(),
+            crop.clone(),
             on_error.clone(),
             stats_handler(writer.clone(), self.events.clone()),
         );
@@ -418,9 +430,17 @@ impl Server {
             encoder,
             limits,
             can_invalidate_frames,
+            can_crop,
         };
-        Ok((reply, workers))
+        Ok(StartedStream { reply, workers, crop })
     }
+}
+
+struct StartedStream {
+    reply: ServerMessage,
+    workers: Vec<Worker>,
+    /// `None` when the client or the host cannot hide the side bars.
+    crop: Option<Arc<CropWatch>>,
 }
 
 struct SessionContext<'a> {
@@ -532,6 +552,11 @@ fn stats_handler(writer: Writer, events: Arc<dyn HostEvents>) -> StatsHandler {
         events.host_stats(&stats);
         send(&writer, &ServerMessage::HostStats(stats));
     })
+}
+
+fn crop_watch(size: Resolution, request: CropRequest, writer: Writer) -> Arc<CropWatch> {
+    let on_change = Box::new(move |crop| send(&writer, &ServerMessage::Crop { crop }));
+    Arc::new(CropWatch::new(size, request, on_change))
 }
 
 fn error_handler(writer: Writer) -> ErrorHandler {

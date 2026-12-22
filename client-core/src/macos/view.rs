@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use miroar_protocol::crop::Crop;
 use miroar_protocol::video::{SourceColor, VideoFormat};
 
 use super::main_thread::OnMain;
@@ -65,6 +66,10 @@ impl StreamView for MacView {
     fn show_notice(&self, text: &str) {
         let text = text.to_owned();
         OnMain::run_later(&self.window, move |window| window.show_notice(&text));
+    }
+
+    fn show_crop(&self, crop: Crop) {
+        OnMain::run_later(&self.window, move |window| window.show_crop(crop));
     }
 
     fn screen_point(&self, point: Point) -> Option<ScreenPoint> {

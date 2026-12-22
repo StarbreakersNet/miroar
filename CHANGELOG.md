@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The stream window leaves fullscreen again, with the green light, Esc or the "…" menu: it stayed stuck there until the stream was closed
 - The green light and Esc change the window for the current stream only: a click by accident no longer opens the next streams in fullscreen. The presentation chosen in the "…" menu or in the settings is still kept
 
+## [0.10.2] - 2026-12-22
+
+### Fixed
+
+- With the host's desktop hidden, the windows show up to their very edge: a line of pixels was missing all around them. The host needs this version
+- With the host's desktop hidden, Start, quick settings, notifications, tooltips and the snap layouts show without the wallpaper around them. The host needs this version
+- With the host's desktop hidden, a window dragged fast no longer trails a strip of wallpaper. The host needs this version
+- With the host's desktop hidden, no small square of wallpaper stays when a tool that shares the mouse hides the host's pointer. The host needs this version
+
 ## [0.10.1] - 2026-12-22
 
 ### Fixed

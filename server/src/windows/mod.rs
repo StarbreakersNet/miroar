@@ -32,6 +32,7 @@ mod qpc;
 mod qsv;
 mod shader;
 mod side_scan;
+mod surfaces;
 mod video;
 #[allow(
     clippy::all,

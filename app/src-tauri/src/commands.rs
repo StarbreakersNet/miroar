@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use miroar_client_core::apps;
 use miroar_client_core::capabilities;
 use miroar_client_core::hosts;
 use miroar_client_core::network::{self, NetworkInterface};
@@ -26,6 +27,7 @@ pub struct AppInfo {
     capabilities: DecoderCapabilities,
     default_settings: StreamSettings,
     log_dir: Option<PathBuf>,
+    executable: Option<PathBuf>,
     has_backdrop: bool,
     has_title_bar: bool,
 }
@@ -79,6 +81,7 @@ pub fn app_info(mode: State<'_, AppMode>, app: AppHandle) -> AppInfo {
         capabilities: capabilities::detect(),
         default_settings: StreamSettings::default(),
         log_dir: host.map_or_else(miroar_logging::dir, |host| host.log_dir()),
+        executable: apps::own_executable(),
         has_backdrop: window_look::has_backdrop(),
         has_title_bar: window_look::has_title_bar(),
     }

@@ -1,4 +1,4 @@
-//! Finds another application installed on this client, for the commands that call it.
+//! Finds the applications installed on this client, for the commands that call them.
 
 use std::path::{Path, PathBuf};
 
@@ -12,6 +12,12 @@ pub fn find_executable(bundle_id: &str) -> Option<PathBuf> {
     let found = best_copy(&copies);
     log::debug!("Copies of {bundle_id:?}: {copies:?}, chosen: {found:?}");
     found.map(Path::to_path_buf)
+}
+
+/// This application's own executable, for the commands given to other tools. `None` when it runs from
+/// a place that does not last.
+pub fn own_executable() -> Option<PathBuf> {
+    std::env::current_exe().ok().filter(|path| is_lasting(path))
 }
 
 /// The copies come in order of preference.

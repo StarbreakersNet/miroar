@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-22
+
+### Added
+
+- In Settings > Control, the command that lets a tool that shares the mouse put the cursor back at the same point of the picture when you come back from the host, with what it expects and what it answers. It is ready to copy for Baskul, in a version later than 0.10.0 on all your machines
+
 ## [0.8.1] - 2026-12-22
 
 ### Added

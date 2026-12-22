@@ -12,7 +12,9 @@ import HRadioButton from "@/components/c/hRadioButton.vue";
 import HRadioGroup from "@/components/c/hRadioGroup.vue";
 import ExpandBlock from "@/components/ExpandBlock.vue";
 import HorizonSteps from "@/components/scene/HorizonSteps.vue";
+import ReturnCommand from "@/components/settings/ReturnCommand.vue";
 import TriggerPreview from "@/components/settings/TriggerPreview.vue";
+import ValueList from "@/components/settings/ValueList.vue";
 import SettingRow from "@/components/SettingRow.vue";
 import { useLoader } from "@/composables/useLoader";
 import { ACTION_VARIABLES, TAKE_TRIGGERS } from "@/models/StreamAction";
@@ -47,6 +49,10 @@ const steps = computed(() =>
 
 const testAddress = computed(
   () => sessionStore.connected?.address ?? hostsStore.hosts[0]?.address ?? null
+);
+
+const variables = computed(() =>
+  ACTION_VARIABLES.map(({ name, key }) => ({ name, text: t(`settings.actions.variable.${key}`) }))
 );
 
 function stepNote(event: ActionEvent) {
@@ -123,6 +129,7 @@ function saveActionName(host: HostEntry, name: string) {
         </expand-block>
       </div>
     </h-card>
+    <return-command />
     <h-card size="small">
       <h-collapse>
         <h-collapse-item name="aliases" :title="t('settings.actions.aliasTitle')">
@@ -142,14 +149,7 @@ function saveActionName(host: HostEntry, name: string) {
         </h-collapse-item>
         <h-collapse-item name="variables" :title="t('settings.actions.variables')">
           <p class="help-text">{{ t("settings.actions.variablesHelp") }}</p>
-          <dl class="control-section-variable-list">
-            <template v-for="variable in ACTION_VARIABLES" :key="variable.name">
-              <dt>
-                <code>{{ variable.name }}</code>
-              </dt>
-              <dd>{{ t(`settings.actions.variable.${variable.key}`) }}</dd>
-            </template>
-          </dl>
+          <value-list :values="variables" />
         </h-collapse-item>
       </h-collapse>
     </h-card>
@@ -215,18 +215,5 @@ function saveActionName(host: HostEntry, name: string) {
 
 .control-section-alias {
   width: variables.$setting-field-width;
-}
-
-.control-section-variable-list {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 12px;
-  margin: 12px 0 0;
-  font-size: variables.$font-size-help;
-
-  dd {
-    margin: 0;
-    opacity: 0.75;
-  }
 }
 </style>

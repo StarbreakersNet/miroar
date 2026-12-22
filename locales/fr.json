@@ -164,6 +164,29 @@
         },
         "fillForBaskul": "Remplir pour Baskul",
         "baskulNotFound": "Baskul est introuvable sur ce client. Les commandes utilisent {path} : corrigez ce chemin s'il est ailleurs.",
+        "back": {
+          "title": "Au retour de l'hôte",
+          "help": "Une commande à donner à votre outil de partage du clavier et de la souris, pour que le curseur réapparaisse au même point de l'image quand vous revenez de l'hôte.",
+          "host": "HÔTE",
+          "display": "ÉCRAN",
+          "values": {
+            "host": "Hôte quitté : son nom dans Miroar, ou son nom pour les commandes. Vide : l'hôte regardé.",
+            "position": "Position du curseur sur l'écran quitté, de 0 à 1 depuis le coin haut gauche",
+            "display": "Écran quitté : son numéro, son nom ou son identifiant. Vide : l'écran regardé.",
+            "answerName": "Réponse",
+            "answer": "Une ligne, X,Y ÉCRAN : la position sur l'écran de ce client, de 0 à 1, puis le numéro de cet écran. Si ce point n'est pas visible, il n'y a pas de réponse et le code de sortie vaut 1."
+          },
+          "generic": {
+            "title": "Avec un autre outil",
+            "help": "N'importe quel outil convient, s'il sait lancer une commande au retour et placer le curseur au point répondu. Remplacez les mots en majuscules par ce qu'il connaît de l'endroit quitté."
+          },
+          "baskul": {
+            "title": "Exemple : Baskul",
+            "help": "À coller une seule fois dans Baskul, sur ce client : Réglages, Avancé, \"Point d'arrivée du curseur\". Il faut une version de Baskul plus récente que la 0.10.0, sur toutes vos machines."
+          },
+          "notInstalled": "Miroar est ouvert depuis un dossier temporaire : placez-le dans Applications, puis rouvrez-le. La commande utilise {path}.",
+          "copy": "Copier"
+        },
         "aliasTitle": "Nom des hôtes pour les commandes",
         "aliasHelp": "Transmis en MIROAR_HOST_ALIAS, si l'outil connaît l'hôte sous un autre nom (Baskul : le nom de l'hôte affiché dans Baskul). Vide : le nom de l'hôte.",
         "noHosts": "Aucun hôte ajouté.",

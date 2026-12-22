@@ -6,6 +6,7 @@ use std::time::Duration;
 use std::sync::Arc;
 
 use miroar_protocol::audio::AudioFormat;
+use miroar_protocol::layout::Layout;
 use miroar_protocol::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
 
 use crate::config::ServerConfig;
@@ -44,6 +45,9 @@ pub struct EncodedFrame<'a> {
     pub capture_time_us: u64,
     /// Average QP reported by the encoder: the lower, the more faithful the frame.
     pub qp: Option<u32>,
+    /// Where the windows are in this frame, after [`VideoStream::hide_desktop`]; `None` when they are not
+    /// known, for the client to show the whole picture.
+    pub layout: Option<&'a Layout>,
 }
 
 /// Capture and encoding of a display, together: on Windows, the captured texture goes to NVENC as is.
@@ -83,6 +87,14 @@ pub trait VideoStream: Send {
     fn scan_sides(&mut self, _pace: ScanPace) -> Option<SideScan> {
         None
     }
+
+    /// Whether [`Self::hide_desktop`] has any effect.
+    fn can_hide_desktop(&self) -> bool {
+        false
+    }
+
+    /// While `is_hidden`, frames come with their layout, even when only the windows moved.
+    fn hide_desktop(&mut self, _is_hidden: bool) {}
 
     /// Capture and encoding go ahead of other programs on the GPU.
     fn has_gpu_priority(&self) -> bool {

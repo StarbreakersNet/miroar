@@ -5,6 +5,8 @@
 //! a pixel with alpha 255 replaces the display, a pixel with alpha 0 XORs
 //! its color into it, so black is transparent and white inverts the display.
 
+use miroar_protocol::layout::CursorMask;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShapeKind {
     /// 1 bit per pixel: AND mask then XOR mask, one below the other (double height).
@@ -36,6 +38,18 @@ pub struct CursorImage {
     pub mode: BlendMode,
     /// BGRA, `width * 4` bytes per row.
     pub pixels: Vec<u8>,
+}
+
+impl CursorImage {
+    /// Which pixels the pointer changes on the display, for a client that hides what is around it.
+    pub fn mask(&self) -> Option<CursorMask> {
+        let opacity = self.pixels.as_chunks::<4>().0.iter().map(|pixel| match (self.mode, pixel) {
+            (BlendMode::Blend, [.., alpha]) => *alpha,
+            (BlendMode::Xor, [0, 0, 0, XOR]) => 0,
+            (BlendMode::Xor, _) => OPAQUE,
+        });
+        CursorMask::new(u16::try_from(self.width).ok()?, u16::try_from(self.height).ok()?, opacity)
+    }
 }
 
 const OPAQUE: u8 = 0xFF;
@@ -116,6 +130,7 @@ mod tests {
         assert_eq!(pixel(&image, 1, 0), [0xFF, 0xFF, 0xFF, OPAQUE], "blanc");
         assert_eq!(pixel(&image, 2, 0), [0, 0, 0, XOR], "transparent");
         assert_eq!(pixel(&image, 3, 0), [0xFF, 0xFF, 0xFF, XOR], "inversion");
+        assert_eq!(image.mask().unwrap().opacity(), [OPAQUE, OPAQUE, 0, OPAQUE]);
     }
 
     #[test]
@@ -125,6 +140,7 @@ mod tests {
         let image = to_image(&shape).unwrap();
         assert_eq!(image.mode, BlendMode::Blend);
         assert_eq!(image.pixels, [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(image.mask().unwrap().opacity(), [4, 8]);
     }
 
     #[test]

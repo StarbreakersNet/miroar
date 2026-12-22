@@ -8,6 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use miroar_protocol::audio::AudioFormat;
+use miroar_protocol::layout::{Area, HostWindow, Layout};
 use miroar_protocol::now_us;
 use miroar_protocol::video::{EncoderInfo, EncoderKind, HostDisplay, Resolution, VideoFormat};
 
@@ -24,6 +25,9 @@ pub struct TestPatternBackend {
     /// Width of the black bars the picture pretends to have on each side.
     pub side_bars: u32,
 }
+
+/// The window the picture pretends to have.
+pub const WINDOW: HostWindow = HostWindow { area: Area { x: 100, y: 50, width: 1000, height: 600 }, radius: 8 };
 
 impl Default for TestPatternBackend {
     fn default() -> Self {
@@ -55,6 +59,7 @@ impl MediaBackend for TestPatternBackend {
             next_due: Instant::now(),
             index: 0,
             buffer: Vec::new(),
+            layout: None,
         }))
     }
 
@@ -70,6 +75,7 @@ struct TestPatternVideo {
     next_due: Instant,
     index: u64,
     buffer: Vec<u8>,
+    layout: Option<Layout>,
 }
 
 impl TestPatternVideo {
@@ -111,6 +117,14 @@ impl VideoStream for TestPatternVideo {
         Some(SideScan { left: [self.side_bars; BANDS], right: [self.side_bars; BANDS], window: None })
     }
 
+    fn can_hide_desktop(&self) -> bool {
+        true
+    }
+
+    fn hide_desktop(&mut self, is_hidden: bool) {
+        self.layout = is_hidden.then(|| Layout { windows: vec![WINDOW], cursor: None });
+    }
+
     fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError> {
         let wait = self.next_due.saturating_duration_since(Instant::now());
         if wait > timeout {
@@ -123,7 +137,15 @@ impl VideoStream for TestPatternVideo {
         let is_recovery = !is_keyframe && matches!(recovery, Recovery::Invalidate { .. });
         self.fill(is_keyframe);
         self.index += 1;
-        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, is_recovery, capture_time_us: now_us(), qp: None }))
+        let layout = self.layout.as_ref();
+        Ok(Some(EncodedFrame {
+            data: &self.buffer,
+            is_keyframe,
+            is_recovery,
+            capture_time_us: now_us(),
+            qp: None,
+            layout,
+        }))
     }
 }
 

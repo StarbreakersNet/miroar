@@ -1,4 +1,5 @@
-//! A short message over the stream, under its menu, that goes away by itself: a command that failed.
+//! A short message over the stream, under its menu, that goes away by itself: a command that failed, or
+//! nothing to show.
 //! Everything here runs on the main thread.
 
 use std::cell::{Cell, RefCell};
@@ -8,13 +9,13 @@ use block2::RcBlock;
 use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSStackView, NSStackViewGravity,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSImageView, NSStackView,
+    NSStackViewGravity, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSString, NSTimer};
 
-use super::menu::{fade, label, material, symbol_view};
+use super::menu::{fade, label, material, symbol_image, symbol_view};
 
 const HEIGHT: CGFloat = 36.0;
 const RADIUS: CGFloat = 18.0;
@@ -23,11 +24,14 @@ const PADDING: CGFloat = 14.0;
 const TOP: CGFloat = 64.0;
 const TEXT_SIZE: CGFloat = 13.0;
 const SHOWN_S: f64 = 5.0;
+const WARNING_SYMBOL: &str = "exclamationmark.triangle.fill";
+const INFORMATION_SYMBOL: &str = "macwindow";
 
 pub struct Notice {
     view: Retained<NSView>,
     material: Retained<NSView>,
     row: Retained<NSStackView>,
+    icon: Retained<NSImageView>,
     text: Retained<NSTextField>,
     content_size: Cell<CGSize>,
     timer: RefCell<Option<Retained<NSTimer>>>,
@@ -36,7 +40,7 @@ pub struct Notice {
 impl Notice {
     /// Adds the notice, hidden, over `content`.
     pub fn new(mtm: MainThreadMarker, content: &NSView) -> Self {
-        let icon = symbol_view(mtm, "exclamationmark.triangle.fill", &NSColor::systemOrangeColor());
+        let icon = symbol_view(mtm, WARNING_SYMBOL, &NSColor::systemOrangeColor());
         let text = label(mtm, "", TEXT_SIZE, &NSColor::labelColor());
         let row = NSStackView::new(mtm);
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -54,10 +58,21 @@ impl Notice {
         view.setHidden(true);
         view.setAlphaValue(0.0);
         content.addSubview(&view);
-        Self { view, material, row, text, content_size: Cell::new(content.bounds().size), timer: RefCell::new(None) }
+        let content_size = Cell::new(content.bounds().size);
+        Self { view, material, row, icon, text, content_size, timer: RefCell::new(None) }
     }
 
-    pub fn show(&self, text: &str) {
+    pub fn show_warning(&self, text: &str) {
+        self.show(text, WARNING_SYMBOL, &NSColor::systemOrangeColor());
+    }
+
+    pub fn show_information(&self, text: &str) {
+        self.show(text, INFORMATION_SYMBOL, &NSColor::secondaryLabelColor());
+    }
+
+    fn show(&self, text: &str, symbol: &str, color: &NSColor) {
+        self.icon.setImage(symbol_image(symbol, "").as_deref());
+        self.icon.setContentTintColor(Some(color));
         self.text.setStringValue(&NSString::from_str(text));
         let fitting = self.row.fittingSize();
         let size = CGSize::new(fitting.width.ceil(), HEIGHT);

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-22
+
+### Added
+
+- "Hide the host's desktop", a button in the stream window's menu and a choice in Settings > Window, off by default: the wallpaper and the icons go, and the host's windows seem to be on the client's own desktop. The taskbar, the menus and the notifications always show, and a click between the windows goes to what is behind the stream. No effect in fullscreen. The host needs this version too
+
 ## [0.9.0] - 2026-12-22
 
 ### Added

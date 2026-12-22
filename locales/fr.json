@@ -85,6 +85,8 @@
       "showDetailedStatsHelp": "Toutes les mesures, de l'hôte au client, au lieu des principales.",
       "hasAutoCrop": "Recadrage automatique",
       "hasAutoCropHelp": "Quand un jeu laisse des bandes noires à gauche et à droite, la fenêtre se resserre autour de lui, puis reprend sa taille dès que quelque chose s'y affiche. Le bouton \"Recadrer\" de la fenêtre du flux marche toujours.",
+      "hidesDesktop": "Masquer le bureau de l'hôte",
+      "hidesDesktopHelp": "On ne voit que les fenêtres, la barre des tâches, les menus et les notifications de l'hôte : entre eux apparaît ce qui est derrière le flux, et les clics y vont. Sans effet en plein écran.",
       "hasOutline": "Contour de la fenêtre",
       "hasOutlineHelp": "Sans barre de titre, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près.",
       "minLoader": "Durée minimale de l'animation de connexion",
@@ -364,6 +366,9 @@
         "detailedStats": "Statistiques détaillées",
         "crop": "Recadrer",
         "uncrop": "Revenir à l'image entière",
+        "showDesktop": "Afficher le bureau de l'hôte",
+        "hideDesktopNeedsUpdate": "Mettre à jour Miroar sur l'hôte pour masquer son bureau",
+        "noHostWindow": "Aucune fenêtre ouverte sur l'hôte",
         "quality": {
           "good": "Excellente",
           "fair": "Moyenne",

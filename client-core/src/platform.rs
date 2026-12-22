@@ -2,13 +2,14 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
 use miroar_protocol::crop::{Crop, CropRequest};
 use miroar_protocol::fec::CompleteFrame;
+use miroar_protocol::layout::Layout;
 use miroar_protocol::video::{Resolution, SourceColor, VideoFormat};
 use serde::{Deserialize, Serialize};
 
@@ -93,9 +94,17 @@ pub struct WindowOptions {
     /// The black bars a game leaves on the left and right hide by themselves.
     #[serde(default = "default_has_auto_crop")]
     pub has_auto_crop: bool,
+    /// Only the host's windows show: what is behind the stream window shows between them. No effect in
+    /// fullscreen, nor with a host that does not tell where its windows are.
+    #[serde(default)]
+    pub hides_desktop: bool,
 }
 
 impl WindowOptions {
+    pub fn can_hide_desktop(&self) -> bool {
+        self.mode != WindowMode::Fullscreen
+    }
+
     pub fn hdr_peak_nits(&self) -> u16 {
         self.hdr_peak_nits.clamp(HDR_PEAK_RANGE_NITS.0, HDR_PEAK_RANGE_NITS.1)
     }
@@ -119,6 +128,7 @@ impl WindowOptions {
             volume: menu.volume,
             is_muted: menu.is_muted,
             has_auto_crop: menu.has_auto_crop,
+            hides_desktop: menu.hides_desktop,
             ..self
         }
     }
@@ -139,6 +149,7 @@ impl Default for WindowOptions {
             has_outline: true,
             min_loader_ms: DEFAULT_MIN_LOADER_MS,
             has_auto_crop: true,
+            hides_desktop: false,
         }
     }
 }
@@ -209,7 +220,9 @@ pub struct OutputCounts {
 /// Decoding and display. Called from the receive thread, which also carries the sound: `submit`
 /// returns at once, and may report a decoder failure one frame late.
 pub trait VideoOutput: Send {
-    fn submit(&mut self, frame: CompleteFrame, times: FrameTimes) -> Result<(), OutputError>;
+    /// `layout`: where the host's windows are in this frame, to hide the desktop behind them; the whole
+    /// picture shows without it.
+    fn submit(&mut self, frame: CompleteFrame, times: FrameTimes, layout: Option<Layout>) -> Result<(), OutputError>;
 
     /// `None` if the system counts nothing.
     fn take_counts(&mut self) -> Option<OutputCounts> {
@@ -299,6 +312,13 @@ pub struct MenuTexts {
     pub crop: String,
     pub uncrop: String,
     pub auto_crop: String,
+    /// The bar's button that only leaves the host's windows, and shows its desktop again.
+    pub hide_desktop: String,
+    pub show_desktop: String,
+    /// Instead, when the host is too old for it.
+    pub hide_desktop_needs_update: String,
+    /// The desktop is hidden and the host has no window to show.
+    pub no_host_window: String,
     /// The bar's button that takes control of the host.
     pub take_control: String,
     /// Its tooltip, and the "…" menu's item.
@@ -334,6 +354,10 @@ impl Default for MenuTexts {
             crop: "Crop".to_owned(),
             uncrop: "Back to the whole picture".to_owned(),
             auto_crop: "Automatic crop".to_owned(),
+            hide_desktop: "Hide the host's desktop".to_owned(),
+            show_desktop: "Show the host's desktop".to_owned(),
+            hide_desktop_needs_update: "Update the host to hide its desktop".to_owned(),
+            no_host_window: "No window open on the host".to_owned(),
             take_control: "Control".to_owned(),
             take_control_long: "Take control of the host".to_owned(),
             action_failed: "The command failed (code {code})".to_owned(),
@@ -490,6 +514,8 @@ pub enum ViewAction {
     TakeControl { trigger: ActionTrigger, point: Option<Point> },
     /// Chose in the menu what to hide of the picture, for [`Session::set_crop`](crate::session::Session::set_crop).
     Crop(CropRequest),
+    /// The host's desktop is to be hidden or not, for [`Session::hide_desktop`](crate::session::Session::hide_desktop).
+    HideDesktop(bool),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -527,6 +553,10 @@ pub trait StreamView: Send + Sync {
 
     /// Hides the sides of the picture, or shows them again: the window follows.
     fn show_crop(&self, _crop: Crop) {}
+
+    /// Whether the host tells where its windows are, once the stream has started: the window only offers to
+    /// hide the desktop then, and may ask for it at once.
+    fn allow_hiding_desktop(&self, _is_allowed: bool) {}
 
     /// Where a point of the host's picture is on this client's displays; `None` when it is not
     /// visible: no stream yet, window hidden, picture cut there by its scaling. A point of a hidden side
@@ -570,12 +600,14 @@ pub struct NullPlatform {
     pub audio_samples: Arc<AtomicUsize>,
     /// Number carried by the last test pattern frame received (its first 8 bytes).
     pub last_pattern_index: Arc<AtomicU64>,
+    pub last_layout: Arc<Mutex<Option<Layout>>>,
 }
 
 struct NullVideo(NullPlatform);
 
 impl VideoOutput for NullVideo {
-    fn submit(&mut self, frame: CompleteFrame, _times: FrameTimes) -> Result<(), OutputError> {
+    fn submit(&mut self, frame: CompleteFrame, _times: FrameTimes, layout: Option<Layout>) -> Result<(), OutputError> {
+        *self.0.last_layout.lock().unwrap_or_else(|e| e.into_inner()) = layout;
         self.0.frames.fetch_add(1, Ordering::Relaxed);
         if frame.is_keyframe {
             self.0.keyframes.fetch_add(1, Ordering::Relaxed);
@@ -672,7 +704,7 @@ mod tests {
             serde_json::from_str(r#"{"mode":"windowed","placement":"center","showStats":false}"#)
                 .expect("settings saved before the option");
         assert_eq!(older.min_loader_ms, DEFAULT_MIN_LOADER_MS);
-        assert!(older.has_auto_crop);
+        assert!(older.has_auto_crop && !older.hides_desktop);
     }
 
     #[test]
@@ -686,12 +718,13 @@ mod tests {
             volume: 30,
             is_muted: true,
             has_auto_crop: false,
+            hides_desktop: true,
             scaling: Scaling::Native,
             ..WindowOptions::default()
         };
         let kept = saved.with_menu_choices(&menu);
         assert_eq!((kept.mode, kept.show_stats, kept.is_always_on_top), (WindowMode::Fullscreen, true, true));
-        assert!(kept.show_detailed_stats && !kept.has_auto_crop);
+        assert!(kept.show_detailed_stats && !kept.has_auto_crop && kept.hides_desktop);
         assert_eq!((kept.volume, kept.is_muted), (30, true));
         assert_eq!((kept.scaling, kept.hdr_peak_nits), (Scaling::Fit, 600));
     }

@@ -26,7 +26,7 @@ use crate::network;
 use crate::recovery::{self, RecoveryPlanner};
 use crate::side_bars::CropWatch;
 use crate::store::{PairedClient, ServerStore};
-use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, Worker};
+use crate::stream::{self, ErrorHandler, PacketSender, StatsHandler, ViewRequests, Worker};
 
 const BUSY_GRACE: Duration = Duration::from_secs(2);
 /// Whole handshake, typing the pairing code included: an unauthenticated peer never holds a thread longer.
@@ -299,6 +299,7 @@ impl Server {
         let mut _workers: Vec<Worker> = Vec::new();
         let mut has_streamed = false;
         let mut crop: Option<Arc<CropWatch>> = None;
+        let is_desktop_hidden = Arc::new(AtomicBool::new(false));
         let mut update_relay = UpdateRelay::default();
         loop {
             match reader.recv::<ClientMessage>().map_err(|error| error.to_string())? {
@@ -310,7 +311,9 @@ impl Server {
                     }
                     let peer_ip = peer.ok_or("unknown client address")?.ip();
                     let udp_peer = SocketAddr::new(peer_ip, request.udp_port);
-                    let started = self.start_stream(&request, (local, udp_peer), &cipher, &planner, &writer);
+                    is_desktop_hidden.store(request.hides_desktop == Some(true), Ordering::Relaxed);
+                    let hidden = is_desktop_hidden.clone();
+                    let started = self.start_stream(&request, (local, udp_peer), &cipher, &planner, hidden, &writer);
                     match started {
                         Ok(StartedStream { reply, workers, crop: started_crop }) => {
                             _workers = workers;
@@ -355,6 +358,7 @@ impl Server {
                         crop.request(request);
                     }
                 }
+                ClientMessage::HideDesktop { is_hidden } => is_desktop_hidden.store(is_hidden, Ordering::Relaxed),
                 ClientMessage::Stop => return Ok(()),
                 ClientMessage::Unknown => log::debug!("Ignored a message of a newer client"),
                 _ => return Err("unexpected message".to_owned()),
@@ -368,6 +372,7 @@ impl Server {
         (source, udp_peer): (IpAddr, SocketAddr),
         cipher: &PacketCipher,
         planner: &Arc<Mutex<RecoveryPlanner>>,
+        is_desktop_hidden: Arc<AtomicBool>,
         writer: &Writer,
     ) -> Result<StartedStream, MediaError> {
         let config = self.config();
@@ -393,13 +398,14 @@ impl Server {
         recovery::lock(planner).request_keyframe();
         let can_invalidate_frames = video.can_invalidate_frames();
         let can_crop = video.can_scan_sides();
+        let can_hide_desktop = video.can_hide_desktop();
         let crop = request.crop.filter(|_| can_crop).map(|crop| crop_watch(format.resolution, crop, writer.clone()));
         let mut workers = stream::spawn_video(
             video,
             PacketSender::new(socket()?, udp_peer, cipher.clone()),
             request.parity_percent,
             planner.clone(),
-            crop.clone(),
+            ViewRequests { crop: crop.clone(), is_desktop_hidden },
             on_error.clone(),
             stats_handler(writer.clone(), self.events.clone()),
         );
@@ -431,6 +437,7 @@ impl Server {
             limits,
             can_invalidate_frames,
             can_crop,
+            can_hide_desktop,
         };
         Ok(StartedStream { reply, workers, crop })
     }

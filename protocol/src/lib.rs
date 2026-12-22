@@ -12,6 +12,7 @@ pub mod crypto;
 pub mod discovery;
 pub mod fec;
 pub mod handshake;
+pub mod layout;
 pub mod logs;
 pub mod network;
 pub mod packet;

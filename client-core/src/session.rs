@@ -23,6 +23,7 @@ use miroar_protocol::crop::{Crop, CropRequest};
 use miroar_protocol::crypto::{Key, PacketCipher};
 use miroar_protocol::fec::{CompleteFrame, FrameAssembler};
 use miroar_protocol::handshake::{self, HandshakeError, Identity};
+use miroar_protocol::layout::Layout;
 use miroar_protocol::logs::{LogPage, LogQuery};
 use miroar_protocol::now_us;
 use miroar_protocol::packet::PacketKind;
@@ -73,6 +74,8 @@ pub struct SessionConfig {
     pub interface: Option<String>,
     /// The black side bars of a game hide by themselves; [`Session::set_crop`] changes it later.
     pub has_auto_crop: bool,
+    /// Only the host's windows are to be shown; [`Session::hide_desktop`] changes it later.
+    pub hides_desktop: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -171,6 +174,8 @@ pub struct Connected {
     pub encoder: Option<EncoderInfo>,
     /// What was lowered in the requested format, and why.
     pub limits: Vec<FormatLimit>,
+    /// For [`StreamView::allow_hiding_desktop`], once [`Session::hide_desktop`] can be called.
+    pub can_hide_desktop: bool,
 }
 
 type Writer = Arc<Mutex<ChannelWriter<TcpStream>>>;
@@ -193,6 +198,7 @@ struct Shared {
     is_host_updating: AtomicBool,
     /// The host watches the side bars; the crop is only a choice by hand otherwise.
     can_crop: bool,
+    can_hide_desktop: bool,
 }
 
 impl Shared {
@@ -286,36 +292,50 @@ impl Session {
             parity_percent: config.parity_percent,
             display: config.display,
             crop: Some(CropRequest { is_automatic: config.has_auto_crop, side: None }),
+            hides_desktop: Some(config.hides_desktop),
         };
         channel.send(&ClientMessage::StartStream { request }).map_err(SessionError::Connect)?;
-        let (format, parity_percent, audio, color, displays, display, encoder, limits, can_invalidate_frames, can_crop) =
-            match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
-                ServerMessage::StreamStarted {
-                    format,
-                    parity_percent,
-                    audio,
-                    color,
-                    displays,
-                    display,
-                    encoder,
-                    limits,
-                    can_invalidate_frames,
-                    can_crop,
-                } => (
-                    format,
-                    parity_percent,
-                    audio,
-                    color,
-                    displays,
-                    display,
-                    encoder,
-                    limits,
-                    can_invalidate_frames,
-                    can_crop,
-                ),
-                ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
-                _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
-            };
+        let (
+            format,
+            parity_percent,
+            audio,
+            color,
+            displays,
+            display,
+            encoder,
+            limits,
+            can_invalidate_frames,
+            can_crop,
+            can_hide_desktop,
+        ) = match channel.recv::<ServerMessage>().map_err(SessionError::Connect)? {
+            ServerMessage::StreamStarted {
+                format,
+                parity_percent,
+                audio,
+                color,
+                displays,
+                display,
+                encoder,
+                limits,
+                can_invalidate_frames,
+                can_crop,
+                can_hide_desktop,
+            } => (
+                format,
+                parity_percent,
+                audio,
+                color,
+                displays,
+                display,
+                encoder,
+                limits,
+                can_invalidate_frames,
+                can_crop,
+                can_hide_desktop,
+            ),
+            ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
+            _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
+        };
         log::info!(
             "Streaming from {:?}: {format:?}, parity {parity_percent}%, audio {audio:?}, display {color:?}, encoder {encoder:?}, losses repaired {}",
             outcome.server.name,
@@ -352,6 +372,7 @@ impl Session {
             host_update: Mutex::new(None),
             is_host_updating: AtomicBool::new(false),
             can_crop,
+            can_hide_desktop,
         });
         let receiver = MediaReceiver {
             shared: shared.clone(),
@@ -387,6 +408,7 @@ impl Session {
             display,
             encoder,
             limits,
+            can_hide_desktop,
         };
         Ok((Self { shared, threads }, connected))
     }
@@ -434,6 +456,12 @@ impl Session {
         let crop = Crop { side: request.side.unwrap_or(0), found: 0 };
         (self.shared.on_event)(SessionEvent::Crop { crop });
         Ok(())
+    }
+
+    /// While the desktop is hidden, each frame comes with where the host's windows are. Nothing changes with
+    /// a host that cannot tell.
+    pub fn hide_desktop(&self, is_hidden: bool) -> io::Result<()> {
+        if self.shared.can_hide_desktop { self.shared.send(&ClientMessage::HideDesktop { is_hidden }) } else { Ok(()) }
     }
 
     pub fn stop(self) {
@@ -632,7 +660,7 @@ impl MediaReceiver {
         self.shared.clock.lock().unwrap_or_else(|e| e.into_inner()).to_client_us(server_time_us)
     }
 
-    fn show(&mut self, frame: CompleteFrame, times: FrameTimes) {
+    fn show(&mut self, mut frame: CompleteFrame, times: FrameTimes) {
         if !self.recovery.accepts(frame.frame_index, frame.is_keyframe, frame.is_recovery) {
             if self.recovery.needs_keyframe(Instant::now()) {
                 self.request_keyframe();
@@ -640,7 +668,11 @@ impl MediaReceiver {
             return;
         }
         let frame_index = frame.frame_index;
-        match self.video.submit(frame, times) {
+        let layout = if frame.has_layout { Layout::take_from(&mut frame.data) } else { None };
+        if frame.has_layout && layout.is_none() {
+            log::warn!("Frame {frame_index}: unreadable window layout");
+        }
+        match self.video.submit(frame, times, layout) {
             Ok(()) => {}
             Err(OutputError::NeedKeyframe) => {
                 self.recovery.decoder_failed();

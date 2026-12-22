@@ -310,6 +310,7 @@ fn view_actions(app: &AppHandle, address: SocketAddr, options: WatchOptions) -> 
             }
             ViewAction::Changed(window) => keep_menu_choices(&app, &window),
             ViewAction::Crop(request) => set_crop(&app, request),
+            ViewAction::HideDesktop(is_hidden) => hide_desktop(&app, is_hidden),
             ViewAction::TakeControl { trigger, point } => crate::actions::take_control(&app, trigger, point),
         });
     })
@@ -320,6 +321,14 @@ fn set_crop(app: &AppHandle, request: CropRequest) {
         && let Err(error) = session.set_crop(request)
     {
         log::warn!("Cannot ask the host for this crop: {error}");
+    }
+}
+
+fn hide_desktop(app: &AppHandle, is_hidden: bool) {
+    if let Some(session) = current(app)
+        && let Err(error) = session.hide_desktop(is_hidden)
+    {
+        log::warn!("Cannot ask the host for its windows: {error}");
     }
 }
 
@@ -404,6 +413,12 @@ impl StreamView for LateView {
     fn show_crop(&self, crop: Crop) {
         if let Some(view) = self.opened.get() {
             view.show_crop(crop);
+        }
+    }
+
+    fn allow_hiding_desktop(&self, is_allowed: bool) {
+        if let Some(view) = self.opened.get() {
+            view.allow_hiding_desktop(is_allowed);
         }
     }
 
@@ -561,6 +576,7 @@ fn connect_to(
         let display = options.display.clone().or_else(|| store.chosen_display(saved));
         (host_name, store.identity(&client_name()), store.secret(saved), store.settings(), display)
     };
+    let window = window_options(settings.window, options);
     let config = SessionConfig {
         address: target,
         me,
@@ -571,6 +587,7 @@ fn connect_to(
         display,
         interface: settings.network_interface,
         has_auto_crop: settings.window.has_auto_crop,
+        hides_desktop: window.hides_desktop && window.can_hide_desktop(),
     };
 
     let active = app.state::<ActiveSession>();
@@ -625,6 +642,7 @@ fn connect_to(
         limits: connected.limits,
     };
     *lock(&active.current) = Some(Current { id, session: Arc::new(session), view: view.clone(), info: info.clone() });
+    view.allow_hiding_desktop(connected.can_hide_desktop);
     if has_ended.load(Ordering::Acquire) {
         release(app.clone(), id, true);
     }

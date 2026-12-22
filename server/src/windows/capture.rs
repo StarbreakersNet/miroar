@@ -110,6 +110,11 @@ impl DesktopCapture {
         self.desktop.as_ref().map(|desktop| &desktop.view)
     }
 
+    /// `false` while the display cannot be captured, and the last image stays.
+    pub fn has_access(&self) -> bool {
+        self.duplication.is_some()
+    }
+
     pub fn pointer(&self) -> &Pointer {
         &self.pointer
     }

@@ -1,0 +1,230 @@
+//! Where the host's windows are in the stream, for a client that hides the desktop behind them.
+//!
+//! Windows tells where its windows are now, while a captured frame shows them where they were when it was
+//! composed: [`History`] keeps the last places, to find those of the frame. The system part, which reads
+//! the windows, is `windows::window_list`.
+
+use std::collections::VecDeque;
+
+use miroar_protocol::layout::{Area, HostCursor, HostWindow};
+use miroar_protocol::video::Resolution;
+
+/// Some hundred milliseconds of a window being dragged: a frame is never older.
+const KEPT_PLACES: usize = 32;
+
+/// In physical pixels of the host's whole desktop.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Bounds {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl Bounds {
+    pub fn is_empty(&self) -> bool {
+        self.left >= self.right || self.top >= self.bottom
+    }
+
+    pub fn intersects(&self, other: &Self) -> bool {
+        let shared = Self {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+        };
+        !shared.is_empty()
+    }
+}
+
+/// A snapped window touches two edges of its display, or more, and loses its rounded corners.
+pub fn is_snapped(window: &Bounds, work_area: &Bounds) -> bool {
+    let touched = [
+        window.left == work_area.left,
+        window.top == work_area.top,
+        window.right == work_area.right,
+        window.bottom == work_area.bottom,
+    ];
+    touched.into_iter().filter(|is_touched| *is_touched).count() >= 2
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DesktopWindow {
+    pub bounds: Bounds,
+    /// Of its rounded corners, 0 for square ones.
+    pub radius: u32,
+}
+
+/// Brings the desktop's coordinates to the stream's: the captured display's, reduced if asked.
+#[derive(Debug, Clone, Copy)]
+pub struct Projection {
+    display: Bounds,
+    scale_x: f64,
+    scale_y: f64,
+}
+
+impl Projection {
+    pub fn new(display: Bounds, stream: Resolution) -> Self {
+        let scale = |stream: u32, start: i32, end: i32| f64::from(stream) / f64::from((end - start).max(1));
+        Self {
+            display,
+            scale_x: scale(stream.width, display.left, display.right),
+            scale_y: scale(stream.height, display.top, display.bottom),
+        }
+    }
+
+    /// Whole stream pixels, those shared with the desktop around left out.
+    pub fn area(&self, bounds: &Bounds) -> Area {
+        let (left, right) =
+            inner_pixels(self.scale_x, bounds.left - self.display.left, bounds.right - self.display.left);
+        let (top, bottom) = inner_pixels(self.scale_y, bounds.top - self.display.top, bounds.bottom - self.display.top);
+        Area { x: left, y: top, width: length(left, right), height: length(top, bottom) }
+    }
+
+    /// The windows seen on the display, those another one hides left out.
+    pub fn windows(&self, desktop: &[DesktopWindow]) -> Vec<HostWindow> {
+        let mut windows: Vec<HostWindow> = Vec::new();
+        for window in desktop.iter().filter(|window| window.bounds.intersects(&self.display)) {
+            let area = self.area(&window.bounds);
+            let radius = (f64::from(window.radius) * self.scale_x).round().min(f64::from(u8::MAX)) as u8;
+            if area.width > 0 && area.height > 0 && !windows.iter().any(|front| front.covers(&area)) {
+                windows.push(HostWindow { area, radius });
+            }
+        }
+        windows
+    }
+}
+
+fn inner_pixels(scale: f64, start: i32, end: i32) -> (i16, i16) {
+    // A whole number of pixels stays one, whatever the scale's rounding.
+    const TOLERANCE: f64 = 1e-6;
+    let start = (f64::from(start) * scale - TOLERANCE).ceil();
+    let end = (f64::from(end) * scale + TOLERANCE).floor();
+    (start as i16, end as i16)
+}
+
+fn length(start: i16, end: i16) -> u16 {
+    u16::try_from(i32::from(end) - i32::from(start)).unwrap_or(0)
+}
+
+/// The pointer, unless a window already shows all of it.
+pub fn cursor_in_the_open(cursor: HostCursor, windows: &[HostWindow]) -> Option<HostCursor> {
+    (!windows.iter().any(|window| window.covers(&cursor.area))).then_some(cursor)
+}
+
+/// The desktop's windows over the last moments; `None` when they are unknown, and the whole picture shows.
+#[derive(Debug, Default)]
+pub struct History {
+    places: VecDeque<(u64, Option<Vec<HostWindow>>)>,
+}
+
+impl History {
+    /// `at_us` on the server clock.
+    pub fn record(&mut self, at_us: u64, windows: Option<Vec<HostWindow>>) {
+        if self.places.back().is_some_and(|(_, last)| *last == windows) {
+            return;
+        }
+        if self.places.len() == KEPT_PLACES {
+            self.places.pop_front();
+        }
+        self.places.push_back((at_us, windows));
+    }
+
+    /// The windows read last before `time_us`: when a frame shows on the host, those it was composed with.
+    pub fn at(&self, time_us: u64) -> Option<&[HostWindow]> {
+        let earlier = self.places.iter().rev().find(|(at_us, _)| *at_us <= time_us);
+        earlier.or_else(|| self.places.front())?.1.as_deref()
+    }
+
+    pub fn latest(&self) -> Option<&[HostWindow]> {
+        self.places.back()?.1.as_deref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use miroar_protocol::layout::CursorMask;
+
+    use super::*;
+
+    const DISPLAY: Bounds = Bounds { left: 1920, top: 0, right: 5760, bottom: 1080 };
+
+    fn window(left: i32, top: i32, right: i32, bottom: i32) -> DesktopWindow {
+        DesktopWindow { bounds: Bounds { left, top, right, bottom }, radius: 8 }
+    }
+
+    fn area(x: i16, y: i16, width: u16, height: u16) -> Area {
+        Area { x, y, width, height }
+    }
+
+    #[test]
+    fn windows_are_placed_on_the_captured_display() {
+        let projection = Projection::new(DISPLAY, Resolution::DUAL_FHD);
+        let desktop = [window(2020, 50, 3020, 650), window(100, 100, 900, 900), window(1800, 900, 2000, 1200)];
+        let areas: Vec<Area> = projection.windows(&desktop).iter().map(|window| window.area).collect();
+        assert_eq!(areas, [area(100, 50, 1000, 600), area(-120, 900, 200, 300)]);
+    }
+
+    #[test]
+    fn a_window_against_two_edges_is_snapped() {
+        let work_area = Bounds { bottom: 1032, ..DISPLAY };
+        let is_snapped = |left, top, right, bottom| is_snapped(&Bounds { left, top, right, bottom }, &work_area);
+        assert!(
+            is_snapped(1920, 0, 3840, 1032) && is_snapped(3840, 516, 5760, 1032) && is_snapped(3200, 0, 4480, 1032)
+        );
+        assert!(!is_snapped(2000, 0, 3000, 600) && !is_snapped(2000, 100, 3000, 600));
+    }
+
+    #[test]
+    fn a_reduced_stream_leaves_out_the_pixels_shared_with_the_desktop() {
+        let projection = Projection::new(DISPLAY, Resolution { width: 1920, height: 540 });
+        assert_eq!(projection.area(&window(2021, 51, 3020, 650).bounds), area(51, 26, 499, 299));
+        assert_eq!(projection.windows(&[window(2020, 50, 3020, 650)])[0].radius, 4);
+        let third = Projection::new(DISPLAY, Resolution { width: 1280, height: 360 });
+        assert_eq!(third.area(&DISPLAY), area(0, 0, 1280, 360));
+    }
+
+    #[test]
+    fn a_window_behind_another_is_left_out() {
+        let projection = Projection::new(DISPLAY, Resolution::DUAL_FHD);
+        let maximized = DesktopWindow { radius: 0, ..window(1920, 0, 5760, 1032) };
+        let taskbar = DesktopWindow { radius: 0, ..window(1920, 1032, 5760, 1080) };
+        let windows = projection.windows(&[taskbar, maximized, window(2020, 50, 3020, 650)]);
+        assert_eq!(windows.len(), 2);
+        assert_eq!(projection.windows(&[window(2020, 50, 3020, 650), maximized]).len(), 2);
+    }
+
+    #[test]
+    fn the_pointer_is_told_only_out_of_the_windows() {
+        let windows = Projection::new(DISPLAY, Resolution::DUAL_FHD).windows(&[window(2020, 50, 3020, 650)]);
+        let cursor = |x| HostCursor { area: area(x, 100, 32, 32), mask: CursorMask::new(1, 1, [255]).unwrap() };
+        assert_eq!(cursor_in_the_open(cursor(500), &windows), None);
+        assert!(cursor_in_the_open(cursor(1080), &windows).is_some());
+        assert!(cursor_in_the_open(cursor(2000), &windows).is_some());
+    }
+
+    #[test]
+    fn a_frame_finds_the_windows_it_was_composed_with() {
+        let mut history = History::default();
+        assert_eq!(history.at(5), None);
+        for (at_us, left) in [(100, 2000), (200, 2010), (300, 2010), (400, 2020)] {
+            history.record(at_us, Some(vec![HostWindow { area: area(left, 0, 100, 100), radius: 8 }]));
+        }
+        let left_at = |time_us| history.at(time_us).unwrap()[0].area.x;
+        assert_eq!([50, 100, 199, 200, 399, 400, 900].map(left_at), [2000, 2000, 2000, 2010, 2010, 2020, 2020]);
+        assert_eq!(history.latest().unwrap()[0].area.x, 2020);
+        history.record(500, None);
+        assert_eq!((history.at(600), history.latest()), (None, None));
+        assert!(history.at(450).is_some());
+    }
+
+    #[test]
+    fn the_history_is_bounded() {
+        let mut history = History::default();
+        for index in 0..100 {
+            history.record(index, Some(vec![HostWindow { area: area(index as i16, 0, 100, 100), radius: 8 }]));
+        }
+        assert_eq!(history.places.len(), KEPT_PLACES);
+        assert_eq!(history.at(0).unwrap()[0].area.x, 68);
+    }
+}

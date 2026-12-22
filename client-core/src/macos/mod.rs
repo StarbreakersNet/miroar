@@ -3,7 +3,9 @@
 pub(crate) mod apps;
 pub mod audio;
 mod decoder;
+mod desktop;
 mod frame;
+mod host_windows;
 mod loader;
 mod main_thread;
 mod menu;

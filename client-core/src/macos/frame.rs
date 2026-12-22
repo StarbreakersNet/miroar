@@ -4,16 +4,24 @@
 //! frames are replaced rather than queued: latency does not grow.
 
 use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use miroar_protocol::layout::Layout;
 use objc2_core_foundation::CFRetained;
 use objc2_core_video::CVImageBuffer;
 
 use crate::platform::FrameTimes;
 
-pub struct DecodedFrame {
-    image: CFRetained<CVImageBuffer>,
+/// What comes with a frame through the decoder.
+pub struct FrameContext {
     pub times: FrameTimes,
+    /// Where the host's windows are in it, to hide the desktop behind them.
+    pub layout: Option<Layout>,
+}
+
+pub struct DecodedFrame {
+    pub image: CFRetained<CVImageBuffer>,
+    pub context: FrameContext,
     /// Client clock (`now_us`).
     pub decoded_us: u64,
 }
@@ -22,14 +30,11 @@ pub struct DecodedFrame {
 // read (by the GPU), from one thread at a time.
 unsafe impl Send for DecodedFrame {}
 
-impl DecodedFrame {
-    pub fn new(image: CFRetained<CVImageBuffer>, times: FrameTimes, decoded_us: u64) -> Self {
-        Self { image, times, decoded_us }
-    }
-
-    pub fn image(&self) -> &CVImageBuffer {
-        &self.image
-    }
+pub enum Next {
+    Frame(DecodedFrame),
+    /// None came in time.
+    Late,
+    Stopped,
 }
 
 #[derive(Default)]
@@ -60,18 +65,23 @@ impl FrameSlot {
         self.changed.notify_all();
     }
 
-    /// The most recent frame, as soon as there is one; `None` once stopped.
-    pub fn wait(&self) -> Option<DecodedFrame> {
+    /// The most recent frame, as soon as there is one; waits for it at most `limit`, if any.
+    pub fn next(&self, limit: Option<Duration>) -> Next {
         const POLL: Duration = Duration::from_millis(250);
+        let start = Instant::now();
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             if state.is_stopped {
-                return None;
+                return Next::Stopped;
             }
             if let Some(frame) = state.latest.take() {
-                return Some(frame);
+                return Next::Frame(frame);
             }
-            state = self.changed.wait_timeout(state, POLL).unwrap_or_else(|e| e.into_inner()).0;
+            let left = limit.map_or(POLL, |limit| limit.saturating_sub(start.elapsed()));
+            if left.is_zero() {
+                return Next::Late;
+            }
+            state = self.changed.wait_timeout(state, left).unwrap_or_else(|e| e.into_inner()).0;
         }
     }
 }

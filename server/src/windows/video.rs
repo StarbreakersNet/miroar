@@ -4,22 +4,26 @@
 //! [`super::cuda`]), or experimentally AMF (AMD) and Quick Sync (Intel), which read a D3D11 texture
 //! of a video format. Each one lowers the format to what the GPU encodes ([`fallback`]).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use miroar_protocol::layout::{CursorMask, HostCursor, Layout};
 use miroar_protocol::now_us;
 use miroar_protocol::video::{
     BitDepth, Codec, EncoderInfo, EncoderKind, FormatLimit, Resolution, SourceColor, VideoFormat,
 };
 
-use super::capture::DesktopCapture;
+use super::capture::{DesktopCapture, Update};
 use super::color::{Colorimetry, PlaneLayout};
 use super::convert::{ColorPath, Converter};
 use super::cuda::CudaInterop;
+use super::cursor::CursorImage;
 use super::d3d::{Gpu, Vendor};
 use super::display::DisplayColor;
 use super::nvenc::{Api, Encoder, Settings};
 use super::side_scan::SideScanner;
+use super::window_list::WindowTracker;
 use super::{amf, d3d, display, qsv};
+use crate::desktop_layout::{Bounds, Projection, cursor_in_the_open};
 use crate::fallback::{self, Sampling};
 use crate::media::{EncodedFrame, MediaError, VideoStream};
 use crate::recovery::Recovery;
@@ -27,6 +31,10 @@ use crate::side_bars::{ScanPace, SideScan};
 
 /// Longest wait for a frame while the sides of the last one are being scanned.
 const SCAN_POLL: Duration = Duration::from_millis(5);
+/// The same while the desktop is hidden, for the windows that moved since.
+const WINDOWS_POLL: Duration = Duration::from_millis(8);
+/// Two frames of a 60 Hz display: until then, a window that moved is about to show in a new image.
+const SETTLE: Duration = Duration::from_millis(34);
 
 /// Conversion of the captured desktop, then encoding of the result.
 pub trait FrameEncoder: Send {
@@ -106,6 +114,14 @@ pub struct WindowsVideo {
     encoder_info: EncoderInfo,
     limits: Vec<FormatLimit>,
     display_id: String,
+    /// HMONITOR of the captured display.
+    monitor: isize,
+    cursor_mask: Option<CursorMask>,
+    /// Only while the client hides the desktop.
+    windows: Option<WindowTracker>,
+    image_at: Instant,
+    /// What the last frame left with.
+    layout: Option<Layout>,
 }
 
 impl WindowsVideo {
@@ -162,6 +178,8 @@ impl WindowsVideo {
         let side_scanner = SideScanner::new(&gpu, source, width, capture.is_linear())
             .inspect_err(|error| log::warn!("Cannot look for black side bars: {error}"))
             .ok();
+        // SAFETY: `output` is valid.
+        let monitor = unsafe { gpu.output.GetDesc() }.map_err(d3d::capture_error("GetDesc"))?.Monitor;
         Ok(Self {
             encoder: opened.encoder,
             capture,
@@ -174,6 +192,11 @@ impl WindowsVideo {
             encoder_info: EncoderInfo { kind, gpu: gpu.name.clone() },
             limits,
             display_id: gpu.display_id,
+            monitor: monitor.0 as isize,
+            cursor_mask: None,
+            windows: None,
+            image_at: Instant::now(),
+            layout: None,
         })
     }
 
@@ -181,6 +204,54 @@ impl WindowsVideo {
         let desktop = self.capture.desktop_view().expect("encoded only after a first frame").clone();
         self.encoder.converter().convert(&desktop, self.capture.pointer())?;
         self.encoder.encode(recovery, &mut self.buffer)
+    }
+
+    fn wait(&self, timeout: Duration, recovery: Recovery) -> Duration {
+        if recovery.is_needed() && self.has_image {
+            return Duration::ZERO;
+        }
+        let is_scanning = self.side_scanner.as_ref().is_some_and(SideScanner::is_busy);
+        let is_following_windows = self.windows.is_some() && self.capture.has_access();
+        timeout.min(if is_scanning { SCAN_POLL } else { timeout }).min(if is_following_windows {
+            WINDOWS_POLL
+        } else {
+            timeout
+        })
+    }
+
+    /// Returns whether the windows changed since the last frame. Over a still picture, they are compared as
+    /// they are now: nothing else would tell that a window has stopped moving.
+    fn follow_windows(&mut self, update: &Update) -> bool {
+        if update.image {
+            self.image_at = Instant::now();
+        }
+        let is_settling = update.shown_at_us.is_none() && self.image_at.elapsed() < SETTLE;
+        if is_settling && self.windows.is_some() && self.layout.is_some() {
+            return false;
+        }
+        let layout = self.windows.as_ref().and_then(|tracker| {
+            if update.image {
+                tracker.frame_shown();
+            }
+            let windows = tracker.windows(update.shown_at_us)?;
+            let cursor = self.cursor().and_then(|cursor| cursor_in_the_open(cursor, &windows));
+            Some(Layout { windows, cursor })
+        });
+        let has_changed =
+            layout.as_ref().map(|layout| &layout.windows) != self.layout.as_ref().map(|layout| &layout.windows);
+        self.layout = layout;
+        has_changed
+    }
+
+    fn cursor(&self) -> Option<HostCursor> {
+        let pointer = self.capture.pointer();
+        let mask = self.cursor_mask.as_ref().filter(|_| pointer.visible)?;
+        let ((x, y), (columns, rows)) = (pointer.position, mask.size());
+        let (width, height) = self.capture.size();
+        let display = Bounds { left: 0, top: 0, right: width as i32, bottom: height as i32 };
+        let bounds = Bounds { left: x, top: y, right: x + i32::from(columns), bottom: y + i32::from(rows) };
+        let area = Projection::new(display, self.format.resolution).area(&bounds);
+        Some(HostCursor { area, mask: mask.clone() })
     }
 }
 
@@ -325,24 +396,38 @@ impl VideoStream for WindowsVideo {
         }
     }
 
+    fn can_hide_desktop(&self) -> bool {
+        true
+    }
+
+    fn hide_desktop(&mut self, is_hidden: bool) {
+        if is_hidden == self.windows.is_some() {
+            return;
+        }
+        self.windows = None;
+        if is_hidden {
+            log::info!("Telling the client where the windows are: it hides the desktop");
+            self.windows = WindowTracker::start(self.monitor, self.format.resolution)
+                .inspect_err(|error| log::error!("Cannot follow the windows: {error}"))
+                .ok();
+        }
+    }
+
     /// A recovery leaves right away, with the last desktop image if nothing changed.
     fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError> {
-        let is_scanning = self.side_scanner.as_ref().is_some_and(SideScanner::is_busy);
-        let wait = match (recovery.is_needed() && self.has_image, is_scanning) {
-            (true, _) => Duration::ZERO,
-            (false, true) => timeout.min(SCAN_POLL),
-            (false, false) => timeout,
-        };
-        let update = self.capture.acquire(wait)?;
+        let update = self.capture.acquire(self.wait(timeout, recovery))?;
         if let Some(scanner) = self.side_scanner.as_mut().filter(|_| update.image) {
             scanner.desktop_changed();
         }
         let capture_time_us = update.shown_at_us.unwrap_or_else(now_us);
         if update.shape {
-            self.encoder.converter().set_cursor(self.capture.pointer().shape.as_ref())?;
+            let shape = self.capture.pointer().shape.as_ref();
+            self.encoder.converter().set_cursor(shape)?;
+            self.cursor_mask = shape.and_then(CursorImage::mask);
         }
         self.has_image |= update.image;
-        if !self.has_image || !(update.image || update.pointer || recovery.is_needed()) {
+        let have_windows_changed = self.follow_windows(&update);
+        if !self.has_image || !(update.image || update.pointer || recovery.is_needed() || have_windows_changed) {
             return Ok(None);
         }
         let is_keyframe = self.encode(recovery)?;
@@ -352,7 +437,8 @@ impl VideoStream for WindowsVideo {
         let is_recovery =
             !is_keyframe && matches!(recovery, Recovery::Invalidate { .. }) && self.encoder.can_invalidate_frames();
         let qp = self.encoder.last_qp();
-        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, is_recovery, capture_time_us, qp }))
+        let layout = self.layout.as_ref();
+        Ok(Some(EncodedFrame { data: &self.buffer, is_keyframe, is_recovery, capture_time_us, qp, layout }))
     }
 }
 

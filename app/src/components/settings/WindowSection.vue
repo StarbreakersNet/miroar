@@ -65,6 +65,11 @@ const minLoaderSeconds = computed({
       <setting-row :help="t('settings.hasAutoCropHelp')" :label="t('settings.hasAutoCrop')">
         <h-switch v-model:value="streamStore.settings.window.hasAutoCrop" />
       </setting-row>
+      <setting-row :help="t('settings.hidesDesktopHelp')" :label="t('settings.hidesDesktop')">
+        <h-switch
+          v-model:value="streamStore.settings.window.hidesDesktop"
+          :disabled="streamStore.settings.window.mode === 'fullscreen'" />
+      </setting-row>
       <setting-row :help="t('settings.hasOutlineHelp')" :label="t('settings.hasOutline')">
         <h-switch v-model:value="streamStore.settings.window.hasOutline" />
       </setting-row>

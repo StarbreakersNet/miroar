@@ -150,12 +150,13 @@ Move the pointer near the top center of the stream: a bar appears over the pictu
 - The dot next to the host's name shows the connection's quality and its latency: **Excellent**, **Fair** or **Poor**.
 - **Statistics** shows or hides the statistics over the picture.
 - **Crop** hides the black bars on the left and right of a game, and **Back to the whole picture** shows them again (see [Black bars on the sides](#black-bars-on-the-sides)).
+- **Hide the host's desktop** leaves only the host's windows, and **Show the host's desktop** brings the desktop back (see [The host's windows without its desktop](#the-hosts-windows-without-its-desktop)).
 - **Mute** and the slider set the stream's volume, without changing the client's.
 - **Control**, when a command to take control is set, runs it like a click on the picture (see [Take control of the host](#control)).
 - **Reconnect** connects to the host again. **Stop** ends the stream, like closing the window.
 - **More options** (**…**): **Take control of the host** (⌘ ↩), when a command is set, **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Automatic crop**, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
 
-The presentation, the statistics and their detail, the volume, **Always on top** and **Automatic crop** chosen here are kept for the next streams, like the settings. In full screen, macOS's menu bar stays hidden so that it does not cover the bar. In a narrow window, the volume slider leaves the bar; **Mute** stays.
+The presentation, the statistics and their detail, the volume, **Always on top**, **Automatic crop** and the hidden desktop chosen here are kept for the next streams, like the settings. In full screen, macOS's menu bar stays hidden so that it does not cover the bar. In a narrow window, the volume slider leaves the bar; **Mute** stays.
 
 ### Black bars on the sides
 
@@ -166,6 +167,18 @@ A game that forces 16:9 on a wider display leaves black bars on its left and rig
 - The **Crop** button works in every case, even with **Automatic crop** off: it takes the last bars found in this stream, otherwise those of a 16:9 picture. What is already in the bars is ignored; anything new still brings the whole picture back. Your choice lasts until you click again or another game comes to the front.
 - The window comes back to its whole size where you moved it meanwhile, and that size is the one remembered.
 - The host must run Miroar 0.9.0 or later. With an older one, only the **Crop** button works, in 16:9, and nothing brings the whole picture back but the button.
+
+### The host's windows without its desktop
+
+**Hide the host's desktop** (off by default) removes the wallpaper and the icons: the host's windows seem to be on the client's own desktop, and what is behind the stream shows between them. The taskbar, the menus and the notifications always show.
+
+- A click between the host's windows goes to what is behind the stream. The host's windows all stay together, in front of the client's windows or behind them.
+- The stream window's menu still comes near the top center of the stream: at once over a host window, after a short stop elsewhere. A dashed line then shows the edges of the whole stream.
+- In **Window**, the title bar hides too: move the window with the host's name in the menu, which has the red, yellow and green lights meanwhile.
+- With **Window outline**, each window of the host gets a shadow and a thin outline.
+- The whole picture comes back by itself while the host shows its lock screen or an administrator prompt.
+- It has no effect in full screen. An app that shares the stream window shows black instead of the desktop.
+- The host must run Miroar 0.10.0 or later; the button says so with an older one.
 
 ## Commands for other apps
 
@@ -226,6 +239,7 @@ At the top of the page, a drawing of this client's screen shows where the window
 | **Stats over the stream** | Shows the statistics on top of the picture. |
 | **Detailed stats** | Off by default. The statistics panel shows every measure, from host to client, instead of the main ones. |
 | **Automatic crop** | On by default. When a game leaves black bars on the left and right, the window tightens around it, then takes its size back as soon as something shows there (see [Black bars on the sides](#black-bars-on-the-sides)). |
+| **Hide the host's desktop** | Off by default. Only the host's windows, taskbar, menus and notifications show, over what is behind the stream (see [The host's windows without its desktop](#the-hosts-windows-without-its-desktop)). |
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
 | **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
 

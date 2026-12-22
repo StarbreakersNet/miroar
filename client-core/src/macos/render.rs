@@ -7,15 +7,18 @@
 //! reads PQ relative to SDR white (100 nits = EDR 1.0), so the image gets brighter with the
 //! client's brightness and clips early. With it, each level keeps its nits, as in a native player,
 //! and the announced peak (`WindowOptions::hdr_peak_nits`) drives macOS's tone mapping.
+//!
+//! While the host's desktop is hidden, the layer is see-through and [`HostWindows`] draws the frame.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use miroar_protocol::now_us;
-use miroar_protocol::video::{BitDepth, VideoFormat};
+use miroar_protocol::video::{BitDepth, Resolution, VideoFormat};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_core_foundation::{CFRetained, CGSize};
@@ -30,19 +33,23 @@ use objc2_core_video::{
 };
 use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLDrawable,
-    MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
-    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStoreAction,
+    MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice,
+    MTLDrawable, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
+    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStoreAction, MTLTexture,
 };
 use objc2_quartz_core::{CACurrentMediaTime, CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResize};
 
-use super::frame::{DecodedFrame, FrameSlot};
+use super::frame::{DecodedFrame, FrameSlot, Next};
+use super::host_windows::HostWindows;
+use crate::curtain::Curtain;
 use crate::platform::{FrameTimes, OutputError};
 
 const SHADER: &str = include_str!("ycbcr.metal");
 
 /// At most three frames in flight: the decoder never waits for rendering.
 const DRAWABLE_COUNT: usize = 3;
+/// Between two images of the curtain, if the host sends no frame meanwhile.
+const CURTAIN_INTERVAL: Duration = Duration::from_millis(8);
 
 pub type Device = Retained<ProtocolObject<dyn MTLDevice>>;
 
@@ -75,8 +82,13 @@ impl Output {
         }
     }
 
-    fn pixel_format(self) -> MTLPixelFormat {
-        match (self.is_hdr, self.is_ten_bit) {
+    pub fn size(self) -> Resolution {
+        Resolution { width: self.width, height: self.height }
+    }
+
+    /// 10 bits leave only four levels of opacity: a see-through layer takes 16.
+    fn pixel_format(self, is_see_through: bool) -> MTLPixelFormat {
+        match (self.is_hdr || (self.is_ten_bit && is_see_through), self.is_ten_bit) {
             (true, _) => MTLPixelFormat::RGBA16Float,
             (false, true) => MTLPixelFormat::BGR10A2Unorm,
             (false, false) => MTLPixelFormat::BGRA8Unorm,
@@ -84,10 +96,16 @@ impl Output {
     }
 }
 
+/// While the host's desktop is hidden. On the main thread: the renderer follows each drawable's format.
+pub fn set_see_through(layer: &CAMetalLayer, output: Output, is_see_through: bool) {
+    layer.setOpaque(!is_see_through);
+    layer.setPixelFormat(output.pixel_format(is_see_through));
+}
+
 /// Prepares the window's layer; called on the main thread, before the first render.
 pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     layer.setDevice(Some(device));
-    layer.setPixelFormat(output.pixel_format());
+    layer.setPixelFormat(output.pixel_format(false));
     layer.setFramebufferOnly(true);
     layer.setDrawableSize(CGSize { width: f64::from(output.width), height: f64::from(output.height) });
     layer.setMaximumDrawableCount(DRAWABLE_COUNT);
@@ -141,10 +159,25 @@ impl ScreenTimes {
     }
 }
 
+type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
+
+/// How the picture leaves for the screen, besides the stream's format.
+#[derive(Debug, Clone, Copy)]
+pub struct Look {
+    pub has_shadows: bool,
+    pub is_motion_reduced: bool,
+}
+
 pub struct Renderer {
     layer: Retained<CAMetalLayer>,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
-    pipeline: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// The whole picture, for each format the layer takes.
+    pipelines: Vec<(MTLPixelFormat, Pipeline)>,
+    /// `None` if this Mac refuses them: the whole picture always shows then.
+    windows: Option<HostWindows>,
+    curtain: Curtain,
+    /// The last frame's, while the curtain moves or the desktop is hidden.
+    image: Option<CFRetained<CVImageBuffer>>,
     cache: CFRetained<CVMetalTextureCache>,
     is_hdr: bool,
     presented: Arc<AtomicU64>,
@@ -162,30 +195,80 @@ impl Renderer {
         device: &Device,
         layer: Retained<CAMetalLayer>,
         output: Output,
+        look: Look,
         presented: Arc<AtomicU64>,
         screen_times: Arc<ScreenTimes>,
     ) -> Result<Self, OutputError> {
         let failed = |what: &str| OutputError::Failed(format!("Metal : {what}"));
         let queue = device.newCommandQueue().ok_or_else(|| failed("command queue"))?;
-        let pipeline = pipeline(device, output.pixel_format())?;
+        let mut formats = vec![output.pixel_format(false), output.pixel_format(true)];
+        formats.dedup();
+        let pipelines = pipelines(device, &formats)?;
+        let windows = HostWindows::new(device, output.pixel_format(true), output.size(), look.has_shadows)
+            .inspect_err(|error| log::warn!("Cannot hide the host's desktop: {error}"))
+            .ok();
         let mut cache: *mut CVMetalTextureCache = ptr::null_mut();
         // SAFETY: `device` is valid; the created cache is returned to the caller.
         let status = unsafe { CVMetalTextureCache::create(None, None, device, None, NonNull::from(&mut cache)) };
         let cache = NonNull::new(cache).filter(|_| status == 0).ok_or_else(|| failed("texture cache"))?;
         // SAFETY: cache created above, to be released by the caller.
         let cache = unsafe { CFRetained::from_raw(cache) };
-        Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, presented, screen_times })
+        let curtain = Curtain::new(output.size(), look.is_motion_reduced);
+        Ok(Self {
+            layer,
+            queue,
+            pipelines,
+            windows,
+            curtain,
+            image: None,
+            cache,
+            is_hdr: output.is_hdr,
+            presented,
+            screen_times,
+        })
     }
 
-    /// Renders each frame as soon as it arrives, until the stream stops.
-    pub fn run(self, slot: &FrameSlot) {
-        while let Some(frame) = slot.wait() {
-            autoreleasepool(|_| self.draw(frame));
+    /// Renders each frame as soon as it arrives, until the stream stops; the curtain moves on without any.
+    pub fn run(mut self, slot: &FrameSlot) {
+        let mut is_moving = false;
+        loop {
+            let next = slot.next(is_moving.then_some(CURTAIN_INTERVAL));
+            let now = Instant::now();
+            is_moving = self.curtain.is_moving(now);
+            match next {
+                Next::Frame(frame) => is_moving = autoreleasepool(|_| self.show(frame, now)),
+                Next::Late => autoreleasepool(|_| self.draw(now, None)),
+                Next::Stopped => return,
+            }
         }
     }
 
-    fn draw(&self, frame: DecodedFrame) {
-        let image = frame.image();
+    /// Returns whether the curtain is moving.
+    fn show(&mut self, frame: DecodedFrame, now: Instant) -> bool {
+        let DecodedFrame { image, context, decoded_us } = frame;
+        self.curtain.follow(context.layout.filter(|_| self.windows.is_some()), now);
+        self.image = Some(image);
+        self.draw(now, Some((context.times, decoded_us)));
+        self.curtain.is_moving(now)
+    }
+
+    /// `arrival`: of a frame drawn for the first time.
+    fn draw(&mut self, now: Instant, arrival: Option<(FrameTimes, u64)>) {
+        let Some(image) = self.image.take() else {
+            return;
+        };
+        let scene = self.curtain.scene(now);
+        let is_masked = scene.is_some();
+        if let (Some(scene), Some(windows)) = (scene, &mut self.windows) {
+            windows.prepare(&scene);
+        }
+        self.present(&image, is_masked, arrival);
+        if is_masked || self.curtain.is_moving(now) {
+            self.image = Some(image);
+        }
+    }
+
+    fn present(&self, image: &CFRetained<CVImageBuffer>, is_masked: bool, arrival: Option<(FrameTimes, u64)>) {
         let Some(planes) = Planes::of(CVPixelBufferGetPixelFormatType(image)) else {
             log::warn!("Unexpected pixel format: {:#x}", CVPixelBufferGetPixelFormatType(image));
             return;
@@ -199,11 +282,14 @@ impl Renderer {
             return;
         };
         let conversion = planes.conversion(self.is_hdr);
-        let Some(command) = self.encode(&drawable, &luma, &chroma, &conversion) else {
+        let Some(command) = self.encode(&drawable, &luma, &chroma, &conversion, is_masked) else {
             return;
         };
-        self.time_on_screen(&drawable, &frame);
-        let keep_alive = (luma, chroma, frame);
+        if let Some((times, decoded_us)) = arrival {
+            self.time_on_screen(&drawable, times, decoded_us);
+            self.presented.fetch_add(1, Ordering::Relaxed);
+        }
+        let keep_alive = (luma, chroma, image.clone());
         let completed = RcBlock::new(move |_: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
             let _ = &keep_alive;
         });
@@ -212,12 +298,11 @@ impl Renderer {
         unsafe { command.addCompletedHandler(RcBlock::as_ptr(&completed)) };
         command.presentDrawable(ProtocolObject::from_ref(&*drawable));
         command.commit();
-        self.presented.fetch_add(1, Ordering::Relaxed);
         self.cache.flush(0);
     }
 
-    fn time_on_screen(&self, drawable: &ProtocolObject<dyn CAMetalDrawable>, frame: &DecodedFrame) {
-        let (screen_times, times, decoded_us) = (self.screen_times.clone(), frame.times, frame.decoded_us);
+    fn time_on_screen(&self, drawable: &ProtocolObject<dyn CAMetalDrawable>, times: FrameTimes, decoded_us: u64) {
+        let screen_times = self.screen_times.clone();
         let presented = RcBlock::new(move |drawable: NonNull<ProtocolObject<dyn MTLDrawable>>| {
             // SAFETY: Metal passes the drawable it presented, valid during the call.
             let presented_time = unsafe { drawable.as_ref() }.presentedTime();
@@ -236,6 +321,7 @@ impl Renderer {
         luma: &CFRetained<CVMetalTexture>,
         chroma: &CFRetained<CVMetalTexture>,
         conversion: &Conversion,
+        is_masked: bool,
     ) -> Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
         let luma = CVMetalTextureGetTexture(luma)?;
         let chroma = CVMetalTextureGetTexture(chroma)?;
@@ -243,11 +329,15 @@ impl Renderer {
         let pass = MTLRenderPassDescriptor::new();
         // SAFETY: attachment 0 always exists.
         let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
-        attachment.setTexture(Some(&drawable.texture()));
-        attachment.setLoadAction(MTLLoadAction::DontCare);
+        let target = drawable.texture();
+        let format = target.pixelFormat();
+        let windows = self.windows.as_ref().filter(|windows| is_masked && windows.can_draw_in(format));
+        let (_, pipeline) = self.pipelines.iter().find(|(drawn, _)| *drawn == format)?;
+        attachment.setTexture(Some(&target));
+        attachment.setClearColor(MTLClearColor { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 });
+        attachment.setLoadAction(if windows.is_some() { MTLLoadAction::Clear } else { MTLLoadAction::DontCare });
         attachment.setStoreAction(MTLStoreAction::Store);
         let encoder = command.renderCommandEncoderWithDescriptor(&pass)?;
-        encoder.setRenderPipelineState(&self.pipeline);
         // SAFETY: indices and size match `ycbcr.metal`; Metal copies the bytes of `conversion`.
         unsafe {
             encoder.setFragmentTexture_atIndex(Some(&luma), 0);
@@ -257,7 +347,13 @@ impl Renderer {
                 size_of::<Conversion>(),
                 0,
             );
-            encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::Triangle, 0, 3);
+        }
+        if let Some(windows) = windows {
+            windows.draw(&encoder);
+        } else {
+            encoder.setRenderPipelineState(pipeline);
+            // SAFETY: `fullscreen_vertex` makes the three corners of its triangle.
+            unsafe { encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::Triangle, 0, 3) };
         }
         encoder.endEncoding();
         Some(command)
@@ -287,14 +383,23 @@ impl Renderer {
     }
 }
 
+pub fn library(device: &Device, source: &str) -> Result<Retained<ProtocolObject<dyn MTLLibrary>>, OutputError> {
+    device
+        .newLibraryWithSource_options_error(&NSString::from_str(source), None)
+        .map_err(|error| OutputError::Failed(format!("Metal: shader: {error}")))
+}
+
+fn pipelines(device: &Device, formats: &[MTLPixelFormat]) -> Result<Vec<(MTLPixelFormat, Pipeline)>, OutputError> {
+    let library = library(device, SHADER)?;
+    formats.iter().map(|format| Ok((*format, pipeline(device, &library, *format)?))).collect()
+}
+
 fn pipeline(
     device: &Device,
+    library: &ProtocolObject<dyn MTLLibrary>,
     pixel_format: MTLPixelFormat,
-) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>, OutputError> {
+) -> Result<Pipeline, OutputError> {
     let failed = |what: &str| OutputError::Failed(format!("Metal : {what}"));
-    let library = device
-        .newLibraryWithSource_options_error(&NSString::from_str(SHADER), None)
-        .map_err(|error| failed(&format!("shader: {error}")))?;
     let vertex =
         library.newFunctionWithName(&NSString::from_str("fullscreen_vertex")).ok_or_else(|| failed("vertex"))?;
     let fragment =

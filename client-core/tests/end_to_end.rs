@@ -17,7 +17,7 @@ use miroar_protocol::video::VideoFormat;
 use miroar_server::config::ServerConfig;
 use miroar_server::control::{HostUpdates, Server};
 use miroar_server::store::ServerStore;
-use miroar_server::test_pattern::TestPatternBackend;
+use miroar_server::test_pattern::{self, TestPatternBackend};
 
 struct TestServer {
     address: SocketAddr,
@@ -60,6 +60,7 @@ fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
         display: store.chosen_display(address),
         interface: None,
         has_auto_crop: true,
+        hides_desktop: false,
     }
 }
 
@@ -295,6 +296,31 @@ fn the_side_bars_hide_by_themselves_then_as_the_client_asks() {
     wait_for("the whole picture", || has_crops(&[cropped, whole]));
     session.set_crop(CropRequest { is_automatic: false, side: Some(960) }).unwrap();
     wait_for("the crop by hand", || has_crops(&[cropped, whole, cropped]));
+}
+
+#[test]
+fn frames_come_with_the_host_windows_while_the_desktop_is_hidden() {
+    let server = start_server();
+    let store = ClientStore::open(None);
+    let platform = NullPlatform::default();
+    let (session, _) = Session::connect(
+        SessionConfig { hides_desktop: true, ..config(&store, server.address) },
+        &platform.view(),
+        &platform,
+        &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
+        Arc::new(|_| {}),
+    )
+    .expect("pairing and connection");
+    let windows = || platform.last_layout.lock().unwrap().as_ref().map(|layout| layout.windows.clone());
+    let is_playing = || {
+        let index = platform.last_pattern_index.load(Ordering::Relaxed);
+        (1..100_000).contains(&index)
+    };
+    wait_for("the windows", || windows() == Some(vec![test_pattern::WINDOW]) && is_playing());
+    session.hide_desktop(false).unwrap();
+    wait_for("the whole picture", || windows().is_none() && is_playing());
+    session.hide_desktop(true).unwrap();
+    wait_for("the windows again", || windows() == Some(vec![test_pattern::WINDOW]) && is_playing());
 }
 
 #[test]

@@ -150,12 +150,13 @@ Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-d
 - La pastille à côté du nom de l'hôte montre la qualité de la connexion et sa latence : **Excellente**, **Moyenne** ou **Mauvaise**.
 - **Statistiques** affiche ou cache les statistiques sur l'image.
 - **Recadrer** cache les bandes noires à gauche et à droite d'un jeu, et **Revenir à l'image entière** les remontre (voir [Bandes noires sur les côtés](#bandes-noires-sur-les-côtés)).
+- **Masquer le bureau de l'hôte** ne laisse que les fenêtres de l'hôte, et **Afficher le bureau de l'hôte** ramène le bureau (voir [Les fenêtres de l'hôte sans son bureau](#les-fenêtres-de-lhôte-sans-son-bureau)).
 - **Couper le son** et le curseur règlent le volume du flux, sans toucher à celui du client.
 - **Contrôler**, quand une commande pour prendre le contrôle est réglée, la lance comme un clic sur l'image (voir [Prendre le contrôle de l'hôte](#contrôle)).
 - **Reconnecter** relance la connexion à l'hôte. **Arrêter** met fin au flux, comme la fermeture de la fenêtre.
 - **Plus d'options** (**…**) : **Prendre le contrôle de l'hôte** (⌘ ↩), quand une commande est réglée, **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Recadrage automatique**, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
 
-La présentation, les statistiques et leur détail, le volume, **Toujours au premier plan** et **Recadrage automatique** choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau. Dans une fenêtre étroite, le curseur du volume quitte le bandeau ; **Couper le son** reste.
+La présentation, les statistiques et leur détail, le volume, **Toujours au premier plan**, **Recadrage automatique** et le bureau masqué choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau. Dans une fenêtre étroite, le curseur du volume quitte le bandeau ; **Couper le son** reste.
 
 ### Bandes noires sur les côtés
 
@@ -166,6 +167,18 @@ Un jeu qui force le 16:9 sur un écran plus large laisse des bandes noires à sa
 - Le bouton **Recadrer** marche dans tous les cas, même avec **Recadrage automatique** désactivé : il reprend les dernières bandes trouvées pendant ce flux, sinon celles d'une image 16:9. Ce qui est déjà dans les bandes est ignoré ; toute nouveauté ramène quand même l'image entière. Votre choix dure jusqu'au prochain clic, ou jusqu'à ce qu'un autre jeu passe devant.
 - La fenêtre reprend sa taille entière là où vous l'avez déplacée entre-temps, et c'est cette taille qui est retenue.
 - L'hôte doit avoir Miroar 0.9.0 ou plus récent. Avec une version plus ancienne, seul le bouton **Recadrer** marche, en 16:9, et seul ce bouton ramène l'image entière.
+
+### Les fenêtres de l'hôte sans son bureau
+
+**Masquer le bureau de l'hôte** (désactivé par défaut) retire le fond d'écran et les icônes : les fenêtres de l'hôte semblent posées sur le bureau du client, et ce qui est derrière le flux se voit entre elles. La barre des tâches, les menus et les notifications s'affichent toujours.
+
+- Un clic entre les fenêtres de l'hôte va à ce qui est derrière le flux. Les fenêtres de l'hôte restent toutes ensemble, devant celles du client ou derrière elles.
+- Le menu de la fenêtre du flux vient toujours en haut de l'image, au centre : tout de suite au-dessus d'une fenêtre de l'hôte, après un court arrêt ailleurs. Des pointillés montrent alors les bords du flux entier.
+- En **Fenêtre**, la barre de titre se cache aussi : déplacez la fenêtre avec le nom de l'hôte dans le menu, qui a les pastilles rouge, jaune et verte pendant ce temps.
+- Avec **Contour de la fenêtre**, chaque fenêtre de l'hôte a une ombre et un fin contour.
+- L'image entière revient d'elle-même pendant que l'hôte montre son écran de verrouillage ou une demande d'administrateur.
+- Sans effet en plein écran. Une application qui partage la fenêtre du flux montre du noir à la place du bureau.
+- L'hôte doit avoir Miroar 0.10.0 ou plus récent ; avec une version plus ancienne, le bouton le dit.
 
 ## Commandes pour d'autres applications
 
@@ -226,6 +239,7 @@ En haut de la page, un dessin de l'écran de ce client montre où la fenêtre s'
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
 | **Statistiques détaillées** | Désactivé par défaut. Le panneau des statistiques affiche toutes les mesures, de l'hôte au client, au lieu des principales. |
 | **Recadrage automatique** | Activé par défaut. Quand un jeu laisse des bandes noires à gauche et à droite, la fenêtre se resserre autour de lui, puis reprend sa taille dès que quelque chose s'y affiche (voir [Bandes noires sur les côtés](#bandes-noires-sur-les-côtés)). |
+| **Masquer le bureau de l'hôte** | Désactivé par défaut. On ne voit que les fenêtres, la barre des tâches, les menus et les notifications de l'hôte, par-dessus ce qui est derrière le flux (voir [Les fenêtres de l'hôte sans son bureau](#les-fenêtres-de-lhôte-sans-son-bureau)). |
 | **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
 | **Durée minimale de l'animation de connexion** | 2,5 s par défaut. L'animation de connexion reste au moins ce temps, même quand le flux est prêt avant. Réglez 0 pour voir le flux dès qu'il est prêt. |
 

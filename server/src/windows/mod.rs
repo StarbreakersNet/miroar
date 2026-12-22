@@ -44,6 +44,7 @@ mod video;
 )]
 #[allow(clippy::undocumented_unsafe_blocks, reason = "bindgen output")]
 mod vpl_sys;
+mod window_list;
 
 use miroar_protocol::video::{HostDisplay, VideoFormat};
 

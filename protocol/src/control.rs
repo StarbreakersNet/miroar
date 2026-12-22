@@ -31,6 +31,9 @@ pub struct StreamRequest {
     /// Absent from a client that does not read [`ServerMessage::Crop`].
     #[serde(default)]
     pub crop: Option<CropRequest>,
+    /// See [`ClientMessage::HideDesktop`]. Absent from a client that does not read a frame's layout.
+    #[serde(default)]
+    pub hides_desktop: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +88,13 @@ pub enum ClientMessage {
     Crop {
         request: CropRequest,
     },
+    /// Whether each frame comes with the [`Layout`](crate::layout::Layout) of the host's windows, for the
+    /// client to hide what is behind them. Sent only when [`ServerMessage::StreamStarted`] has
+    /// `can_hide_desktop`.
+    #[serde(rename_all = "camelCase")]
+    HideDesktop {
+        is_hidden: bool,
+    },
     Stop,
     /// A message of a newer client.
     #[serde(other)]
@@ -136,6 +146,9 @@ pub enum ServerMessage {
         /// The host watches the black side bars: see [`ServerMessage::Crop`].
         #[serde(default)]
         can_crop: bool,
+        /// The host tells where its windows are: see [`ClientMessage::HideDesktop`].
+        #[serde(default)]
+        can_hide_desktop: bool,
     },
     /// Once per second during the stream.
     HostStats(HostStats),
@@ -404,17 +417,21 @@ mod tests {
             limits: Vec::new(),
             can_invalidate_frames: true,
             can_crop: true,
+            can_hide_desktop: true,
         };
         let mut json = serde_json::to_value(&started).unwrap();
-        for ability in ["canInvalidateFrames", "canCrop"] {
+        for ability in ["canInvalidateFrames", "canCrop", "canHideDesktop"] {
             assert_eq!(json.as_object_mut().unwrap().remove(ability), Some(true.into()));
         }
         let older = serde_json::from_value::<ServerMessage>(json).unwrap();
-        assert!(matches!(older, ServerMessage::StreamStarted { can_invalidate_frames: false, can_crop: false, .. }));
+        assert!(matches!(
+            older,
+            ServerMessage::StreamStarted { can_invalidate_frames: false, can_crop: false, can_hide_desktop: false, .. }
+        ));
     }
 
     #[test]
-    fn an_older_client_reads_no_crop() {
+    fn an_older_client_reads_no_crop_and_no_layout() {
         let request = StreamRequest {
             format: VideoFormat::default(),
             capabilities: DecoderCapabilities {
@@ -430,10 +447,14 @@ mod tests {
             parity_percent: 10,
             display: None,
             crop: Some(CropRequest { is_automatic: true, side: None }),
+            hides_desktop: Some(true),
         };
         let mut json = serde_json::to_value(&request).unwrap();
-        assert!(json.as_object_mut().unwrap().remove("crop").is_some());
-        assert_eq!(serde_json::from_value::<StreamRequest>(json).unwrap().crop, None);
+        for field in ["crop", "hidesDesktop"] {
+            assert!(json.as_object_mut().unwrap().remove(field).is_some());
+        }
+        let older = serde_json::from_value::<StreamRequest>(json).unwrap();
+        assert_eq!((older.crop, older.hides_desktop), (None, None));
     }
 
     #[test]

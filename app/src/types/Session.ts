@@ -144,6 +144,10 @@ export interface StreamMenuTexts {
   crop: string;
   uncrop: string;
   autoCrop: string;
+  hideDesktop: string;
+  showDesktop: string;
+  hideDesktopNeedsUpdate: string;
+  noHostWindow: string;
   takeControl: string;
   takeControlLong: string;
   /** `{code}`: the command's exit code */

@@ -6,32 +6,40 @@
 //! The bars close like a curtain. The window keeps its size meanwhile, see-through where the curtain
 //! has passed, and is resized once, when its sides are already empty: whoever films it, such as a
 //! shared window, sees one change of size. The way back does the reverse.
+//!
+//! While the host's desktop is hidden, nothing here has a background: the window only shows what the
+//! renderer draws.
 //! Everything here runs on the main thread.
 
 use std::cell::{Cell, RefCell};
+use std::ptr::{self, NonNull};
 use std::rc::Rc;
+use std::time::Duration;
 
 use block2::RcBlock;
 use miroar_protocol::video::Resolution;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSWindow, NSWorkspace};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_core_graphics::CGColor;
-use objc2_foundation::{NSNumber, NSPoint, NSString, NSValue};
+use objc2_core_graphics::{CGColor, CGPath};
+use objc2_foundation::{NSArray, NSNumber, NSPoint, NSString, NSTimer, NSValue};
 use objc2_quartz_core::{
-    CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CAMetalLayer, CATransaction, kCAFilterNearest,
-    kCAMediaTimingFunctionEaseInEaseOut,
+    CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CAMetalLayer, CAShapeLayer, CATransaction,
+    kCAFilterNearest, kCAMediaTimingFunctionEaseInEaseOut,
 };
 
-use super::render::Output;
+use super::render::{self, Output};
 use super::window::{has_shadow, ns_rect, rect};
 use crate::actions::Point;
+use crate::curtain::{CLOSE, OPEN};
 use crate::placement::{self, Narrowed, Rect};
 use crate::platform::{Scaling, WindowOptions};
 
-const CLOSE_S: f64 = 0.3;
-/// Quicker: something new is waiting to be seen.
-const OPEN_S: f64 = 0.2;
+const CLOSE_S: f64 = CLOSE.as_millis() as f64 / 1000.0;
+const OPEN_S: f64 = OPEN.as_millis() as f64 / 1000.0;
+/// For the host to send its whole picture again, on top of the curtain's own time.
+const HOST_ANSWER: Duration = Duration::from_millis(400);
+const FRAME_DASH: isize = 6;
 
 struct Picture {
     layer: Retained<CAMetalLayer>,
@@ -54,6 +62,8 @@ pub struct Stage {
     backdrop: Retained<CALayer>,
     /// Clips the picture. Its bounds start where it does, which leaves the picture in place.
     curtain: Retained<CALayer>,
+    /// Shows the window's edges while its menu does: nothing else tells them with the desktop hidden.
+    frame: Retained<CAShapeLayer>,
     inset: Cell<f64>,
     picture: RefCell<Option<Picture>>,
     /// Stream pixels to hide on each side, and those the last animation went for.
@@ -66,6 +76,10 @@ pub struct Stage {
     is_uncovered: Cell<bool>,
     /// Tells an animation's end whether another one has started since.
     turn: Cell<u32>,
+    is_curtain_moving: Cell<bool>,
+    is_desktop_hidden: Cell<bool>,
+    /// The window stays see-through until then, while the desktop comes back.
+    desktop_timer: RefCell<Option<Retained<NSTimer>>>,
 }
 
 impl Stage {
@@ -80,12 +94,15 @@ impl Stage {
             root.addSublayer(layer);
         }
         curtain.setMasksToBounds(true);
+        let frame = dashed_frame();
+        root.addSublayer(&frame);
         Rc::new(Self {
             window: window.into(),
             options,
             root,
             backdrop,
             curtain,
+            frame,
             inset: Cell::new(0.0),
             picture: RefCell::new(None),
             wanted: Cell::new(0),
@@ -94,6 +111,9 @@ impl Stage {
             is_fullscreen: Cell::new(false),
             is_uncovered: Cell::new(false),
             turn: Cell::new(0),
+            is_curtain_moving: Cell::new(false),
+            is_desktop_hidden: Cell::new(false),
+            desktop_timer: RefCell::new(None),
         })
     }
 
@@ -123,6 +143,10 @@ impl Stage {
         let size = CGSize::new(content.width, content.height);
         self.backdrop.setFrame(CGRect::new(CGPoint::ZERO, size));
         self.place_curtain(content);
+        let edges = CGRect::new(CGPoint::new(0.5, 0.5), CGSize::new(content.width - 1.0, content.height - 1.0));
+        // SAFETY: a null transform leaves the rectangle as it is.
+        let path = unsafe { CGPath::with_rect(edges, ptr::null()) };
+        self.frame.setPath(Some(&path));
         if let Some(picture) = self.picture.borrow().as_ref() {
             let Output { width, height, .. } = picture.output;
             let image = placement::cropped_image_rect(
@@ -179,6 +203,19 @@ impl Stage {
         self.image().map(|image| placement::point_in_image(image, point.x, point.y))
     }
 
+    /// The pixel of the stream shown at `point`, in the content's coordinates.
+    pub fn pixel_at(&self, point: NSPoint) -> Option<(f64, f64)> {
+        let (size, image) = (self.stream_size()?, self.image()?);
+        let at = placement::point_in_image(image, point.x, point.y);
+        image.contains(point.x, point.y).then(|| (at.x * f64::from(size.width), at.y * f64::from(size.height)))
+    }
+
+    /// The content, in its own coordinates.
+    pub fn bounds(&self) -> Rect {
+        let content = self.content();
+        Rect::new(0.0, 0.0, content.width, content.height)
+    }
+
     /// The reverse of [`Self::point_at`]; `None` where the window cuts the picture.
     pub fn place_of(&self, point: Point) -> Option<NSPoint> {
         let point = placement::shown_point(point, self.stream_size()?.width, self.shown_side());
@@ -200,6 +237,11 @@ impl Stage {
     /// The stream shows, without the connection's progress over it: the crop can follow.
     pub fn uncover(&self) {
         self.is_uncovered.set(true);
+        self.dress();
+    }
+
+    pub fn is_uncovered(&self) -> bool {
+        self.is_uncovered.get()
     }
 
     /// `side`: stream pixels to hide on each side; [`Self::follow`] applies it.
@@ -242,7 +284,8 @@ impl Stage {
             let shown = self.content();
             let full = self.widened(&narrowed, shown);
             self.inset.set((full.width - shown.width) / 2.0);
-            self.set_see_through(true);
+            self.is_curtain_moving.set(true);
+            self.dress();
             self.keep_aspect(0);
             self.set_content(full);
         }
@@ -274,7 +317,8 @@ impl Stage {
         }
         let duration_s = if to > from { CLOSE_S } else { OPEN_S };
         let is_fading = is_motion_reduced();
-        self.set_see_through(true);
+        self.is_curtain_moving.set(true);
+        self.dress();
         if is_fading && to > from {
             self.inset.set(to);
             self.layout();
@@ -314,7 +358,8 @@ impl Stage {
         self.inset.set(0.0);
         self.layout();
         without_animation(|| self.backdrop.setOpacity(1.0));
-        self.set_see_through(false);
+        self.is_curtain_moving.set(false);
+        self.dress();
     }
 
     fn narrow(&self, side: u32) {
@@ -335,8 +380,53 @@ impl Stage {
         }
     }
 
-    /// The shadow would keep the shape the window had when it was last drawn.
-    fn set_see_through(&self, is_see_through: bool) {
+    /// Lets what is behind the window show where the host's desktop was, or stops.
+    pub fn hide_desktop(self: &Rc<Self>, is_hidden: bool) {
+        if let Some(timer) = self.desktop_timer.take() {
+            timer.invalidate();
+        }
+        if is_hidden || self.is_fullscreen.get() || !self.is_uncovered.get() {
+            return self.set_desktop_hidden(is_hidden);
+        }
+        if !self.is_desktop_hidden.get() {
+            return;
+        }
+        let stage = Rc::downgrade(self);
+        let block = RcBlock::new(move |_timer: NonNull<NSTimer>| {
+            if let Some(stage) = stage.upgrade() {
+                stage.set_desktop_hidden(false);
+            }
+        });
+        let delay_s = (OPEN + HOST_ANSWER).as_secs_f64();
+        // SAFETY: the block holds only a weak reference to the stage and runs once, on the main thread.
+        let timer = unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(delay_s, false, &block) };
+        *self.desktop_timer.borrow_mut() = Some(timer);
+    }
+
+    fn set_desktop_hidden(&self, is_hidden: bool) {
+        if self.is_desktop_hidden.replace(is_hidden) != is_hidden {
+            if let Some(picture) = self.picture.borrow().as_ref() {
+                render::set_see_through(&picture.layer, picture.output, is_hidden);
+            }
+            self.dress();
+        }
+    }
+
+    pub fn show_frame(&self, is_shown: bool) {
+        self.frame.setOpacity(if is_shown { 1.0 } else { 0.0 });
+    }
+
+    /// The window lets what is behind it show, or not. The shadow would keep the shape the window had when
+    /// it was last drawn.
+    pub fn dress(&self) {
+        let is_desktop_hidden = self.is_desktop_hidden.get() && self.is_uncovered.get();
+        let is_see_through = is_desktop_hidden || self.is_curtain_moving.get();
+        let black = (!is_desktop_hidden).then(|| CGColor::new_srgb(0.0, 0.0, 0.0, 1.0));
+        without_animation(|| {
+            for layer in [&self.backdrop, &self.curtain] {
+                layer.setBackgroundColor(black.as_deref());
+            }
+        });
         let options = self.options.get();
         let background = if is_see_through { NSColor::clearColor() } else { NSColor::blackColor() };
         self.window.setOpaque(!is_see_through);
@@ -360,7 +450,8 @@ impl Stage {
         self.inset.set(0.0);
         self.layout();
         without_animation(|| self.backdrop.setOpacity(1.0));
-        self.set_see_through(false);
+        self.is_curtain_moving.set(false);
+        self.dress();
     }
 
     /// The window comes back as it was: the crop may have changed meanwhile.
@@ -383,8 +474,19 @@ impl Stage {
     }
 }
 
-fn is_motion_reduced() -> bool {
+pub fn is_motion_reduced() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+fn dashed_frame() -> Retained<CAShapeLayer> {
+    let frame = CAShapeLayer::new();
+    let dash = NSNumber::new_isize(FRAME_DASH);
+    frame.setFillColor(None);
+    frame.setStrokeColor(Some(&CGColor::new_srgb(1.0, 1.0, 1.0, 0.6)));
+    frame.setLineWidth(1.0);
+    frame.setLineDashPattern(Some(&NSArray::from_slice(&[&*dash, &*dash])));
+    frame.setOpacity(0.0);
+    frame
 }
 
 /// Animates `key` of `layer` from what it shows to what `change` sets, over `duration_s`.

@@ -5,7 +5,7 @@
 //! | 0..2 | `b"MR"` |
 //! | 2 | protocol version |
 //! | 3 | type: 1 video, 2 audio |
-//! | 4 | flags (bit 0: keyframe, bit 1: recovery frame) |
+//! | 4 | flags (bit 0: keyframe, bit 1: recovery frame, bit 2: starts with a layout) |
 //! | 5 | reserved, 0 |
 //! | 6..10 | frame number (or audio packet number) |
 //! | 10..14 | frame size, in bytes |
@@ -26,6 +26,7 @@ pub const HEADER_LEN: usize = 28;
 
 const FLAG_KEYFRAME: u8 = 1;
 const FLAG_RECOVERY: u8 = 2;
+const FLAG_LAYOUT: u8 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -52,6 +53,9 @@ pub struct PacketHeader {
     pub is_keyframe: bool,
     /// References none of the frames the client reported lost: it decodes again from here.
     pub is_recovery: bool,
+    /// The frame starts with a [`Layout`](crate::layout::Layout), before the picture; only for a client
+    /// that asked to hide the desktop.
+    pub has_layout: bool,
     pub frame_index: u32,
     pub frame_len: u32,
     pub shard_index: u16,
@@ -103,6 +107,9 @@ impl PacketHeader {
         if self.is_recovery {
             flags |= FLAG_RECOVERY;
         }
+        if self.has_layout {
+            flags |= FLAG_LAYOUT;
+        }
         out.push(flags);
         out.push(0);
         out.extend_from_slice(&self.frame_index.to_be_bytes());
@@ -124,6 +131,7 @@ impl PacketHeader {
             kind: PacketKind::try_from(header[3])?,
             is_keyframe: header[4] & FLAG_KEYFRAME != 0,
             is_recovery: header[4] & FLAG_RECOVERY != 0,
+            has_layout: header[4] & FLAG_LAYOUT != 0,
             frame_index: u32::from_be_bytes(array(&header[6..10])),
             frame_len: u32::from_be_bytes(array(&header[10..14])),
             shard_index: u16::from_be_bytes(array(&header[14..16])),
@@ -156,6 +164,7 @@ mod tests {
             kind: PacketKind::Video,
             is_keyframe: true,
             is_recovery: false,
+            has_layout: false,
             frame_index: 0x0102_0304,
             frame_len: 5000,
             shard_index: 2,
@@ -186,6 +195,13 @@ mod tests {
         let recovery = PacketHeader { is_keyframe: false, is_recovery: true, ..sample() };
         assert_eq!(bytes(&recovery)[4], 2);
         assert_eq!(PacketHeader::parse(&bytes(&recovery)), Ok(recovery));
+    }
+
+    #[test]
+    fn layout_flag_is_bit_two() {
+        let with_layout = PacketHeader { has_layout: true, ..sample() };
+        assert_eq!(bytes(&with_layout)[4], 5);
+        assert_eq!(PacketHeader::parse(&bytes(&with_layout)), Ok(with_layout));
     }
 
     #[test]

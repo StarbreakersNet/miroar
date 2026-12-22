@@ -7,6 +7,7 @@
 pub mod audio;
 pub mod capabilities;
 pub mod control;
+pub mod crop;
 pub mod crypto;
 pub mod discovery;
 pub mod fec;

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
+### Added
+
+- When a game leaves black bars on the left and right of a wider screen, the stream window tightens around the game: the bars close like a curtain, and a shared window shows only the game. As soon as something shows in a hidden bar, such as a notification, the whole picture comes back. The host needs this version too
+- A Crop button in the stream window's menu, to hide or show these bars yourself, and an "Automatic crop" choice in its "…" menu and in Settings > Window to turn the automatic part off
+
+### Changed
+
+- In a narrow stream window, the volume slider leaves the menu so that it still fits; Mute stays
+
 ## [0.8.2] - 2026-12-22
 
 ### Added

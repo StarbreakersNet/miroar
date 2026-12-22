@@ -12,6 +12,7 @@ use miroar_client_core::platform::NullPlatform;
 use miroar_client_core::session::{EndReason, Session, SessionConfig, SessionError, SessionEvent};
 use miroar_client_core::store::ClientStore;
 use miroar_protocol::control::{ErrorKind, HostUpdate, HostUpdateState};
+use miroar_protocol::crop::{Crop, CropRequest};
 use miroar_protocol::video::VideoFormat;
 use miroar_server::config::ServerConfig;
 use miroar_server::control::{HostUpdates, Server};
@@ -28,6 +29,10 @@ fn start_server() -> TestServer {
 }
 
 fn start_server_with(updates: Option<Arc<dyn HostUpdates>>) -> TestServer {
+    start_server_showing(TestPatternBackend::default(), updates)
+}
+
+fn start_server_showing(pattern: TestPatternBackend, updates: Option<Arc<dyn HostUpdates>>) -> TestServer {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let address = listener.local_addr().unwrap();
     let (pin_sender, pins) = mpsc::channel();
@@ -36,8 +41,7 @@ fn start_server_with(updates: Option<Arc<dyn HostUpdates>>) -> TestServer {
         let _ = pin_sender.lock().unwrap().send(pin.to_owned());
     });
     let config = ServerConfig { test_pattern: true, ..ServerConfig::default() };
-    let server =
-        Arc::new(Server::new(config, Arc::new(TestPatternBackend::default()), ServerStore::open(None), show_pin));
+    let server = Arc::new(Server::new(config, Arc::new(pattern), ServerStore::open(None), show_pin));
     if let Some(updates) = updates {
         server.set_updates(updates);
     }
@@ -55,6 +59,7 @@ fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
         audio: true,
         display: store.chosen_display(address),
         interface: None,
+        has_auto_crop: true,
     }
 }
 
@@ -262,6 +267,34 @@ fn a_failed_host_install_keeps_the_stream() {
     assert!(!events.lock().unwrap().iter().any(|event| matches!(event, SessionEvent::Ended { .. })));
     drop(session);
     assert!(events.lock().unwrap().contains(&SessionEvent::Ended { end: EndReason::Stopped }));
+}
+
+#[test]
+fn the_side_bars_hide_by_themselves_then_as_the_client_asks() {
+    let server = start_server_showing(TestPatternBackend { side_bars: 960, ..TestPatternBackend::default() }, None);
+    let store = ClientStore::open(None);
+    let platform = NullPlatform::default();
+    let crops = Arc::new(Mutex::new(Vec::new()));
+    let sink = crops.clone();
+    let (session, _) = Session::connect(
+        config(&store, server.address),
+        &platform.view(),
+        &platform,
+        &mut || server.pins.recv_timeout(Duration::from_secs(5)).ok(),
+        Arc::new(move |event| {
+            if let SessionEvent::Crop { crop } = event {
+                sink.lock().unwrap().push(crop);
+            }
+        }),
+    )
+    .expect("pairing and connection");
+    let has_crops = |expected: &[Crop]| crops.lock().unwrap().as_slice() == expected;
+    let (cropped, whole) = (Crop { side: 960, found: 960 }, Crop { side: 0, found: 960 });
+    wait_for("the automatic crop", || has_crops(&[cropped]));
+    session.set_crop(CropRequest { is_automatic: true, side: Some(0) }).unwrap();
+    wait_for("the whole picture", || has_crops(&[cropped, whole]));
+    session.set_crop(CropRequest { is_automatic: false, side: Some(960) }).unwrap();
+    wait_for("the crop by hand", || has_crops(&[cropped, whole, cropped]));
 }
 
 #[test]

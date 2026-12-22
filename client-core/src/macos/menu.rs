@@ -52,6 +52,7 @@ const FADE_S: f64 = 0.15;
 /// Miroar's accent, on what is turned on.
 const DAWN_LIGHT: u32 = 0xF9A8D4;
 const TAKE_SYMBOL: &str = "cursorarrow.rays";
+const CROP_SYMBOL: &str = "rectangle.arrowtriangle.2.inward";
 const TOGGLED_ALPHA: CGFloat = 0.22;
 
 /// What a control of the menu asks for: its tag.
@@ -73,10 +74,12 @@ pub enum MenuCommand {
     ResetPosition,
     ToggleDetailedStats,
     TakeControl,
+    ToggleCrop,
+    ToggleAutoCrop,
 }
 
 impl MenuCommand {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 18] = [
         Self::Close,
         Self::Minimize,
         Self::ToggleFullscreen,
@@ -93,6 +96,8 @@ impl MenuCommand {
         Self::ResetPosition,
         Self::ToggleDetailedStats,
         Self::TakeControl,
+        Self::ToggleCrop,
+        Self::ToggleAutoCrop,
     ];
 
     fn tag(self) -> NSInteger {
@@ -377,6 +382,7 @@ pub struct Menu {
     lights: Retained<NSStackView>,
     lights_divider: Retained<NSView>,
     stats: Retained<NSButton>,
+    crop: Retained<NSButton>,
     mute: Retained<NSButton>,
     slider: Retained<NSSlider>,
     volume_label: Retained<NSTextField>,
@@ -406,6 +412,8 @@ impl Menu {
         let lights_divider = divider(mtm);
         let (handle, dot, quality) = handle(mtm, host_name, &texts.move_hint);
         let stats = icon_button(mtm, &target, "chart.bar.xaxis", &texts.stats, MenuCommand::ToggleStats);
+        let crop = icon_button(mtm, &target, CROP_SYMBOL, &texts.crop, MenuCommand::ToggleCrop);
+        crop.setEnabled(false);
         let mute = icon_button(mtm, &target, "speaker.wave.2.fill", &texts.mute, MenuCommand::ToggleMute);
         let slider = volume_slider(mtm, &target, options, &texts.volume);
         let volume_label = label(mtm, "", DETAIL_SIZE, &NSColor::secondaryLabelColor());
@@ -416,12 +424,13 @@ impl Menu {
         let stop = stop_button(mtm, &target, &texts.stop);
         let more = icon_button(mtm, &target, "ellipsis", &texts.more, MenuCommand::More);
 
-        let views: [&NSView; 14] = [
+        let views: [&NSView; 15] = [
             &lights,
             &lights_divider,
             &handle,
             &divider(mtm),
             &stats,
+            &crop,
             &mute,
             &slider,
             &volume_label,
@@ -463,6 +472,7 @@ impl Menu {
             lights,
             lights_divider,
             stats,
+            crop,
             mute,
             slider,
             volume_label,
@@ -489,6 +499,11 @@ impl Menu {
     /// Follows the window's content: the bar stays at its top center.
     pub fn layout(&self, size: CGSize) {
         self.content_size.set(size);
+        self.fit_bar();
+    }
+
+    fn place(&self) {
+        let size = self.content_size.get();
         let bar = self.bar.frame().size;
         let zone = placement::menu_zone(size.width, size.height, bar.width, bar.height);
         self.zone.setFrame(CGRect::new(CGPoint::new(zone.x, zone.y), CGSize::new(zone.width, zone.height)));
@@ -513,6 +528,14 @@ impl Menu {
         let volume = if options.is_muted { "—".to_owned() } else { format!("{} %", options.volume) };
         self.volume_label.setStringValue(&NSString::from_str(&volume));
         self.fit_bar();
+    }
+
+    /// `can_crop`: the button has bars to hide, or hides some.
+    pub fn show_crop(&self, is_cropped: bool, can_crop: bool) {
+        let tip = if is_cropped { &self.texts.uncrop } else { &self.texts.crop };
+        self.crop.setToolTip(Some(&NSString::from_str(tip)));
+        self.crop.setEnabled(can_crop);
+        set_toggled(&self.crop, is_cropped);
     }
 
     /// `None` until the stream has a latency to show.
@@ -559,6 +582,8 @@ impl Menu {
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         let on_top = &self.texts.always_on_top;
         menu.addItem(&self.item(on_top, "pin", MenuCommand::ToggleAlwaysOnTop, options.is_always_on_top));
+        let auto_crop = &self.texts.auto_crop;
+        menu.addItem(&self.item(auto_crop, CROP_SYMBOL, MenuCommand::ToggleAutoCrop, options.has_auto_crop));
         menu.addItem(&self.item(&self.texts.reset_position, "scope", MenuCommand::ResetPosition, false));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         let detailed = &self.texts.detailed_stats;
@@ -590,15 +615,28 @@ impl Menu {
         item
     }
 
-    /// The bar takes the size of its controls, some of which hide or show.
+    /// The bar takes the size of its controls, some of which hide or show. The volume, which the sound
+    /// button also cuts, goes first in a narrow window.
     fn fit_bar(&self) {
-        let fitting = self.row.fittingSize();
-        let width = (fitting.width + 2.0 * BAR_PADDING).ceil();
+        self.show_volume(true);
+        if self.bar_width() > self.content_size.get().width {
+            self.show_volume(false);
+        }
+        let (fitting, width) = (self.row.fittingSize(), self.bar_width());
         self.bar.setFrameSize(CGSize::new(width, BAR_HEIGHT));
         self.material.setFrame(CGRect::new(CGPoint::ZERO, CGSize::new(width, BAR_HEIGHT + BAR_RADIUS)));
         self.row
             .setFrame(CGRect::new(CGPoint::new(BAR_PADDING, ((BAR_HEIGHT - fitting.height) / 2.0).round()), fitting));
-        self.layout(self.content_size.get());
+        self.place();
+    }
+
+    fn show_volume(&self, is_shown: bool) {
+        self.slider.setHidden(!is_shown);
+        self.volume_label.setHidden(!is_shown);
+    }
+
+    fn bar_width(&self) -> CGFloat {
+        (self.row.fittingSize().width + 2.0 * BAR_PADDING).ceil()
     }
 }
 

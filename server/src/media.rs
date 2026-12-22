@@ -10,6 +10,7 @@ use miroar_protocol::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor,
 
 use crate::config::ServerConfig;
 use crate::recovery::Recovery;
+use crate::side_bars::{ScanPace, SideScan};
 use crate::test_pattern::TestPatternBackend;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +70,17 @@ pub trait VideoStream: Send {
 
     /// Frames composed by the system on the display since the last call, encoded or not.
     fn take_screen_frames(&mut self) -> Option<u32> {
+        None
+    }
+
+    /// Whether [`Self::scan_sides`] measures anything.
+    fn can_scan_sides(&self) -> bool {
+        false
+    }
+
+    /// The last measure of the picture's black sides, once each, and the pace of the next ones.
+    /// The mouse pointer does not count.
+    fn scan_sides(&mut self, _pace: ScanPace) -> Option<SideScan> {
         None
     }
 

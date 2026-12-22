@@ -141,6 +141,9 @@ export interface StreamMenuTexts {
   alwaysOnTop: string;
   resetPosition: string;
   detailedStats: string;
+  crop: string;
+  uncrop: string;
+  autoCrop: string;
   takeControl: string;
   takeControlLong: string;
   /** `{code}`: the command's exit code */
@@ -187,4 +190,6 @@ export interface StreamStatsTexts {
   peak: string;
   hostHdr: string;
   hostSdr: string;
+  /** `{size}`: what the window shows of the picture */
+  cropped: string;
 }

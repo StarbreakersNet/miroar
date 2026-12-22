@@ -3,19 +3,22 @@
 //! Everything here runs on the main thread.
 
 use std::cell::Cell;
-use std::ptr;
+use std::ptr::{self, NonNull};
 
+use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSBox, NSBoxType, NSColor, NSFont, NSFontWeight,
-    NSFontWeightMedium, NSImageScaling, NSLayoutAttribute, NSStackView, NSStackViewDistribution, NSStackViewGravity,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSAnimatablePropertyContainer, NSAnimationContext, NSAppearance, NSAppearanceCustomization,
+    NSAppearanceNameDarkAqua, NSBox, NSBoxType, NSColor, NSFont, NSFontWeight, NSFontWeightMedium, NSImageScaling,
+    NSLayoutAttribute, NSStackView, NSStackViewDistribution, NSStackViewGravity, NSTextField,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::NSEdgeInsets;
 
 use super::menu::{fade, fix_height, fix_width, label, material, semibold, symbol_view};
+use super::stage::Glide;
 use crate::platform::{LoaderTexts, StatsTexts, WindowOptions};
 use crate::stats::{Quality, StatsRow, StatsSection, StreamFormat, StreamStats, stats_panel};
 
@@ -44,6 +47,8 @@ pub struct StatsView {
     content_size: Cell<CGSize>,
     /// The panel only widens while the stream plays, so that it does not shift with its figures.
     width: Cell<CGFloat>,
+    /// See [`Self::glide`].
+    inset: Cell<CGFloat>,
 }
 
 impl StatsView {
@@ -70,6 +75,7 @@ impl StatsView {
             has_figures: Cell::new(false),
             content_size: Cell::new(parent.bounds().size),
             width: Cell::new(0.0),
+            inset: Cell::new(0.0),
         };
         view.show_options(options);
         view
@@ -78,8 +84,25 @@ impl StatsView {
     /// Follows the window's content: the panel stays at its top left.
     pub fn layout(&self, size: CGSize) {
         self.content_size.set(size);
-        let panel = self.material.frame().size;
-        self.material.setFrameOrigin(CGPoint::new(MARGIN, size.height - MARGIN - panel.height));
+        self.inset.set(0.0);
+        self.material.setFrameOrigin(self.origin(0.0));
+    }
+
+    fn origin(&self, inset: CGFloat) -> CGPoint {
+        CGPoint::new(MARGIN + inset, self.content_size.get().height - MARGIN - self.material.frame().size.height)
+    }
+
+    /// Stays at the top left of what the crop leaves visible while the window has not followed yet.
+    pub fn glide(&self, glide: Glide) {
+        self.inset.set(glide.to);
+        self.material.setFrameOrigin(self.origin(glide.from));
+        let (material, end) = (self.material.retain(), self.origin(glide.to));
+        let changes = RcBlock::new(move |context: NonNull<NSAnimationContext>| {
+            // SAFETY: AppKit hands a valid context for the duration of the call.
+            unsafe { context.as_ref() }.setDuration(glide.duration_s);
+            material.animator().setFrameOrigin(end);
+        });
+        NSAnimationContext::runAnimationGroup_completionHandler(&changes, None);
     }
 
     pub fn show_options(&self, options: &WindowOptions) {
@@ -145,7 +168,7 @@ impl StatsView {
         }
         self.content.setFrame(bounds);
         self.content.layoutSubtreeIfNeeded();
-        self.layout(self.content_size.get());
+        self.material.setFrameOrigin(self.origin(self.inset.get()));
     }
 
     fn fade(&self) {

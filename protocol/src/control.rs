@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::AudioFormat;
 use crate::capabilities::DecoderCapabilities;
+use crate::crop::{Crop, CropRequest};
 use crate::crypto::{Key, MessageCipher};
 use crate::logs::{LogPage, LogQuery};
 use crate::video::{EncoderInfo, FormatLimit, HostDisplay, SourceColor, VideoFormat};
@@ -27,6 +28,9 @@ pub struct StreamRequest {
     /// [`HostDisplay::id`] of the display to capture; the host's default one when absent or unplugged.
     #[serde(default)]
     pub display: Option<String>,
+    /// Absent from a client that does not read [`ServerMessage::Crop`].
+    #[serde(default)]
+    pub crop: Option<CropRequest>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +81,10 @@ pub enum ClientMessage {
     CheckHostUpdate,
     /// Installs the host's ready version: the host then restarts, and the session ends.
     InstallHostUpdate,
+    /// Sent only when [`ServerMessage::StreamStarted`] has `can_crop`.
+    Crop {
+        request: CropRequest,
+    },
     Stop,
     /// A message of a newer client.
     #[serde(other)]
@@ -125,6 +133,9 @@ pub enum ServerMessage {
         /// The encoder repairs a loss without a keyframe: see [`ClientMessage::FramesLost`].
         #[serde(default)]
         can_invalidate_frames: bool,
+        /// The host watches the black side bars: see [`ServerMessage::Crop`].
+        #[serde(default)]
+        can_crop: bool,
     },
     /// Once per second during the stream.
     HostStats(HostStats),
@@ -140,6 +151,10 @@ pub enum ServerMessage {
     /// `Hello` has `can_follow_host_update`.
     HostUpdate {
         update: HostUpdate,
+    },
+    /// At each change, from the whole picture on; only to a client whose request has `crop`.
+    Crop {
+        crop: Crop,
     },
     Error {
         kind: ErrorKind,
@@ -336,6 +351,7 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+    use crate::video::{BitDepth, ChromaSampling, Resolution};
 
     fn pair() -> (Channel<TcpStream>, Channel<TcpStream>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -376,7 +392,7 @@ mod tests {
     }
 
     #[test]
-    fn a_host_that_does_not_tell_cannot_invalidate_frames() {
+    fn a_host_has_only_the_abilities_it_tells() {
         let started = ServerMessage::StreamStarted {
             format: VideoFormat::default(),
             parity_percent: 10,
@@ -387,11 +403,37 @@ mod tests {
             encoder: None,
             limits: Vec::new(),
             can_invalidate_frames: true,
+            can_crop: true,
         };
         let mut json = serde_json::to_value(&started).unwrap();
-        assert_eq!(json.as_object_mut().unwrap().remove("canInvalidateFrames"), Some(true.into()));
+        for ability in ["canInvalidateFrames", "canCrop"] {
+            assert_eq!(json.as_object_mut().unwrap().remove(ability), Some(true.into()));
+        }
         let older = serde_json::from_value::<ServerMessage>(json).unwrap();
-        assert!(matches!(older, ServerMessage::StreamStarted { can_invalidate_frames: false, .. }));
+        assert!(matches!(older, ServerMessage::StreamStarted { can_invalidate_frames: false, can_crop: false, .. }));
+    }
+
+    #[test]
+    fn an_older_client_reads_no_crop() {
+        let request = StreamRequest {
+            format: VideoFormat::default(),
+            capabilities: DecoderCapabilities {
+                max_resolution: Resolution::UHD,
+                max_fps: 120,
+                max_pixel_rate: u64::MAX,
+                max_chroma: ChromaSampling::Yuv444,
+                max_bit_depth: BitDepth::Ten,
+                hdr: true,
+            },
+            udp_port: 5000,
+            audio: true,
+            parity_percent: 10,
+            display: None,
+            crop: Some(CropRequest { is_automatic: true, side: None }),
+        };
+        let mut json = serde_json::to_value(&request).unwrap();
+        assert!(json.as_object_mut().unwrap().remove("crop").is_some());
+        assert_eq!(serde_json::from_value::<StreamRequest>(json).unwrap().crop, None);
     }
 
     #[test]

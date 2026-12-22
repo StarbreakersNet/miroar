@@ -83,6 +83,8 @@
       "showStats": "Stats over the stream",
       "showDetailedStats": "Detailed stats",
       "showDetailedStatsHelp": "Every measure, from host to client, instead of the main ones.",
+      "hasAutoCrop": "Automatic crop",
+      "hasAutoCropHelp": "When a game leaves black bars on the left and right, the window tightens around it, then takes its size back as soon as something shows there. The \"Crop\" button of the stream window always works.",
       "hasOutline": "Window outline",
       "hasOutlineHelp": "Without a title bar, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel.",
       "minLoader": "Minimum connection animation time",
@@ -360,6 +362,8 @@
         "alwaysOnTop": "Always on top",
         "resetPosition": "Reset window position",
         "detailedStats": "Detailed statistics",
+        "crop": "Crop",
+        "uncrop": "Back to the whole picture",
         "quality": {
           "good": "Excellent",
           "fair": "Fair",
@@ -405,7 +409,8 @@
         "render": "render",
         "peak": "{nits} nits peak",
         "hostHdr": "host in HDR, {capture} capture, SDR white {nits} nits",
-        "hostSdr": "host in SDR"
+        "hostSdr": "host in SDR",
+        "cropped": "cropped to {size}"
       }
     },
     "update": {

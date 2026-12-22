@@ -83,6 +83,8 @@
       "showStats": "Statistiques sur le flux",
       "showDetailedStats": "Statistiques détaillées",
       "showDetailedStatsHelp": "Toutes les mesures, de l'hôte au client, au lieu des principales.",
+      "hasAutoCrop": "Recadrage automatique",
+      "hasAutoCropHelp": "Quand un jeu laisse des bandes noires à gauche et à droite, la fenêtre se resserre autour de lui, puis reprend sa taille dès que quelque chose s'y affiche. Le bouton \"Recadrer\" de la fenêtre du flux marche toujours.",
       "hasOutline": "Contour de la fenêtre",
       "hasOutlineHelp": "Sans barre de titre, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près.",
       "minLoader": "Durée minimale de l'animation de connexion",
@@ -360,6 +362,8 @@
         "alwaysOnTop": "Toujours au premier plan",
         "resetPosition": "Replacer la fenêtre",
         "detailedStats": "Statistiques détaillées",
+        "crop": "Recadrer",
+        "uncrop": "Revenir à l'image entière",
         "quality": {
           "good": "Excellente",
           "fair": "Moyenne",
@@ -405,7 +409,8 @@
         "render": "rendu",
         "peak": "crête {nits} nits",
         "hostHdr": "hôte en HDR, capture {capture}, blanc SDR {nits} nits",
-        "hostSdr": "hôte en SDR"
+        "hostSdr": "hôte en SDR",
+        "cropped": "recadré en {size}"
       }
     },
     "update": {

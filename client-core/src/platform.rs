@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use miroar_protocol::audio::AudioFormat;
+use miroar_protocol::crop::{Crop, CropRequest};
 use miroar_protocol::fec::CompleteFrame;
 use miroar_protocol::video::{Resolution, SourceColor, VideoFormat};
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,9 @@ pub struct WindowOptions {
     /// Shortest time the connection progress stays on screen, even if the stream is ready sooner.
     #[serde(default = "default_min_loader_ms")]
     pub min_loader_ms: u16,
+    /// The black bars a game leaves on the left and right hide by themselves.
+    #[serde(default = "default_has_auto_crop")]
+    pub has_auto_crop: bool,
 }
 
 impl WindowOptions {
@@ -114,6 +118,7 @@ impl WindowOptions {
             is_always_on_top: menu.is_always_on_top,
             volume: menu.volume,
             is_muted: menu.is_muted,
+            has_auto_crop: menu.has_auto_crop,
             ..self
         }
     }
@@ -133,8 +138,13 @@ impl Default for WindowOptions {
             is_muted: false,
             has_outline: true,
             min_loader_ms: DEFAULT_MIN_LOADER_MS,
+            has_auto_crop: true,
         }
     }
+}
+
+fn default_has_auto_crop() -> bool {
+    true
 }
 
 fn default_has_outline() -> bool {
@@ -285,6 +295,10 @@ pub struct MenuTexts {
     pub always_on_top: String,
     pub reset_position: String,
     pub detailed_stats: String,
+    /// The bar's button that hides the picture's side bars, and shows them again.
+    pub crop: String,
+    pub uncrop: String,
+    pub auto_crop: String,
     /// The bar's button that takes control of the host.
     pub take_control: String,
     /// Its tooltip, and the "…" menu's item.
@@ -317,6 +331,9 @@ impl Default for MenuTexts {
             always_on_top: "Always on top".to_owned(),
             reset_position: "Reset window position".to_owned(),
             detailed_stats: "Detailed statistics".to_owned(),
+            crop: "Crop".to_owned(),
+            uncrop: "Back to the whole picture".to_owned(),
+            auto_crop: "Automatic crop".to_owned(),
             take_control: "Control".to_owned(),
             take_control_long: "Take control of the host".to_owned(),
             action_failed: "The command failed (code {code})".to_owned(),
@@ -371,6 +388,8 @@ pub struct StatsTexts {
     /// `{capture}` stands for the capture's depth, `{nits}` for the host's SDR white.
     pub host_hdr: String,
     pub host_sdr: String,
+    /// `{size}` stands for what the window shows of the picture.
+    pub cropped: String,
 }
 
 impl Default for StatsTexts {
@@ -411,6 +430,7 @@ impl Default for StatsTexts {
             peak: "{nits} nits peak".to_owned(),
             host_hdr: "host in HDR, {capture} capture, SDR white {nits} nits".to_owned(),
             host_sdr: "host in SDR".to_owned(),
+            cropped: "cropped to {size}".to_owned(),
         }
     }
 }
@@ -468,6 +488,8 @@ pub enum ViewAction {
     Changed(WindowOptions),
     /// Asked to take control of the host; `point`: where the picture was clicked.
     TakeControl { trigger: ActionTrigger, point: Option<Point> },
+    /// Chose in the menu what to hide of the picture, for [`Session::set_crop`](crate::session::Session::set_crop).
+    Crop(CropRequest),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -503,8 +525,12 @@ pub trait StreamView: Send + Sync {
     /// A short message over the stream, which goes away by itself.
     fn show_notice(&self, _text: &str) {}
 
+    /// Hides the sides of the picture, or shows them again: the window follows.
+    fn show_crop(&self, _crop: Crop) {}
+
     /// Where a point of the host's picture is on this client's displays; `None` when it is not
-    /// visible: no stream yet, window hidden, picture cut there. Never on the main thread, which answers.
+    /// visible: no stream yet, window hidden, picture cut there by its scaling. A point of a hidden side
+    /// bar is brought back to the nearest edge. Never on the main thread, which answers.
     fn screen_point(&self, _point: Point) -> Option<ScreenPoint> {
         None
     }
@@ -646,6 +672,7 @@ mod tests {
             serde_json::from_str(r#"{"mode":"windowed","placement":"center","showStats":false}"#)
                 .expect("settings saved before the option");
         assert_eq!(older.min_loader_ms, DEFAULT_MIN_LOADER_MS);
+        assert!(older.has_auto_crop);
     }
 
     #[test]
@@ -658,12 +685,13 @@ mod tests {
             is_always_on_top: true,
             volume: 30,
             is_muted: true,
+            has_auto_crop: false,
             scaling: Scaling::Native,
             ..WindowOptions::default()
         };
         let kept = saved.with_menu_choices(&menu);
         assert_eq!((kept.mode, kept.show_stats, kept.is_always_on_top), (WindowMode::Fullscreen, true, true));
-        assert!(kept.show_detailed_stats);
+        assert!(kept.show_detailed_stats && !kept.has_auto_crop);
         assert_eq!((kept.volume, kept.is_muted), (30, true));
         assert_eq!((kept.scaling, kept.hdr_peak_nits), (Scaling::Fit, 600));
     }

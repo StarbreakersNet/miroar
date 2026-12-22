@@ -148,12 +148,24 @@ Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-d
 
 - Les pastilles rouge, jaune et verte, en **Sans barre de titre** et en **Plein écran** : fermer la fenêtre (ce qui arrête le flux), la ranger dans le Dock, passer en plein écran ou en sortir.
 - La pastille à côté du nom de l'hôte montre la qualité de la connexion et sa latence : **Excellente**, **Moyenne** ou **Mauvaise**.
-- **Statistiques** affiche ou cache les statistiques sur l'image. **Couper le son** et le curseur règlent le volume du flux, sans toucher à celui du client.
+- **Statistiques** affiche ou cache les statistiques sur l'image.
+- **Recadrer** cache les bandes noires à gauche et à droite d'un jeu, et **Revenir à l'image entière** les remontre (voir [Bandes noires sur les côtés](#bandes-noires-sur-les-côtés)).
+- **Couper le son** et le curseur règlent le volume du flux, sans toucher à celui du client.
 - **Contrôler**, quand une commande pour prendre le contrôle est réglée, la lance comme un clic sur l'image (voir [Prendre le contrôle de l'hôte](#contrôle)).
 - **Reconnecter** relance la connexion à l'hôte. **Arrêter** met fin au flux, comme la fermeture de la fenêtre.
-- **Plus d'options** (**…**) : **Prendre le contrôle de l'hôte** (⌘ ↩), quand une commande est réglée, **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
+- **Plus d'options** (**…**) : **Prendre le contrôle de l'hôte** (⌘ ↩), quand une commande est réglée, **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Recadrage automatique**, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
 
-La présentation, les statistiques et leur détail, le volume et **Toujours au premier plan** choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau.
+La présentation, les statistiques et leur détail, le volume, **Toujours au premier plan** et **Recadrage automatique** choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau. Dans une fenêtre étroite, le curseur du volume quitte le bandeau ; **Couper le son** reste.
+
+### Bandes noires sur les côtés
+
+Un jeu qui force le 16:9 sur un écran plus large laisse des bandes noires à sa gauche et à sa droite. Avec **Recadrage automatique** (activé par défaut), la fenêtre se resserre autour du jeu une seconde et demie après l'apparition des bandes : elles se ferment comme un rideau, le jeu ne bouge pas et la fenêtre garde sa hauteur. Une fenêtre partagée ne montre alors que le jeu. En plein écran, c'est le jeu qui s'agrandit.
+
+- Dès que quelque chose s'affiche dans une bande cachée, une notification par exemple, la fenêtre reprend toute sa taille. Elle se resserre quelques secondes après que les bandes sont redevenues noires, et attend plus longtemps à chaque fois que cela se reproduit dans le même jeu.
+- Seules des bandes noires et symétriques autour d'un format courant (4:3, 16:10, 16:9, 21:9…) sont recadrées, jamais le haut ni le bas. Un jeu qui affiche quelque chose en permanence dans une bande, comme un compteur d'images par seconde, n'est pas recadré tout seul.
+- Le bouton **Recadrer** marche dans tous les cas, même avec **Recadrage automatique** désactivé : il reprend les dernières bandes trouvées pendant ce flux, sinon celles d'une image 16:9. Ce qui est déjà dans les bandes est ignoré ; toute nouveauté ramène quand même l'image entière. Votre choix dure jusqu'au prochain clic, ou jusqu'à ce qu'un autre jeu passe devant.
+- La fenêtre reprend sa taille entière là où vous l'avez déplacée entre-temps, et c'est cette taille qui est retenue.
+- L'hôte doit avoir Miroar 0.9.0 ou plus récent. Avec une version plus ancienne, seul le bouton **Recadrer** marche, en 16:9, et seul ce bouton ramène l'image entière.
 
 ## Commandes pour d'autres applications
 
@@ -170,7 +182,7 @@ Raccourcis, Keyboard Maestro, Raycast ou un script peuvent lancer le visionnage 
 | `miroar hosts` | Les hôtes enregistrés et ceux annoncés sur le réseau local, un par ligne : nom, adresse, `paired` (appairé), `unpaired` (pas appairé) ou `unsaved` (pas ajouté), `announced` (annoncé) ou `-` |
 
 - `watch` lance Miroar s'il le faut (sans sa fenêtre) et attend que le flux s'affiche. Un hôte annoncé sur le réseau local mais pas encore ajouté est ajouté. Un hôte pas encore appairé affiche d'abord la fenêtre d'appairage.
-- `locate` sert à un outil qui partage la souris : au retour de l'hôte, il peut remettre le curseur au même point de l'image. `--at` prend un point de l'écran de l'hôte, de 0 à 1 depuis le coin haut gauche, et `--display` dit de quel écran il s'agit. L'hôte peut être désigné par son nom pour les commandes (voir [Contrôle](#contrôle)) ; un hôte ou un écran vide désigne celui qui est regardé. La réponse tient en une ligne, `X,Y ÉCRAN` : la position sur l'écran du client, comptée de la même façon, puis le numéro de cet écran. Sans réponse, le code de sortie vaut 1 : rien n'est regardé, autre hôte ou autre écran, fenêtre du flux fermée, réduite ou recouverte, ou point coupé de l'image. Miroar ne déplace jamais le curseur lui-même. La commande est à copier dans **Réglages** > **Contrôle**, avec le chemin de Miroar.
+- `locate` sert à un outil qui partage la souris : au retour de l'hôte, il peut remettre le curseur au même point de l'image. `--at` prend un point de l'écran de l'hôte, de 0 à 1 depuis le coin haut gauche, et `--display` dit de quel écran il s'agit. L'hôte peut être désigné par son nom pour les commandes (voir [Contrôle](#contrôle)) ; un hôte ou un écran vide désigne celui qui est regardé. La réponse tient en une ligne, `X,Y ÉCRAN` : la position sur l'écran du client, comptée de la même façon, puis le numéro de cet écran. Sans réponse, le code de sortie vaut 1 : rien n'est regardé, autre hôte ou autre écran, fenêtre du flux fermée, réduite ou recouverte, ou point coupé de l'image. Un point situé dans une bande cachée par le recadrage donne le bord de l'image le plus proche. Miroar ne déplace jamais le curseur lui-même. La commande est à copier dans **Réglages** > **Contrôle**, avec le chemin de Miroar.
 - Quand une commande échoue (hôte inconnu, injoignable…), la raison s'écrit sur la sortie d'erreur et le code de sortie vaut 1 ; sinon il vaut 0. Les commandes et leurs réponses sont en anglais.
 - `miroar --help` liste les commandes. Seul l'utilisateur qui lance Miroar peut lui envoyer des commandes.
 
@@ -213,6 +225,7 @@ En haut de la page, un dessin de l'écran de ce client montre où la fenêtre s'
 | **Adaptation de l'image** | **Échelle entière** (par défaut) : chaque pixel de l'hôte devient 1, 2, 3… pixels entiers de l'écran, sans flou (une image 1080p sur un écran 4K : ×2), bandes noires autour. **Ajuster** : l'image entière, aussi grande que possible, avec des bandes noires si les proportions diffèrent ; la fenêtre garde les proportions du flux. **Remplir** : l'image couvre toute la fenêtre, les bords qui dépassent sont coupés. **Étirer** : l'image couvre toute la fenêtre en se déformant. **1:1** : un pixel de l'hôte pour un pixel de l'écran, bords coupés si l'image est plus grande que la fenêtre. |
 | **Statistiques sur le flux** | Affiche les statistiques par-dessus l'image. |
 | **Statistiques détaillées** | Désactivé par défaut. Le panneau des statistiques affiche toutes les mesures, de l'hôte au client, au lieu des principales. |
+| **Recadrage automatique** | Activé par défaut. Quand un jeu laisse des bandes noires à gauche et à droite, la fenêtre se resserre autour de lui, puis reprend sa taille dès que quelque chose s'y affiche (voir [Bandes noires sur les côtés](#bandes-noires-sur-les-côtés)). |
 | **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
 | **Durée minimale de l'animation de connexion** | 2,5 s par défaut. L'animation de connexion reste au moins ce temps, même quand le flux est prêt avant. Réglez 0 pour voir le flux dès qu'il est prêt. |
 

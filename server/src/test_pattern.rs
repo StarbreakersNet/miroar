@@ -13,6 +13,7 @@ use miroar_protocol::video::{EncoderInfo, EncoderKind, HostDisplay, Resolution, 
 
 use crate::media::{AudioStream, EncodedFrame, MediaBackend, MediaError, VideoStream};
 use crate::recovery::Recovery;
+use crate::side_bars::{BANDS, ScanPace, SideScan};
 
 /// Keyframes every `KEYFRAME_INTERVAL` frames, as a real encoder would do unprompted.
 const KEYFRAME_INTERVAL: u64 = 600;
@@ -20,11 +21,13 @@ const KEYFRAME_INTERVAL: u64 = 600;
 pub struct TestPatternBackend {
     /// Size of an ordinary frame; a keyframe is four times larger.
     pub frame_len: usize,
+    /// Width of the black bars the picture pretends to have on each side.
+    pub side_bars: u32,
 }
 
 impl Default for TestPatternBackend {
     fn default() -> Self {
-        Self { frame_len: 40_000 }
+        Self { frame_len: 40_000, side_bars: 0 }
     }
 }
 
@@ -48,6 +51,7 @@ impl MediaBackend for TestPatternBackend {
         Ok(Box::new(TestPatternVideo {
             format: VideoFormat { resolution: DISPLAY_RESOLUTION.fit_within(requested.resolution), ..*requested },
             frame_len: self.frame_len,
+            side_bars: self.side_bars,
             next_due: Instant::now(),
             index: 0,
             buffer: Vec::new(),
@@ -62,6 +66,7 @@ impl MediaBackend for TestPatternBackend {
 struct TestPatternVideo {
     format: VideoFormat,
     frame_len: usize,
+    side_bars: u32,
     next_due: Instant,
     index: u64,
     buffer: Vec<u8>,
@@ -96,6 +101,14 @@ impl VideoStream for TestPatternVideo {
 
     fn can_invalidate_frames(&self) -> bool {
         true
+    }
+
+    fn can_scan_sides(&self) -> bool {
+        true
+    }
+
+    fn scan_sides(&mut self, _pace: ScanPace) -> Option<SideScan> {
+        Some(SideScan { left: [self.side_bars; BANDS], right: [self.side_bars; BANDS], window: None })
     }
 
     fn next_frame(&mut self, timeout: Duration, recovery: Recovery) -> Result<Option<EncodedFrame<'_>>, MediaError> {
@@ -150,7 +163,7 @@ mod tests {
 
     #[test]
     fn frames_carry_their_index_and_keyframes_are_bigger() {
-        let backend = TestPatternBackend { frame_len: 100 };
+        let backend = TestPatternBackend { frame_len: 100, ..TestPatternBackend::default() };
         let format = VideoFormat { fps: 1000, ..VideoFormat::default() };
         let mut video = backend.open_video(&format, None).unwrap();
         let wait = Duration::from_millis(50);

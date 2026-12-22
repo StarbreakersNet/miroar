@@ -5,6 +5,11 @@
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Miroar finds your hosts on the local network and receives their screen and sound.</string>
+	<!-- Capture boxes are cameras and microphones for macOS, which stops an app that reads them without these. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Miroar shows the picture of the capture box you choose. It records nothing.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Miroar plays the sound of the capture box you choose. It records nothing.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_miroar._tcp</string>

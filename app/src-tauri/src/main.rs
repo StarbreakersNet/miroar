@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actions;
+mod captures;
 mod cli;
 mod commands;
 mod discovery;
@@ -53,6 +54,7 @@ fn main() {
                     app.manage(session::ActiveSession::default());
                     app.manage(actions::StreamActions::default());
                     app.manage(discovery::LocalNetwork::start(app.handle()));
+                    captures::start(app.handle());
                     local_api::start(app.handle());
                     if let Some(resume) = &resume {
                         host_update::resume(app.handle(), resume, is_hidden);
@@ -80,6 +82,11 @@ fn main() {
             commands::add_host,
             commands::remove_host,
             commands::choose_host_display,
+            captures::list_captures,
+            captures::add_capture,
+            captures::remove_capture,
+            captures::choose_capture_mode,
+            captures::watch_capture,
             discovery::discovered_hosts,
             discovery::search_hosts,
             commands::stream_settings,

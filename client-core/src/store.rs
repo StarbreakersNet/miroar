@@ -14,6 +14,7 @@ use miroar_protocol::video::{HostDisplay, VideoFormat};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::ActionSettings;
+use crate::capture::{self, CaptureDevice, CaptureMode, DeviceKey};
 use crate::platform::{DEFAULT_HDR_PEAK_NITS, Scaling, WindowMode, WindowOptions, WindowPlacement};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,11 +40,28 @@ struct StoredHost {
     action_name: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredCapture {
+    /// Given by this client, since the system's own may change.
+    id: String,
+    name: String,
+    device: DeviceKey,
+    /// Those of the box the last time it was plugged in.
+    #[serde(default)]
+    modes: Vec<CaptureMode>,
+    /// Chosen by the user.
+    #[serde(default)]
+    mode: Option<CaptureMode>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredState {
     client_id: String,
     hosts: Vec<StoredHost>,
+    #[serde(default)]
+    captures: Vec<StoredCapture>,
     #[serde(default)]
     settings: StreamSettings,
 }
@@ -98,6 +116,18 @@ pub struct HostEntry {
     pub display: Option<String>,
     /// Given to the stream's commands instead of its name; `None`: its name.
     pub action_name: Option<String>,
+}
+
+/// A saved capture box, as the app shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureEntry {
+    pub id: String,
+    pub name: String,
+    pub is_plugged: bool,
+    pub modes: Vec<CaptureMode>,
+    /// The chosen mode, otherwise the default one.
+    pub mode: Option<CaptureMode>,
 }
 
 pub struct ClientStore {
@@ -241,6 +271,77 @@ impl ClientStore {
         }
     }
 
+    /// The saved boxes, with what those plugged in announce.
+    pub fn captures(&self, plugged: &[CaptureDevice]) -> Vec<CaptureEntry> {
+        let found = capture::match_devices(&self.capture_keys(), plugged);
+        self.state
+            .captures
+            .iter()
+            .zip(found)
+            .map(|(saved, device)| {
+                let modes = device.map_or_else(|| saved.modes.clone(), |device| device.modes.clone());
+                CaptureEntry {
+                    id: saved.id.clone(),
+                    name: saved.name.clone(),
+                    is_plugged: device.is_some(),
+                    mode: saved.mode.filter(|mode| modes.contains(mode)).or_else(|| capture::default_mode(&modes)),
+                    modes,
+                }
+            })
+            .collect()
+    }
+
+    /// Those plugged in and not saved.
+    pub fn new_captures(&self, plugged: &[CaptureDevice]) -> Vec<CaptureDevice> {
+        let saved = capture::match_devices(&self.capture_keys(), plugged);
+        plugged.iter().filter(|device| !saved.iter().flatten().any(|known| known.id == device.id)).cloned().collect()
+    }
+
+    pub fn add_capture(&mut self, device: &CaptureDevice) {
+        self.state.captures.push(StoredCapture {
+            id: hex(&crypto::random_bytes::<8>()),
+            name: device.name.clone(),
+            device: device.key(),
+            modes: device.modes.clone(),
+            mode: None,
+        });
+        self.persist();
+    }
+
+    pub fn remove_capture(&mut self, id: &str) {
+        self.state.captures.retain(|capture| capture.id != id);
+        self.persist();
+    }
+
+    pub fn capture_name(&self, id: &str) -> Option<String> {
+        self.state.captures.iter().find(|capture| capture.id == id).map(|capture| capture.name.clone())
+    }
+
+    pub fn choose_capture_mode(&mut self, id: &str, mode: CaptureMode) {
+        if let Some(capture) = self.state.captures.iter_mut().find(|capture| capture.id == id) {
+            capture.mode = Some(mode);
+            self.persist();
+        }
+    }
+
+    /// The device of a saved box, if it is plugged in. Where it is now is remembered: with two
+    /// identical boxes, each stays itself.
+    pub fn locate_capture(&mut self, id: &str, plugged: &[CaptureDevice]) -> Option<CaptureDevice> {
+        let index = self.state.captures.iter().position(|capture| capture.id == id)?;
+        let device = capture::match_devices(&self.capture_keys(), plugged)[index]?.clone();
+        let capture = &mut self.state.captures[index];
+        if capture.device != device.key() || capture.modes != device.modes {
+            capture.device = device.key();
+            capture.modes = device.modes.clone();
+            self.persist();
+        }
+        Some(device)
+    }
+
+    fn capture_keys(&self) -> Vec<DeviceKey> {
+        self.state.captures.iter().map(|capture| capture.device.clone()).collect()
+    }
+
     pub fn settings(&self) -> StreamSettings {
         self.state.settings.clone()
     }
@@ -308,6 +409,8 @@ fn parse_hex(text: &str) -> Option<Key> {
 
 #[cfg(test)]
 mod tests {
+    use miroar_protocol::video::Resolution;
+
     use super::*;
 
     fn address() -> SocketAddr {
@@ -383,6 +486,46 @@ mod tests {
         assert_eq!(store.hosts()[0].displays.len(), 2);
     }
 
+    fn capture_box(id: &str, modes: &[CaptureMode]) -> CaptureDevice {
+        CaptureDevice { id: id.into(), name: "Game box".into(), model: "game-box".into(), modes: modes.to_vec() }
+    }
+
+    fn full_hd(fps: u32) -> CaptureMode {
+        CaptureMode { resolution: Resolution { width: 1920, height: 1080 }, fps, is_compressed: false }
+    }
+
+    #[test]
+    fn a_capture_box_is_offered_until_saved_and_found_again_on_another_port() {
+        let mut store = ClientStore::open(None);
+        let modes = [full_hd(120), full_hd(60)];
+        let plugged = [capture_box("port-1", &modes)];
+        assert_eq!(store.new_captures(&plugged), plugged);
+        store.add_capture(&plugged[0]);
+        assert!(store.new_captures(&plugged).is_empty());
+        let id = store.captures(&plugged)[0].id.clone();
+        assert_eq!(store.captures(&plugged)[0].mode, Some(full_hd(60)));
+
+        let moved = [capture_box("port-2", &modes)];
+        assert!(store.captures(&moved)[0].is_plugged);
+        assert_eq!(store.locate_capture(&id, &moved), Some(moved[0].clone()));
+        assert_eq!(store.locate_capture(&id, &[]), None);
+        let away = &store.captures(&[])[0];
+        assert_eq!((away.is_plugged, away.modes.len()), (false, 2));
+        assert_eq!(store.capture_name(&id).as_deref(), Some("Game box"));
+        store.remove_capture(&id);
+        assert!(store.captures(&moved).is_empty());
+    }
+
+    #[test]
+    fn a_chosen_mode_the_box_no_longer_has_gives_way_to_the_default() {
+        let mut store = ClientStore::open(None);
+        store.add_capture(&capture_box("port-1", &[full_hd(120), full_hd(60)]));
+        let id = store.captures(&[])[0].id.clone();
+        store.choose_capture_mode(&id, full_hd(120));
+        assert_eq!(store.captures(&[])[0].mode, Some(full_hd(120)));
+        assert_eq!(store.captures(&[capture_box("port-1", &[full_hd(60)])])[0].mode, Some(full_hd(60)));
+    }
+
     #[test]
     fn persists_identity_and_hosts() {
         let path = std::env::temp_dir().join(format!("miroar-client-{}.json", hex(&crypto::random_bytes::<4>())));
@@ -409,6 +552,7 @@ mod tests {
     fn a_file_without_settings_gets_the_defaults() {
         let state: StoredState = serde_json::from_str(r#"{"clientId":"abc","hosts":[]}"#).unwrap();
         assert_eq!(state.settings, StreamSettings::default());
+        assert!(state.captures.is_empty());
         let partial: StreamSettings = serde_json::from_str(r#"{"audio":false}"#).unwrap();
         assert!(!partial.audio);
         assert_eq!(partial.parity_percent, 10);

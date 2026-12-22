@@ -5,10 +5,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use miroar_protocol::video::{SourceColor, VideoFormat};
 
+use super::capture::MacCapture;
 use super::main_thread::OnMain;
 use super::render::Device;
 use super::video::MacVideo;
 use super::window::StreamWindow;
+use crate::capture_session::{CaptureError, CaptureOutput, CaptureRequest};
 use crate::platform::{ConnectStep, OutputError, StreamView, VideoOutput, WindowOptions};
 
 pub struct MacView {
@@ -47,6 +49,12 @@ impl StreamView for MacView {
         let video =
             MacVideo::open(self.window.clone(), &self.device, format, color, &self.options, self.is_closed.clone())?;
         Ok(Box::new(video))
+    }
+
+    fn start_capture(&self, request: &CaptureRequest) -> Result<Box<dyn CaptureOutput>, CaptureError> {
+        let on_step = |step| self.show_step(step);
+        let capture = MacCapture::open(self.window.clone(), &self.device, request, self.is_closed.clone(), &on_step)?;
+        Ok(Box::new(capture))
     }
 
     fn is_closed(&self) -> bool {

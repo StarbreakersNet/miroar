@@ -526,6 +526,7 @@ impl Menu {
         self.dot.setContentTintColor(Some(&color));
         let text = match (quality, latency_ms) {
             (Some(quality), Some(latency)) => format!("{} · {latency:.0} ms", self.texts.quality[quality.index()]),
+            (None, Some(latency)) => format!("{latency:.0} ms"),
             _ => String::new(),
         };
         self.quality.setStringValue(&NSString::from_str(&text));

@@ -12,6 +12,7 @@ use miroar_protocol::video::{Resolution, SourceColor, VideoFormat};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{ActionTrigger, Point, TakeTrigger};
+use crate::capture_session::{CaptureError, CaptureOutput, CaptureRequest};
 use crate::stats::{AudioStats, StreamStats};
 
 /// Stream window presentation. `Borderless` places an ultrawide stream
@@ -253,10 +254,14 @@ pub struct LoaderTexts {
     pub failed: String,
     /// In the order of [`ConnectStep::ALL`].
     pub steps: [String; 4],
+    /// The same steps for a capture box: found, allowed by the user, picture, sound.
+    #[serde(default = "default_capture_steps")]
+    pub capture_steps: [String; 4],
     pub cancel: String,
     pub close: String,
     pub retry: String,
-    /// By error code ([`SessionError::code`](crate::session::SessionError::code)); `{address}` stands for the host's name.
+    /// By error code ([`SessionError::code`](crate::session::SessionError::code), [`CaptureError::code`]);
+    /// `{address}` stands for the host's name.
     #[serde(default)]
     pub errors: HashMap<String, String>,
     #[serde(default)]
@@ -337,6 +342,8 @@ pub struct StatsTexts {
     /// Frames per second.
     pub fps: String,
     pub host: String,
+    /// The capture box, in place of the host.
+    pub capture: String,
     pub link: String,
     pub client: String,
     pub sound: String,
@@ -383,6 +390,7 @@ impl Default for StatsTexts {
             decimal_separator: ".".to_owned(),
             fps: "fps".to_owned(),
             host: "Host".to_owned(),
+            capture: "Capture box".to_owned(),
             link: "Link".to_owned(),
             client: "Client".to_owned(),
             sound: "Sound".to_owned(),
@@ -425,6 +433,7 @@ impl Default for LoaderTexts {
             title: "Connecting to \"{name}\"".to_owned(),
             failed: "Cannot watch \"{name}\"".to_owned(),
             steps: ["Host connection", "Pairing", "Video stream", "Audio"].map(str::to_owned),
+            capture_steps: default_capture_steps(),
             cancel: "Cancel".to_owned(),
             close: "Close".to_owned(),
             retry: "Try again".to_owned(),
@@ -435,7 +444,16 @@ impl Default for LoaderTexts {
     }
 }
 
+fn default_capture_steps() -> [String; 4] {
+    ["Capture box", "Camera access", "Picture", "Sound"].map(str::to_owned)
+}
+
 impl LoaderTexts {
+    /// The texts for watching a capture box.
+    pub fn for_capture(self) -> Self {
+        Self { steps: self.capture_steps.clone(), ..self }
+    }
+
     pub fn title(&self, host_name: &str) -> String {
         self.title.replace("{name}", host_name)
     }
@@ -492,6 +510,12 @@ pub trait StreamView: Send + Sync {
         format: &VideoFormat,
         color: Option<&SourceColor>,
     ) -> Result<Box<dyn VideoOutput>, OutputError>;
+
+    /// Shows the picture of a capture box, and plays its sound. Blocks while the system asks the
+    /// user for access.
+    fn start_capture(&self, _request: &CaptureRequest) -> Result<Box<dyn CaptureOutput>, CaptureError> {
+        Err(CaptureError::Unsupported)
+    }
 
     fn is_closed(&self) -> bool;
 
@@ -667,5 +691,6 @@ mod tests {
         .expect("valid texts");
         assert_eq!(texts.menu, MenuTexts::default());
         assert_eq!(texts.stats, StatsTexts::default());
+        assert_eq!(texts.for_capture().steps, default_capture_steps());
     }
 }

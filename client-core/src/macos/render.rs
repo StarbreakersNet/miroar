@@ -2,7 +2,8 @@
 //! converted to RGB by a shader and presented in the stream window's CAMetalLayer.
 //!
 //! The layer keeps the stream's resolution (`drawableSize`); Core Animation scales it to the
-//! layer's frame, which the window places according to the scaling mode. In SDR, the image is the Windows desktop, in sRGB.
+//! layer's frame, which the window places according to the scaling mode. In SDR, the image is the Windows desktop
+//! or a capture box's picture, in sRGB.
 //! In HDR, the PQ signal is handed to macOS untouched, with HDR10 metadata: without it, macOS
 //! reads PQ relative to SDR white (100 nits = EDR 1.0), so the image gets brighter with the
 //! client's brightness and clips early. With it, each level keeps its nits, as in a native player,
@@ -36,7 +37,7 @@ use objc2_metal::{
 };
 use objc2_quartz_core::{CACurrentMediaTime, CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResize};
 
-use super::frame::{DecodedFrame, FrameSlot};
+use super::frame::{DecodedFrame, FrameSlot, Matrix};
 use crate::platform::{FrameTimes, OutputError};
 
 const SHADER: &str = include_str!("ycbcr.metal");
@@ -146,7 +147,7 @@ pub struct Renderer {
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     pipeline: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     cache: CFRetained<CVMetalTextureCache>,
-    is_hdr: bool,
+    default_matrix: Matrix,
     presented: Arc<AtomicU64>,
     screen_times: Arc<ScreenTimes>,
 }
@@ -174,7 +175,8 @@ impl Renderer {
         let cache = NonNull::new(cache).filter(|_| status == 0).ok_or_else(|| failed("texture cache"))?;
         // SAFETY: cache created above, to be released by the caller.
         let cache = unsafe { CFRetained::from_raw(cache) };
-        Ok(Self { layer, queue, pipeline, cache, is_hdr: output.is_hdr, presented, screen_times })
+        let default_matrix = if output.is_hdr { Matrix::Bt2020 } else { Matrix::Bt709 };
+        Ok(Self { layer, queue, pipeline, cache, default_matrix, presented, screen_times })
     }
 
     /// Renders each frame as soon as it arrives, until the stream stops.
@@ -198,7 +200,7 @@ impl Renderer {
         let Some(drawable) = self.layer.nextDrawable() else {
             return;
         };
-        let conversion = planes.conversion(self.is_hdr);
+        let conversion = planes.conversion(frame.matrix.unwrap_or(self.default_matrix));
         let Some(command) = self.encode(&drawable, &luma, &chroma, &conversion) else {
             return;
         };
@@ -350,9 +352,9 @@ impl Planes {
         Some(Self { luma_format, chroma_format, is_ten_bit, is_full_range })
     }
 
-    /// BT.709 in SDR, BT.2020 in HDR. At 10-bit, CoreVideo stores values in the most significant
+    /// At 10-bit, CoreVideo stores values in the most significant
     /// bits of 16: one unit is 64 / 65535 once read as `unorm`.
-    fn conversion(self, is_hdr: bool) -> Conversion {
+    fn conversion(self, matrix: Matrix) -> Conversion {
         let (unit, levels, max_code) =
             if self.is_ten_bit { (64.0 / 65535.0, 4.0, 1023.0) } else { (1.0 / 255.0, 1.0, 255.0) };
         let (luma_black, luma_span, chroma_span) = if self.is_full_range {
@@ -363,7 +365,11 @@ impl Planes {
         let luma_scale = 1.0 / (luma_span * unit);
         let chroma_scale = 1.0 / (chroma_span * unit);
         let chroma_middle = (128.0 * levels * unit) as f32;
-        let (kr, kb) = if is_hdr { (0.2627, 0.0593) } else { (0.2126, 0.0722) };
+        let (kr, kb) = match matrix {
+            Matrix::Bt601 => (0.299, 0.114),
+            Matrix::Bt709 => (0.2126, 0.0722),
+            Matrix::Bt2020 => (0.2627, 0.0593),
+        };
         let kg = 1.0 - kr - kb;
         let r_cr = 2.0 * (1.0 - kr);
         let b_cb = 2.0 * (1.0 - kb);
@@ -397,7 +403,7 @@ mod tests {
     #[test]
     fn video_range_8_bit_black_and_white() {
         let planes = Planes::of(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange).unwrap();
-        let conversion = planes.conversion(false);
+        let conversion = planes.conversion(Matrix::Bt709);
         assert!(close(apply(&conversion, [16.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0]), [0.0; 3]));
         assert!(close(apply(&conversion, [235.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0]), [1.0; 3]));
     }
@@ -406,7 +412,7 @@ mod tests {
     fn video_range_10_bit_white_and_red() {
         let planes = Planes::of(kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange).unwrap();
         assert_eq!(planes.luma_format, MTLPixelFormat::R16Unorm);
-        let conversion = planes.conversion(false);
+        let conversion = planes.conversion(Matrix::Bt709);
         let unorm = |value: f32| value * 64.0 / 65535.0;
         assert!(close(apply(&conversion, [unorm(940.0), unorm(512.0), unorm(512.0)]), [1.0; 3]));
         // Pure BT.709 red in 10-bit, limited range: Y 250, Cb 409, Cr 960.
@@ -417,7 +423,15 @@ mod tests {
     #[test]
     fn full_range_8_bit_white() {
         let planes = Planes::of(kCVPixelFormatType_444YpCbCr8BiPlanarFullRange).unwrap();
-        let conversion = planes.conversion(false);
+        let conversion = planes.conversion(Matrix::Bt709);
         assert!(close(apply(&conversion, [1.0, 128.0 / 255.0, 128.0 / 255.0]), [1.0; 3]));
+    }
+    #[test]
+    fn video_range_8_bit_bt601_red() {
+        let planes = Planes::of(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange).unwrap();
+        let conversion = planes.conversion(Matrix::Bt601);
+        // Pure red in BT.601, 8-bit limited range: Y 81, Cb 90, Cr 240.
+        let red = apply(&conversion, [81.0 / 255.0, 90.0 / 255.0, 240.0 / 255.0]);
+        assert!(red.iter().zip([1.0, 0.0, 0.0]).all(|(x, y)| (x - y).abs() < 0.01), "{red:?}");
     }
 }

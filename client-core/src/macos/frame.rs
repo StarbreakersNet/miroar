@@ -11,8 +11,18 @@ use objc2_core_video::CVImageBuffer;
 
 use crate::platform::FrameTimes;
 
+/// The primaries' weights a source used to turn RGB into YCbCr.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Matrix {
+    Bt601,
+    Bt709,
+    Bt2020,
+}
+
 pub struct DecodedFrame {
     image: CFRetained<CVImageBuffer>,
+    /// Given by the source; `None`: BT.709 in SDR, BT.2020 in HDR.
+    pub matrix: Option<Matrix>,
     pub times: FrameTimes,
     /// Client clock (`now_us`).
     pub decoded_us: u64,
@@ -24,7 +34,11 @@ unsafe impl Send for DecodedFrame {}
 
 impl DecodedFrame {
     pub fn new(image: CFRetained<CVImageBuffer>, times: FrameTimes, decoded_us: u64) -> Self {
-        Self { image, times, decoded_us }
+        Self { image, matrix: None, times, decoded_us }
+    }
+
+    pub fn with_matrix(self, matrix: Option<Matrix>) -> Self {
+        Self { matrix, ..self }
     }
 
     pub fn image(&self) -> &CVImageBuffer {

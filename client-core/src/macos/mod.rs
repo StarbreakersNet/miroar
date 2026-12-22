@@ -1,8 +1,11 @@
-//! macOS platform: VideoToolbox decoding, Metal rendering in a native window, CoreAudio audio.
+//! macOS platform: VideoToolbox decoding, AVFoundation capture boxes, Metal rendering in a native window,
+//! CoreAudio audio.
 
 pub(crate) mod apps;
 pub mod audio;
+pub(crate) mod capture;
 mod decoder;
+mod display;
 mod frame;
 mod loader;
 mod main_thread;

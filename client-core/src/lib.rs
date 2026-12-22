@@ -5,11 +5,15 @@
 //! through the WebView: [`session`] receives the datagrams, decrypts them,
 //! repairs losses (FEC), and hands the frames to the system's [`platform`]
 //! (on macOS: VideoToolbox decoding, Metal rendering in a native window).
+//! A capture box plugged into the client ([`capture`]) shows in the same window,
+//! without network or decoder: [`capture_session`] follows it.
 
 pub mod actions;
 pub mod annexb;
 pub mod apps;
 pub mod capabilities;
+pub mod capture;
+pub mod capture_session;
 pub mod clock;
 pub mod discovery;
 pub mod hosts;

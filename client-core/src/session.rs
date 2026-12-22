@@ -88,6 +88,8 @@ pub enum EndReason {
     },
     /// The host restarts to install the update this client asked for.
     HostUpdating,
+    /// The capture box was unplugged, or the system stopped it.
+    CaptureLost,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

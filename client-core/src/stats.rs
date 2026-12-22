@@ -3,9 +3,10 @@
 use std::time::{Duration, Instant};
 
 use miroar_protocol::control::HostStats;
-use miroar_protocol::video::{BitDepth, ChromaSampling, Codec, SourceColor, VideoFormat};
+use miroar_protocol::video::{BitDepth, ChromaSampling, Codec, Resolution, SourceColor, VideoFormat};
 use serde::Serialize;
 
+use crate::capture::{CaptureMode, PixelCode};
 use crate::platform::StatsTexts;
 
 const WINDOW: Duration = Duration::from_secs(1);
@@ -227,12 +228,11 @@ pub struct StatsPanel {
     pub sections: Vec<StatsSection>,
 }
 
-/// What the stream is: its format, and the host display's color.
+/// What the stream is: a host's format and its display's color, or a capture box's mode.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct StreamFormat {
-    pub format: VideoFormat,
-    pub color: Option<SourceColor>,
-    pub hdr_peak_nits: u16,
+pub enum StreamFormat {
+    Host { format: VideoFormat, color: Option<SourceColor>, hdr_peak_nits: u16 },
+    Capture { mode: CaptureMode, pixels: PixelCode },
 }
 
 pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsTexts) -> StatsPanel {
@@ -245,12 +245,13 @@ pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsText
     if let Some(hz) = stats.display_hz {
         frames = format!("{frames} · {hz} Hz");
     }
+    let is_capture = matches!(stream, StreamFormat::Capture { .. });
     let bitrate = format!("{:.0} Mbit/s", stats.bitrate_mbps);
-    let mut rows = vec![
-        row(&texts.frames, frames, false),
-        row(&texts.bitrate, bitrate.clone(), false),
-        count(&texts.losses, stats.frames_lost),
-    ];
+    let mut rows = vec![row(&texts.frames, frames, false)];
+    if !is_capture {
+        rows.push(row(&texts.bitrate, bitrate.clone(), false));
+    }
+    rows.push(count(&texts.losses, stats.frames_lost));
     if let Some(audio) = &stats.audio {
         rows.push(row(&texts.sound, format!("{:.0} ms", audio.buffer_ms), audio.glitches() > 0));
     }
@@ -279,7 +280,7 @@ pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsText
         sections.push(StatsSection { title: texts.host.clone(), rows });
     }
 
-    let mut link = vec![row(&texts.bitrate, bitrate, false)];
+    let mut link = if is_capture { Vec::new() } else { vec![row(&texts.bitrate, bitrate, false)] };
     if let Some(latency) = stats.network_latency_ms {
         link.push(row(&texts.latency, ms(latency), false));
     }
@@ -290,8 +291,11 @@ pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsText
         link.push(row(&texts.round_trip, ms(rtt), false));
     }
     link.push(count(&texts.losses, stats.frames_lost));
-    link.push(row(&texts.repaired, stats.frames_recovered.to_string(), false));
-    sections.push(StatsSection { title: texts.link.clone(), rows: link });
+    if !is_capture {
+        link.push(row(&texts.repaired, stats.frames_recovered.to_string(), false));
+    }
+    let link_title = if is_capture { &texts.capture } else { &texts.link };
+    sections.push(StatsSection { title: link_title.clone(), rows: link });
 
     let mut client = vec![row(&texts.received, fps(stats.fps), false)];
     if let Some(decoded) = stats.decoded_fps {
@@ -344,7 +348,13 @@ fn audio_rows(audio: &AudioStats, texts: &StatsTexts) -> Vec<StatsRow> {
 
 /// The stream's format; in detail, the signal and the state of the host's display.
 fn format_text(stream: &StreamFormat, is_detailed: bool, texts: &StatsTexts) -> String {
-    let format = &stream.format;
+    let (format, color, hdr_peak_nits) = match stream {
+        StreamFormat::Host { format, color, hdr_peak_nits } => (format, color, hdr_peak_nits),
+        StreamFormat::Capture { mode, pixels } => {
+            let Resolution { width, height } = mode.resolution;
+            return format!("{width} × {height} · {} {} · {pixels} · SDR", mode.fps, texts.fps);
+        }
+    };
     let chroma = match format.chroma {
         ChromaSampling::Yuv444 => "4:4:4",
         ChromaSampling::Yuv420 => "4:2:0",
@@ -370,9 +380,9 @@ fn format_text(stream: &StreamFormat, is_detailed: bool, texts: &StatsTexts) -> 
         return parts.join(" · ");
     }
     if format.hdr {
-        parts.push(texts.peak.replace("{nits}", &stream.hdr_peak_nits.to_string()));
+        parts.push(texts.peak.replace("{nits}", &hdr_peak_nits.to_string()));
     }
-    if let Some(color) = &stream.color {
+    if let Some(color) = color {
         parts.push(if color.is_hdr_display {
             let capture = if color.is_hdr_capture { "HDR" } else { "8 bits" };
             texts.host_hdr.replace("{capture}", capture).replace("{nits}", &color.sdr_white_nits.to_string())
@@ -393,8 +403,6 @@ fn decimal(value: f64, digits: usize, texts: &StatsTexts) -> String {
 
 #[cfg(test)]
 mod tests {
-    use miroar_protocol::video::Resolution;
-
     use super::*;
 
     #[test]
@@ -452,7 +460,7 @@ mod tests {
     }
 
     fn stream() -> StreamFormat {
-        StreamFormat { format: VideoFormat::default(), color: None, hdr_peak_nits: 1000 }
+        StreamFormat::Host { format: VideoFormat::default(), color: None, hdr_peak_nits: 1000 }
     }
 
     #[test]
@@ -571,11 +579,34 @@ mod tests {
     }
 
     #[test]
+    fn panel_of_a_capture_box_leaves_out_the_network_and_the_decoder() {
+        let mode = CaptureMode { resolution: Resolution { width: 2560, height: 1440 }, fps: 60, is_compressed: false };
+        let stats = StreamStats {
+            fps: 60.0,
+            presented_fps: Some(60.0),
+            network_latency_ms: Some(3.0),
+            display_ms: Some(9.0),
+            total_latency_ms: Some(12.0),
+            ..Default::default()
+        };
+        let stream = StreamFormat::Capture { mode, pixels: PixelCode::NV12_VIDEO };
+        let panel = stats_panel(&stats, &stream, &StatsTexts::default());
+        assert_eq!(panel.format, "2560 × 1440 · 60 fps · 420v · SDR");
+        assert_eq!(values(&panel.rows), [("Frames", "60 fps", false), ("Lost", "0", false)]);
+        assert_eq!(panel.sections[0].title, "Capture box");
+        assert_eq!(values(&panel.sections[0].rows), [("Received after", "3.0 ms", false), ("Lost", "0", false)]);
+        assert_eq!(
+            values(&panel.sections[1].rows),
+            [("Received", "60 fps", false), ("Shown", "60 fps", false), ("To screen", "9.0 ms", false)]
+        );
+    }
+
+    #[test]
     fn format_describes_the_signal_and_in_detail_the_host_display() {
         let color = SourceColor { is_hdr_display: true, is_hdr_capture: true, sdr_white_nits: 240 };
         let format =
             VideoFormat { hdr: true, resolution: Resolution { width: 3840, height: 1080 }, ..VideoFormat::default() };
-        let hdr = StreamFormat { format, color: Some(color), hdr_peak_nits: 1000 };
+        let hdr = StreamFormat::Host { format, color: Some(color), hdr_peak_nits: 1000 };
         let panel = stats_panel(&StreamStats::default(), &hdr, &StatsTexts::default());
         assert_eq!(panel.format, "HEVC · 4:4:4 · 10 bits · HDR10 · 3840 × 1080");
         assert_eq!(

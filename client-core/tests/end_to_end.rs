@@ -13,6 +13,8 @@ use miroar_client_core::session::{EndReason, Session, SessionConfig, SessionErro
 use miroar_client_core::store::ClientStore;
 use miroar_protocol::control::{ErrorKind, HostUpdate, HostUpdateState};
 use miroar_protocol::crop::{Crop, CropRequest};
+use miroar_protocol::desktop_tuning::DesktopTuning;
+use miroar_protocol::layout::HostWindow;
 use miroar_protocol::video::VideoFormat;
 use miroar_server::config::ServerConfig;
 use miroar_server::control::{HostUpdates, Server};
@@ -61,6 +63,7 @@ fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
         interface: None,
         has_auto_crop: true,
         hides_desktop: false,
+        desktop_tuning: DesktopTuning::default(),
     }
 }
 
@@ -321,6 +324,9 @@ fn frames_come_with_the_host_windows_while_the_desktop_is_hidden() {
     wait_for("the whole picture", || windows().is_none() && is_playing());
     session.hide_desktop(true).unwrap();
     wait_for("the windows again", || windows() == Some(vec![test_pattern::WINDOW]) && is_playing());
+    session.tune_desktop(DesktopTuning { corner_radius: 12, ..DesktopTuning::default() }).unwrap();
+    let rounder = HostWindow { radius: 12, ..test_pattern::WINDOW };
+    wait_for("rounder windows", || windows() == Some(vec![rounder]) && is_playing());
 }
 
 #[test]

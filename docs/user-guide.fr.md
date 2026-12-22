@@ -178,6 +178,7 @@ Un jeu qui force le 16:9 sur un écran plus large laisse des bandes noires à sa
 - Avec **Contour de la fenêtre**, chaque fenêtre de l'hôte a une ombre et un fin contour.
 - L'image entière revient d'elle-même pendant que l'hôte montre son écran de verrouillage ou une demande d'administrateur.
 - Sans effet en plein écran. Une application qui partage la fenêtre du flux montre du noir à la place du bureau.
+- Ce mode est **expérimental** : si le fond d'écran se voit encore au bord d'une fenêtre, ou s'il en manque un bout, ouvrez **Réglages avancés du bureau masqué** dans **Réglages > Fenêtre**. Le bord, l'arrondi et la marge pendant un déplacement s'y ajustent à l'œil, sur le flux en cours. L'hôte doit être en version 0.10.4 ou plus récente.
 - L'hôte doit avoir Miroar 0.10.0 ou plus récent ; avec une version plus ancienne, le bouton le dit.
 
 ## Commandes pour d'autres applications
@@ -240,6 +241,7 @@ En haut de la page, un dessin de l'écran de ce client montre où la fenêtre s'
 | **Statistiques détaillées** | Désactivé par défaut. Le panneau des statistiques affiche toutes les mesures, de l'hôte au client, au lieu des principales. |
 | **Recadrage automatique** | Activé par défaut. Quand un jeu laisse des bandes noires à gauche et à droite, la fenêtre se resserre autour de lui, puis reprend sa taille dès que quelque chose s'y affiche (voir [Bandes noires sur les côtés](#bandes-noires-sur-les-côtés)). |
 | **Masquer le bureau de l'hôte** | Désactivé par défaut. On ne voit que les fenêtres, la barre des tâches, les menus et les notifications de l'hôte, par-dessus ce qui est derrière le flux (voir [Les fenêtres de l'hôte sans son bureau](#les-fenêtres-de-lhôte-sans-son-bureau)). |
+| **Réglages avancés du bureau masqué** | Repliés par défaut. La découpe des fenêtres, des menus et des panneaux de l'hôte, appliquée tout de suite au flux en cours ; **Valeurs par défaut** les remet à l'origine. |
 | **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
 | **Durée minimale de l'animation de connexion** | 2,5 s par défaut. L'animation de connexion reste au moins ce temps, même quand le flux est prêt avant. Réglez 0 pour voir le flux dès qu'il est prêt. |
 

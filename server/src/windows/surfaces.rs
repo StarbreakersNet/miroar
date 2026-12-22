@@ -32,6 +32,9 @@ const OPEN_INTERVAL: Duration = Duration::from_millis(200);
 const ANSWER_TIMEOUT_MS: u32 = 500;
 /// Tooltips are windows of their own, opened again and again.
 const REMEMBERED: usize = 64;
+/// Enough to tell why a surface is badly cut, without filling the log.
+const MOST_DESCRIPTIONS: u8 = 3;
+const MOST_DESCRIBED: usize = 60;
 /// More are never needed to tell where a panel is.
 const MOST_CHILDREN: usize = 100;
 const SHELL_PROGRAMS: [&str; 7] = [
@@ -44,10 +47,11 @@ const SHELL_PROGRAMS: [&str; 7] = [
     "textinputhost.exe",
 ];
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct OpenSurface {
     /// Its HWND.
     pub window: isize,
+    pub class: String,
     pub surface: Surface,
 }
 
@@ -82,19 +86,22 @@ impl State {
         }
     }
 
-    fn learn(&mut self, open: &OpenSurface, outline: Option<Bounds>) {
+    /// Returns whether it tells something new.
+    fn learn(&mut self, open: &OpenSurface, outline: Option<Bounds>) -> bool {
         let Some(known) = self.known.get_mut(&open.window) else {
-            return;
+            return false;
         };
         let bounds = open.surface.bounds;
         let is_worse = outline.is_none() && matches!(known.outline, Some(Some(_)));
         if !known.bounds.has_size_of(&bounds) || is_worse {
-            return;
+            return false;
         }
-        if known.outline != Some(outline) {
-            log::info!("Surface of the system at {bounds:?}, draws {outline:?}");
+        let is_new = known.outline != Some(outline);
+        if is_new {
+            log::info!("Surface of the system {:?} at {bounds:?}, draws {outline:?}", open.class);
         }
         (known.bounds, known.outline) = (bounds, Some(outline));
+        is_new
     }
 }
 
@@ -190,13 +197,22 @@ fn read_surfaces(shared: &Shared) -> windows::core::Result<()> {
         automation.RawViewWalker()?
     };
     let (mut last_open, mut opened_at) = (Vec::new(), Instant::now());
+    let mut descriptions: HashMap<String, u8> = HashMap::new();
     while let Some(open) = shared.wait_open() {
         for surface in &open {
             // SAFETY: no pointer involved; fails for a window closed meanwhile.
             let element = unsafe { automation.ElementFromHandle(HWND(surface.window as *mut _)) };
             let root = element.map(|element| DrawnElement { walker: walker.clone(), element });
-            let outline = root.ok().and_then(|root| outline(&root, &surface.surface));
-            shared.lock().learn(surface, outline);
+            let root = root.inspect_err(|e| log::debug!("Cannot read {:?}: {e}", surface.class)).ok();
+            let outline = root.as_ref().and_then(|root| outline(root, &surface.surface));
+            let is_new = shared.lock().learn(surface, outline);
+            if let Some(root) = root.filter(|_| is_new) {
+                let described = descriptions.entry(surface.class.clone()).or_default();
+                if *described < MOST_DESCRIPTIONS {
+                    *described += 1;
+                    log::info!("Elements of {:?}:{}", surface.class, root.description());
+                }
+            }
         }
         let windows: Vec<isize> = open.iter().map(|surface| surface.window).collect();
         if windows != last_open {
@@ -213,13 +229,45 @@ struct DrawnElement {
     element: IUIAutomationElement,
 }
 
+impl DrawnElement {
+    /// Never their names, which tell what the user has: apps, notifications.
+    fn description(&self) -> String {
+        let mut description = String::new();
+        let mut left = MOST_DESCRIBED;
+        self.describe(0, &mut left, &mut description);
+        description
+    }
+
+    fn describe(&self, depth: usize, left: &mut usize, description: &mut String) {
+        if *left == 0 {
+            return;
+        }
+        *left -= 1;
+        // SAFETY: no pointer involved; fails for an element gone meanwhile.
+        let class = unsafe { self.element.CurrentClassName() }.unwrap_or_default();
+        let class = String::from_utf16_lossy(&class);
+        let place = self.bounds().map_or_else(
+            || "nowhere".to_owned(),
+            |bounds| format!("{},{} to {},{}", bounds.left, bounds.top, bounds.right, bounds.bottom),
+        );
+        let offscreen = if self.is_offscreen() { ", off screen" } else { "" };
+        description.push_str(&format!(" [{depth}] {class} {place}{offscreen};"));
+        for child in self.children() {
+            child.describe(depth + 1, left, description);
+        }
+    }
+}
+
 impl Element for DrawnElement {
     fn bounds(&self) -> Option<Bounds> {
-        // SAFETY: no pointer involved; both fail for an element gone meanwhile.
-        let (is_offscreen, bounds) =
-            unsafe { (self.element.CurrentIsOffscreen(), self.element.CurrentBoundingRectangle()) };
-        let bounds = to_bounds(&bounds.ok()?);
-        (!is_offscreen.is_ok_and(|is_offscreen| is_offscreen.as_bool()) && !bounds.is_empty()).then_some(bounds)
+        // SAFETY: no pointer involved; fails for an element gone meanwhile.
+        let bounds = to_bounds(&unsafe { self.element.CurrentBoundingRectangle() }.ok()?);
+        (!bounds.is_empty()).then_some(bounds)
+    }
+
+    fn is_offscreen(&self) -> bool {
+        // SAFETY: no pointer involved; fails for an element gone meanwhile.
+        unsafe { self.element.CurrentIsOffscreen() }.is_ok_and(|is_offscreen| is_offscreen.as_bool())
     }
 
     fn children(&self) -> Vec<Self> {

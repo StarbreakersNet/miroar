@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use miroar_protocol::desktop_tuning::DesktopTuning;
 use miroar_protocol::layout::{CursorMask, HostCursor, Layout};
 use miroar_protocol::now_us;
 use miroar_protocol::video::{
@@ -120,6 +121,7 @@ pub struct WindowsVideo {
     cursor_mask: Option<CursorMask>,
     /// Only while the client hides the desktop.
     windows: Option<WindowTracker>,
+    tuning: Option<DesktopTuning>,
     /// When the last image was shown, on the server clock.
     image_shown_at_us: u64,
     compose_delay: ComposeDelay,
@@ -198,6 +200,7 @@ impl WindowsVideo {
             monitor: monitor.0 as isize,
             cursor_mask: None,
             windows: None,
+            tuning: None,
             image_shown_at_us: 0,
             compose_delay: ComposeDelay::default(),
             layout: None,
@@ -232,7 +235,8 @@ impl WindowsVideo {
             self.learn_compose_delay(update);
         }
         let is_settled = now_us().saturating_sub(self.image_shown_at_us) > SETTLE_US;
-        let composed_between = self.compose_delay.composed_between(self.image_shown_at_us);
+        let composed_between =
+            self.compose_delay.composed_between(self.image_shown_at_us, &self.tuning.unwrap_or_default());
         let layout = self.windows.as_ref().and_then(|tracker| {
             let windows = tracker.windows((!is_settled).then_some(composed_between))?;
             let cursor = self.cursor().and_then(|cursor| cursor_in_the_open(cursor, &windows));
@@ -416,15 +420,21 @@ impl VideoStream for WindowsVideo {
         true
     }
 
-    fn hide_desktop(&mut self, is_hidden: bool) {
-        if is_hidden == self.windows.is_some() {
+    fn hide_desktop(&mut self, tuning: Option<DesktopTuning>) {
+        if tuning == self.tuning {
             return;
         }
-        self.windows = None;
-        self.capture.tell_changes(is_hidden);
-        if is_hidden {
-            log::info!("Telling the client where the windows are: it hides the desktop");
-            self.windows = WindowTracker::start(self.monitor, self.format.resolution)
+        self.tuning = tuning;
+        self.capture.tell_changes(tuning.is_some());
+        let Some(tuning) = tuning else {
+            self.windows = None;
+            return;
+        };
+        log::info!("Telling the client where the windows are, as it hides the desktop: {tuning:?}");
+        if let Some(tracker) = &self.windows {
+            tracker.tune(tuning);
+        } else {
+            self.windows = WindowTracker::start(self.monitor, self.format.resolution, tuning)
                 .inspect_err(|error| log::error!("Cannot follow the windows: {error}"))
                 .ok();
         }

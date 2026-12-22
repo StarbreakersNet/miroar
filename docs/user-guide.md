@@ -178,6 +178,7 @@ A game that forces 16:9 on a wider display leaves black bars on its left and rig
 - With **Window outline**, each window of the host gets a shadow and a thin outline.
 - The whole picture comes back by itself while the host shows its lock screen or an administrator prompt.
 - It has no effect in full screen. An app that shares the stream window shows black instead of the desktop.
+- This mode is **experimental**: if the wallpaper still shows at the edge of a window, or if a bit of it is missing, open **Advanced settings of the hidden desktop** in **Settings > Window**. The edge, the rounding and the margin while moving are adjusted there by eye, on the running stream. The host needs version 0.10.4 or later.
 - The host must run Miroar 0.10.0 or later; the button says so with an older one.
 
 ## Commands for other apps
@@ -240,6 +241,7 @@ At the top of the page, a drawing of this client's screen shows where the window
 | **Detailed stats** | Off by default. The statistics panel shows every measure, from host to client, instead of the main ones. |
 | **Automatic crop** | On by default. When a game leaves black bars on the left and right, the window tightens around it, then takes its size back as soon as something shows there (see [Black bars on the sides](#black-bars-on-the-sides)). |
 | **Hide the host's desktop** | Off by default. Only the host's windows, taskbar, menus and notifications show, over what is behind the stream (see [The host's windows without its desktop](#the-hosts-windows-without-its-desktop)). |
+| **Advanced settings of the hidden desktop** | Folded by default. How the host's windows, menus and panels are cut out, applied at once to the running stream; **Defaults** brings the original ones back. |
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
 | **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
 

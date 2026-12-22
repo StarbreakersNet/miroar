@@ -22,6 +22,7 @@ use miroar_client_core::platform::{
 };
 use miroar_client_core::protocol::control::HostUpdate;
 use miroar_client_core::protocol::crop::{Crop, CropRequest};
+use miroar_client_core::protocol::desktop_tuning::DesktopTuning;
 use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
 use miroar_client_core::session::{EndReason, EventHandler, Session, SessionConfig, SessionError, SessionEvent};
 use serde::Serialize;
@@ -332,6 +333,15 @@ fn hide_desktop(app: &AppHandle, is_hidden: bool) {
     }
 }
 
+/// Seen at once in the stream, for the user to adjust it by eye.
+pub fn tune_desktop(app: &AppHandle, tuning: DesktopTuning) {
+    if let Some(session) = current(app)
+        && let Err(error) = session.tune_desktop(tuning)
+    {
+        log::warn!("Cannot tell the host how to cut its windows out: {error}");
+    }
+}
+
 /// The stream window's menu choices become the settings of the next streams.
 fn keep_menu_choices(app: &AppHandle, window: &WindowOptions) {
     let settings = {
@@ -588,6 +598,7 @@ fn connect_to(
         interface: settings.network_interface,
         has_auto_crop: settings.window.has_auto_crop,
         hides_desktop: window.hides_desktop && window.can_hide_desktop(),
+        desktop_tuning: window.desktop_tuning,
     };
 
     let active = app.state::<ActiveSession>();
@@ -643,6 +654,8 @@ fn connect_to(
     };
     *lock(&active.current) = Some(Current { id, session: Arc::new(session), view: view.clone(), info: info.clone() });
     view.allow_hiding_desktop(connected.can_hide_desktop);
+    let tuning = store.lock().settings().window.desktop_tuning;
+    tune_desktop(app, tuning);
     if has_ended.load(Ordering::Acquire) {
         release(app.clone(), id, true);
     }

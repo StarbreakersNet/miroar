@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { useThemeVars } from "naive-ui";
+import HTag from "@/components/c/hTag.vue";
 import HText from "@/components/c/hText.vue";
 
-const { label, help } = defineProps<{
+const { label, tag, help } = defineProps<{
   label: string;
+  /** Beside the label */
+  tag?: string;
   /** Under the label, in smaller text */
   help?: string;
 }>();
@@ -14,7 +17,12 @@ const themeVars = useThemeVars();
 <template>
   <div class="setting-row">
     <div class="setting-row-grid" :class="{ 'setting-row-grid--help': help }">
-      <h-text class="setting-row-label">{{ label }}</h-text>
+      <h-text class="setting-row-label">
+        {{ label }}
+        <h-tag v-if="tag" :bordered="false" class="setting-row-tag" size="small" type="warning">
+          {{ tag }}
+        </h-tag>
+      </h-text>
       <div class="setting-row-control">
         <slot />
       </div>
@@ -56,6 +64,10 @@ const themeVars = useThemeVars();
   grid-row: 1;
   grid-column: 1;
   font-weight: 500;
+}
+
+.setting-row-tag {
+  margin-left: 6px;
 }
 
 .setting-row-control {

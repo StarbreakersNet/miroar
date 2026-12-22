@@ -14,6 +14,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use miroar_protocol::desktop_tuning::DesktopTuning;
 use miroar_protocol::layout::HostWindow;
 use miroar_protocol::now_us;
 use miroar_protocol::video::Resolution;
@@ -49,9 +50,6 @@ const DESKTOP_CLASSES: [&str; 2] = ["Progman", "WorkerW"];
 const SURFACE_CLASS: &str = "Windows.UI.Core.CoreWindow";
 const MENU_CLASS: &str = "#32768";
 const TOOLTIP_CLASS: &str = "tooltips_class32";
-/// What Windows 11 rounds, at 100 %.
-const WINDOW_RADIUS: u32 = 8;
-const TOOLTIP_RADIUS: u32 = 4;
 const DEFAULT_DPI: u32 = 96;
 /// Programs give this opacity to a window that must catch the mouse without being seen: with none at all,
 /// clicks would go through it.
@@ -69,6 +67,7 @@ struct State {
     history: History,
     has_new_frame: bool,
     is_stopped: bool,
+    tuning: DesktopTuning,
 }
 
 #[derive(Default)]
@@ -107,13 +106,19 @@ pub struct WindowTracker {
 
 impl WindowTracker {
     /// `monitor`: the captured display's HMONITOR; `stream`: the size it is sent at.
-    pub fn start(monitor: isize, stream: Resolution) -> std::io::Result<Self> {
+    pub fn start(monitor: isize, stream: Resolution, tuning: DesktopTuning) -> std::io::Result<Self> {
         let shared = Arc::new(Shared::default());
+        shared.lock().tuning = tuning;
         let thread_shared = shared.clone();
         let handle = thread::Builder::new()
             .name("miroar-windows".to_owned())
             .spawn(move || follow(&thread_shared, WindowReader::new(monitor, stream)))?;
         Ok(Self { shared, handle: Some(handle) })
+    }
+
+    /// From the next reading of the windows on.
+    pub fn tune(&self, tuning: DesktopTuning) {
+        self.shared.lock().tuning = tuning;
     }
 
     /// The desktop was just composed: the windows are read now, for the next frame.
@@ -158,6 +163,7 @@ fn follow(shared: &Shared, mut reader: WindowReader) {
         };
         let start = Instant::now();
         if is_due || listed_at.is_none_or(|listed_at| listed_at.elapsed() >= IDLE_INTERVAL) {
+            reader.tuning = shared.lock().tuning;
             reader.list();
             listed_at = Some(start);
             times.record(start.elapsed());
@@ -213,6 +219,7 @@ impl KeptWindow {
 struct WindowReader {
     monitor: isize,
     stream: Resolution,
+    tuning: DesktopTuning,
     /// Windows 11: older versions draw square windows.
     has_rounded_corners: bool,
     is_attached: bool,
@@ -228,6 +235,7 @@ impl WindowReader {
         Self {
             monitor,
             stream,
+            tuning: DesktopTuning::default(),
             has_rounded_corners: false,
             is_attached: false,
             logged_classes: HashSet::new(),
@@ -286,18 +294,18 @@ impl WindowReader {
             if self.logged_classes.insert(class.clone()) {
                 log::info!("Window kept while the desktop is hidden: {class:?} at {bounds:?}, shown as {shown:?}");
             }
-            if let Some(surface) = self.surface(window, &class, bounds) {
-                open.push(OpenSurface { window: window.0 as isize, surface });
+            if let Some(surface) = self.surface(window, &class, bounds, work_area) {
+                open.push(OpenSurface { window: window.0 as isize, class, surface });
                 places.push(kept.len());
             }
             kept.push(KeptWindow { window, frame, shown });
         }
-        self.outline_surfaces(&mut kept, open, &places, &work_area);
+        self.outline_surfaces(&mut kept, open, &places);
         Some((display, kept))
     }
 
     /// `None` for a window that draws all of its bounds.
-    fn surface(&self, window: HWND, class: &str, bounds: Bounds) -> Option<Surface> {
+    fn surface(&self, window: HWND, class: &str, bounds: Bounds, work_area: Bounds) -> Option<Surface> {
         // SAFETY: no pointer involved; a window closed meanwhile is not maximized.
         let is_maximized = unsafe { IsZoomed(window).as_bool() };
         if is_maximized || has_frame(window) || FILLED_CLASSES.contains(&class) {
@@ -305,33 +313,38 @@ impl WindowReader {
         }
         let is_popup = class.starts_with(POPUP_CLASS) || class.contains(POPUP_BRIDGE_CLASS);
         let scale = dpi(window) as f32 / DEFAULT_DPI as f32;
-        (is_popup || surfaces::is_from_the_shell(window)).then_some(Surface { bounds, scale })
+        (is_popup || surfaces::is_from_the_shell(window)).then_some(Surface { bounds, work_area, scale, is_popup })
     }
 
     /// `places`: those of the `open` surfaces among the `kept` windows.
-    fn outline_surfaces(
-        &self,
-        kept: &mut Vec<KeptWindow>,
-        open: Vec<OpenSurface>,
-        places: &[usize],
-        work_area: &Bounds,
-    ) {
-        let covers_display: Vec<bool> = open.iter().map(|open| open.surface.bounds.contains(work_area)).collect();
+    fn outline_surfaces(&self, kept: &mut Vec<KeptWindow>, open: Vec<OpenSurface>, places: &[usize]) {
+        let surfaces: Vec<Surface> = open.iter().map(|open| open.surface).collect();
         let readings = self.surfaces.follow(open);
-        for ((&place, &reading), covers_display) in places.iter().zip(&readings).zip(covers_display).rev() {
+        for ((&place, &reading), surface) in places.iter().zip(&readings).zip(&surfaces).rev() {
             if let Reading::Known(outline) = reading {
-                kept[place].shown = self.outlined(kept[place].window, outline);
-            } else if !is_shown_whole(reading, covers_display, readings.iter().copied()) {
+                kept[place].shown = self.outlined(&kept[place], outline);
+            } else if !is_shown_whole(reading, surface.covers_display(), readings.iter().copied()) {
                 kept.remove(place);
+            } else if !surface.covers_display() {
+                kept[place].shown = self.outlined(&kept[place], surface.content());
             }
         }
     }
 
-    fn outlined(&self, window: HWND, bounds: Bounds) -> DesktopWindow {
-        let dpi = dpi(window);
-        let is_tooltip = (bounds.bottom - bounds.top) as u32 * DEFAULT_DPI < TALLEST_TOOLTIP * dpi;
-        let radius = if is_tooltip { TOOLTIP_RADIUS } else { WINDOW_RADIUS };
-        DesktopWindow { bounds, radius: if self.has_rounded_corners { radius * dpi / DEFAULT_DPI } else { 0 } }
+    fn outlined(&self, window: &KeptWindow, outline: Bounds) -> DesktopWindow {
+        let height = (outline.bottom - outline.top) as u32 * DEFAULT_DPI / dpi(window.window);
+        let radius = if height < TALLEST_TOOLTIP { self.tooltip_radius() } else { self.tuning.panel_radius };
+        let bounds = trimmed(outline, self.tuning.panel_trim.into()).common(&window.shown.bounds);
+        DesktopWindow { bounds, radius: self.scaled_radius(window.window, radius) }
+    }
+
+    /// Windows rounds them half as much as a menu.
+    fn tooltip_radius(&self) -> u8 {
+        self.tuning.panel_radius / 2
+    }
+
+    fn scaled_radius(&self, window: HWND, radius: u8) -> u32 {
+        if self.has_rounded_corners { u32::from(radius) * dpi(window) / DEFAULT_DPI } else { 0 }
     }
 
     /// The display, and what the taskbar leaves of it.
@@ -347,17 +360,24 @@ impl WindowReader {
         let border = attribute::<u32>(window, DWMWA_VISIBLE_FRAME_BORDER_THICKNESS);
         self.has_rounded_corners |= border.is_some();
         let has_frame = has_frame(window);
-        let radius = match class {
-            MENU_CLASS => WINDOW_RADIUS,
-            TOOLTIP_CLASS => TOOLTIP_RADIUS,
-            _ if (has_frame || is_borderless_app(window, class)) && !is_snapped(&bounds, work_area) => WINDOW_RADIUS,
-            _ => 0,
+        let is_rounded = (has_frame || is_borderless_app(window, class)) && !is_snapped(&bounds, work_area);
+        let (radius, trim) = match class {
+            MENU_CLASS => (self.tuning.panel_radius, self.tuning.panel_trim),
+            TOOLTIP_CLASS => (self.tooltip_radius(), self.tuning.panel_trim),
+            _ if is_rounded => (self.tuning.corner_radius, self.tuning.edge_trim),
+            _ if has_frame => (0, self.tuning.edge_trim),
+            _ => return DesktopWindow { bounds, radius: 0 },
         };
-        let radius = if self.has_rounded_corners { radius * dpi(window) / DEFAULT_DPI } else { 0 };
-        let border = if has_frame || radius > 0 { border.map_or(1, |border| border.clamp(1, 4) as i32) } else { 0 };
-        let inside = bounds.inside(border);
-        DesktopWindow { bounds: if inside.is_empty() { bounds } else { inside }, radius }
+        let border = border.map_or(1, |border| border.clamp(1, 4) as i32);
+        let bounds = trimmed(bounds, (border + i32::from(trim)).max(0));
+        DesktopWindow { bounds, radius: self.scaled_radius(window, radius) }
     }
+}
+
+/// Whole if nothing would be left.
+fn trimmed(bounds: Bounds, trim: i32) -> Bounds {
+    let inside = bounds.inside(trim);
+    if inside.is_empty() { bounds } else { inside }
 }
 
 /// Every visible top-level window, from front to back.

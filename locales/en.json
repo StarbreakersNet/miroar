@@ -87,6 +87,23 @@
       "hasAutoCropHelp": "When a game leaves black bars on the left and right, the window tightens around it, then takes its size back as soon as something shows there. The \"Crop\" button of the stream window always works.",
       "hidesDesktop": "Hide the host's desktop",
       "hidesDesktopHelp": "Only the host's windows, taskbar, menus and notifications show: between them, you see what is behind the stream, and clicks go there. No effect in fullscreen.",
+      "desktopTuning": {
+        "title": "Advanced settings of the hidden desktop",
+        "intro": "To adjust by eye how the windows are cut out: each value applies at once to the running stream. The host needs version 0.10.4 or later.",
+        "edgeTrim": "Edge of the windows",
+        "edgeTrimHelp": "Pixels taken off all around, on top of Windows's own border. Raise it if the wallpaper shows at the edge, lower it if a bit of the windows is missing.",
+        "cornerRadius": "Rounding of the windows",
+        "cornerRadiusHelp": "Raise it if the wallpaper shows in the corners. 0 for square corners, without a shadow.",
+        "panelTrim": "Edge of the menus and panels",
+        "panelTrimHelp": "The same for Start, quick settings, notifications, menus and tooltips.",
+        "panelRadius": "Rounding of the menus and panels",
+        "panelRadiusHelp": "Tooltips take half of this value.",
+        "motionMarginUs": "Margin while moving",
+        "motionMarginUsHelp": "Raise it if the desktop leaves a trail when a window moves fast, lower it if the window shrinks too much meanwhile.",
+        "motionShiftUs": "Shift while moving",
+        "motionShiftUsHelp": "Corrects the moment Miroar finds by itself. Raise it if the outline is ahead of the window, lower it if it is behind.",
+        "reset": "Back to the original values"
+      },
       "hasOutline": "Window outline",
       "hasOutlineHelp": "Without a title bar, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel.",
       "minLoader": "Minimum connection animation time",
@@ -269,7 +286,6 @@
       "waiting": "Waiting for the first frames…",
       "stop": "Stop",
       "encoder": "Host encoder",
-      "experimental": "Experimental",
       "limits": {
         "title": "Format lowered:",
         "decoderChroma": "4:2:0 instead of 4:4:4: the client's decoder cannot decode HEVC 4:4:4",
@@ -481,7 +497,8 @@
     "common": {
       "copied": "Copied",
       "copyFailed": "Cannot copy: select the text and copy it manually.",
-      "saved": "Saved"
+      "saved": "Saved",
+      "experimental": "Experimental"
     },
     "logs": {
       "client": "Client",

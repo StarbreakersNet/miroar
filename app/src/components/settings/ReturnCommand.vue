@@ -1,70 +1,73 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { IconCopy } from "@tabler/icons-vue";
-import HButton from "@/components/c/hButton.vue";
 import HCard from "@/components/c/hCard.vue";
-import HIcon from "@/components/c/hIcon.vue";
 import HText from "@/components/c/hText.vue";
-import { useCopy } from "@/composables/useCopy";
+import CopyCommand from "@/components/settings/CopyCommand.vue";
+import ValueList from "@/components/settings/ValueList.vue";
 import { useAppStore } from "@/stores/app";
-import { baskulReturnCommand, DEFAULT_MIROAR_PATH } from "@/utils/baskul";
+import { BASKUL_RETURN_ARGUMENTS } from "@/utils/baskul";
+import { DEFAULT_MIROAR_PATH, locateCommand } from "@/utils/locate";
 
 const appStore = useAppStore();
-const { copy } = useCopy();
 const { t } = useI18n();
 
-const command = computed(() =>
-  baskulReturnCommand(appStore.info?.executable ?? DEFAULT_MIROAR_PATH)
-);
+const path = computed(() => appStore.info?.executable ?? DEFAULT_MIROAR_PATH);
+const host = computed(() => t("settings.actions.back.host"));
+const display = computed(() => t("settings.actions.back.display"));
 
-async function copyCommand() {
-  await copy(command.value);
-}
+const command = computed(() =>
+  locateCommand(path.value, { host: host.value, x: "X", y: "Y", display: display.value })
+);
+const baskulCommand = computed(() => locateCommand(path.value, BASKUL_RETURN_ARGUMENTS));
+
+const values = computed(() => [
+  { name: host.value, text: t("settings.actions.back.values.host") },
+  { name: "X,Y", text: t("settings.actions.back.values.position") },
+  { name: display.value, text: t("settings.actions.back.values.display") },
+  {
+    name: t("settings.actions.back.values.answerName"),
+    text: t("settings.actions.back.values.answer"),
+  },
+]);
 </script>
 
 <template>
   <h-card size="small" :title="t('settings.actions.back.title')">
-    <template #header-extra>
-      <h-button size="small" @click="copyCommand()">
-        <template #icon>
-          <h-icon><icon-copy /></h-icon>
-        </template>
-        {{ t("settings.actions.back.copy") }}
-      </h-button>
-    </template>
-    <p class="help-text return-command-text">{{ t("settings.actions.back.help") }}</p>
-    <code class="return-command-code">{{ command }}</code>
+    <p class="help-text return-command-help">{{ t("settings.actions.back.help") }}</p>
     <h-text v-if="!appStore.info?.executable" class="return-command-warning" type="warning">
       {{ t("settings.actions.back.notInstalled", { path: DEFAULT_MIROAR_PATH }) }}
     </h-text>
-    <p class="help-text return-command-text">
-      {{ t("settings.actions.back.where") }}
-      {{ t("settings.actions.back.version") }}
-    </p>
+    <copy-command :command="command" />
+    <value-list :values="values" />
+    <div class="return-command-example">
+      <strong>{{ t("settings.actions.back.baskul.title") }}</strong>
+      <p class="help-text return-command-help">{{ t("settings.actions.back.baskul.help") }}</p>
+      <copy-command :command="baskulCommand" />
+    </div>
   </h-card>
 </template>
 
 <style lang="scss" scoped>
 @use "@/assets/variables";
 
-.return-command-text {
+.return-command-help {
   margin: 0;
-}
-
-.return-command-code {
-  display: block;
-  padding: 8px 10px;
-  margin: 10px 0;
-  overflow-wrap: anywhere;
-  user-select: text;
-  border: 1px solid var(--mr-border);
-  border-radius: 6px;
 }
 
 .return-command-warning {
   display: block;
-  margin-bottom: 10px;
+  margin-top: 10px;
   font-size: variables.$font-size-help;
+}
+
+.return-command-example {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--mr-border);
+
+  strong {
+    font-weight: 500;
+  }
 }
 </style>

@@ -165,10 +165,21 @@
         "fillForBaskul": "Remplir pour Baskul",
         "baskulNotFound": "Baskul est introuvable sur ce client. Les commandes utilisent {path} : corrigez ce chemin s'il est ailleurs.",
         "back": {
-          "title": "Au retour de l'hôte, avec Baskul",
-          "help": "Quand vous revenez de l'hôte avec le raccourci de Baskul, l'outil qui partage le clavier et la souris, le curseur réapparaît au même point de l'image, dans la fenêtre du flux. Sans cette commande, il reprend sa dernière position sur ce client.",
-          "where": "À coller une seule fois dans Baskul, sur ce client : Réglages, Avancé, \"Point d'arrivée du curseur\".",
-          "version": "Il faut une version de Baskul plus récente que la 0.10.0, sur toutes vos machines.",
+          "title": "Au retour de l'hôte",
+          "help": "Quand vous revenez de l'hôte, le curseur peut réapparaître au même point de l'image, dans la fenêtre du flux, au lieu de sa dernière position sur ce client. C'est votre outil de partage du clavier et de la souris qui le déplace. Miroar lui dit où. N'importe quel outil capable de lancer une commande au retour et d'utiliser sa réponse convient.",
+          "host": "HÔTE",
+          "display": "ÉCRAN",
+          "values": {
+            "host": "Hôte quitté : son nom dans Miroar, ou son nom pour les commandes. Vide : l'hôte regardé.",
+            "position": "Position du curseur sur l'écran quitté, de 0 à 1 depuis le coin haut gauche",
+            "display": "Écran quitté : son numéro, son nom ou son identifiant. Vide : l'écran regardé.",
+            "answerName": "Réponse",
+            "answer": "Une ligne, X,Y ÉCRAN : la position sur l'écran de ce client, de 0 à 1, puis le numéro de cet écran. Si ce point n'est pas visible, il n'y a pas de réponse et le code de sortie vaut 1."
+          },
+          "baskul": {
+            "title": "Exemple : Baskul",
+            "help": "Commande déjà remplie, à coller une seule fois dans Baskul, sur ce client : Réglages, Avancé, \"Point d'arrivée du curseur\". Il faut une version de Baskul plus récente que la 0.10.0, sur toutes vos machines."
+          },
           "notInstalled": "Miroar est ouvert depuis un dossier temporaire : placez-le dans Applications, puis rouvrez-le. La commande utilise {path}.",
           "copy": "Copier"
         },

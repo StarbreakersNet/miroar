@@ -165,10 +165,21 @@
         "fillForBaskul": "Fill in for Baskul",
         "baskulNotFound": "Baskul was not found on this client. The commands use {path}: change this path if it is elsewhere.",
         "back": {
-          "title": "Coming back from the host, with Baskul",
-          "help": "When you come back from the host with the shortcut of Baskul, the tool that shares the keyboard and mouse, the cursor reappears at the same point of the picture, in the stream window. Without this command, it goes back to its last position on this client.",
-          "where": "Paste it once in Baskul, on this client: Settings, Advanced, \"Pointer arrival point\".",
-          "version": "It takes a version of Baskul later than 0.10.0, on all your machines.",
+          "title": "Coming back from the host",
+          "help": "When you come back from the host, the cursor can reappear at the same point of the picture, in the stream window, instead of its last position on this client. Your tool that shares the keyboard and mouse moves it. Miroar tells it where. Any tool that can run a command on the way back and use its answer will do.",
+          "host": "HOST",
+          "display": "DISPLAY",
+          "values": {
+            "host": "Host that was left: its name in Miroar, or its name for the commands. Empty: the watched host.",
+            "position": "Position of the cursor on the display that was left, from 0 to 1 from the top left corner",
+            "display": "Display that was left: its number, its name or its id. Empty: the watched display.",
+            "answerName": "Answer",
+            "answer": "One line, X,Y DISPLAY: the position on this client's display, from 0 to 1, then this display's number. If that point is not visible, there is no answer and the exit code is 1."
+          },
+          "baskul": {
+            "title": "Example: Baskul",
+            "help": "Command already filled in, to paste once in Baskul, on this client: Settings, Advanced, \"Pointer arrival point\". It takes a version of Baskul later than 0.10.0, on all your machines."
+          },
           "notInstalled": "Miroar is running from a temporary folder: move it to Applications, then open it again. The command uses {path}.",
           "copy": "Copy"
         },

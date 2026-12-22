@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Watch a capture box plugged into the client, for a console for example: it joins the hosts on the Hosts page and opens in the same stream window, with its sound. Any box macOS sees as a camera works; choose its format on its tile. No HDR yet, and the box has to be on the client, not on the host
+
 ## [0.8.0] - 2026-12-22
 
 ### Added

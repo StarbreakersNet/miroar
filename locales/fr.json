@@ -47,7 +47,6 @@
       "none": "Aucun boîtier de capture à ajouter. Branchez-en un sur ce client : il apparaît ici.",
       "webcams": "Branchés sur ce client. Les webcams apparaissent aussi.",
       "upTo": "jusqu'à {mode}",
-      "noMode": "aucun format utilisable",
       "mode": "Format",
       "compressed": "compressé",
       "plugAgain": "Rebranchez-le pour le regarder",

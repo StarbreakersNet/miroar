@@ -14,9 +14,7 @@ const { t } = useI18n();
 const addingId = ref<string>();
 
 function bestMode({ modes }: CaptureDevice) {
-  return modes.length > 0
-    ? t("captures.upTo", { mode: captureModeLabel(modes[0]) })
-    : t("captures.noMode");
+  return t("captures.upTo", { mode: captureModeLabel(modes[0]) });
 }
 
 async function addCapture(device: CaptureDevice) {
@@ -37,7 +35,6 @@ async function addCapture(device: CaptureDevice) {
     <finder-row
       v-for="device in capturesStore.found"
       :key="device.id"
-      :can-add="device.modes.length > 0"
       :loading="addingId === device.id"
       :name="device.name"
       :note="bestMode(device)"

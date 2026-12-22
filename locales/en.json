@@ -47,7 +47,6 @@
       "none": "No capture box to add. Plug one into this client and it shows here.",
       "webcams": "Plugged into this client. Webcams show here too.",
       "upTo": "up to {mode}",
-      "noMode": "no usable format",
       "mode": "Format",
       "compressed": "compressed",
       "plugAgain": "Plug it in again to watch it",

@@ -13,6 +13,7 @@ Miroar shows the screen of a **host** (a Windows computer) on a **client** (a Ma
 - [Add the host on the client](#add-the-host-on-the-client)
 - [Pair the client with the host](#pair-the-client-with-the-host)
 - [Watch the host](#watch-the-host)
+- [Watch a capture box](#watch-a-capture-box)
 - [Commands for other apps](#commands-for-other-apps)
 - [Client settings](#client-settings)
 - [Host settings](#host-settings)
@@ -154,6 +155,23 @@ Move the pointer near the top center of the stream: a bar appears over the pictu
 - **More options** (**…**): **Take control of the host** (⌘ ↩), when a command is set, **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
 
 The presentation, the statistics and their detail, the volume and **Always on top** chosen here are kept for the next streams, like the settings. In full screen, macOS's menu bar stays hidden so that it does not cover the bar.
+
+## Watch a capture box
+
+A capture box plugged into the client over USB can be watched like a host, for a console for example. Miroar needs nothing from the maker of the box: any box that macOS sees as a camera works, with the formats the box itself offers.
+
+1. Plug the box into the client. On the **Hosts** page, it shows under **Capture boxes**. Webcams show there too: macOS does not tell them apart.
+2. Click **Add**. The box gets its own tile, next to the hosts.
+3. Choose its format on the tile, if the default one does not suit: 2560 × 1440 at 60 fps when the box offers it uncompressed, otherwise 1920 × 1080 at 60 fps. A format marked **compressed** (MJPEG for example) costs some sharpness and some time: take it only when the box has no other way to send that size.
+4. Click **Watch**. The first time, macOS asks whether Miroar may use the **camera**, then the **microphone**: this is how it names the picture and the sound of the box. Click **Allow**.
+
+The stream window, its menu, its volume and its settings are the same as for a host. Changing the format while you watch opens the box again. The latency shown runs from the picture coming in from the box to the client's screen: the box's own delay, which nothing can measure from the client, comes on top.
+
+- An unplugged box stays on the page, marked **Unplugged**, and is recognized when it comes back, even on another port. To remove it, open its **…** menu.
+- **HDR** is not supported from a box: set the console to SDR.
+- A console may **protect its signal** (HDCP): the box then gets no picture. Turn the protection off on the console if it allows it. Miroar does not work around it.
+- Only one source is watched at a time: a host or a box.
+- The box has to be plugged into the client. The commands below only watch hosts, and those of the **Control** settings do not run for a box.
 
 ## Commands for other apps
 
@@ -331,6 +349,14 @@ The log files are kept one per day:
 - The host's card on the client greys out a display and says **graphics card not supported** when the mouse is over it: that display is connected to a card Miroar cannot encode with. Pick another display, or plug it into the main card.
 - The **Windows lock screen** and administrator prompts (User Account Control) cannot be captured: the picture freezes, then comes back once you are on the desktop again.
 - A game in **exclusive fullscreen** can stop the capture: choose **borderless** (or "windowed fullscreen") in the game's display settings.
+
+### A capture box gives no picture or no sound
+
+- **"… sends no picture"**: check that the source is on and plugged into the box's input, not its output, then try a lower format. A protected signal gives no picture either: see [Watch a capture box](#watch-a-capture-box).
+- **"Miroar has no access to …"**: allow Miroar in System Settings > Privacy & Security > **Camera**. For the sound, the same page has **Microphone**.
+- **"Cannot open … in this format"**: another app may be using the box. Close it, or choose another format.
+- **The box is not listed**: it has to show as a camera in macOS (in QuickTime Player for example). Some boxes only work with their maker's app: Miroar cannot read those.
+- The client's logs list the formats the box announces: copy them when you report a problem with a box.
 
 ### Test without capture
 

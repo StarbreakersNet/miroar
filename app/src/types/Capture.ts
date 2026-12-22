@@ -12,6 +12,7 @@ export interface CaptureDevice {
   id: string;
   name: string;
   model: string;
+  /** The largest and fastest first, never empty */
   modes: CaptureMode[];
 }
 

@@ -13,6 +13,7 @@ Miroar affiche l'écran d'un **hôte** (un ordinateur sous Windows) sur un **cli
 - [Ajouter l'hôte sur le client](#ajouter-lhôte-sur-le-client)
 - [Appairer le client avec l'hôte](#appairer-le-client-avec-lhôte)
 - [Regarder l'hôte](#regarder-lhôte)
+- [Regarder un boîtier de capture](#regarder-un-boîtier-de-capture)
 - [Commandes pour d'autres applications](#commandes-pour-dautres-applications)
 - [Réglages du client](#réglages-du-client)
 - [Réglages de l'hôte](#réglages-de-lhôte)
@@ -154,6 +155,23 @@ Approchez le pointeur du haut de l'image, au centre : un bandeau apparaît par-d
 - **Plus d'options** (**…**) : **Prendre le contrôle de l'hôte** (⌘ ↩), quand une commande est réglée, **Présentation** (**Fenêtre**, **Sans barre de titre**, **Plein écran**, changée sans quitter le flux), **Toujours au premier plan**, qui garde le flux au-dessus des autres fenêtres, **Replacer la fenêtre**, qui la remet là où elle s'est ouverte, et **Statistiques détaillées**, qui fait passer le panneau des statistiques de ses chiffres principaux à toutes les mesures (et l'affiche).
 
 La présentation, les statistiques et leur détail, le volume et **Toujours au premier plan** choisis ici sont gardés pour les flux suivants, comme les réglages. En plein écran, la barre des menus de macOS reste cachée pour ne pas couvrir le bandeau.
+
+## Regarder un boîtier de capture
+
+Un boîtier de capture branché en USB sur le client se regarde comme un hôte, pour une console par exemple. Miroar ne demande rien au fabricant du boîtier : tout boîtier que macOS voit comme une caméra convient, avec les formats qu'il propose lui-même.
+
+1. Branchez le boîtier sur le client. Sur la page **Hôtes**, il apparaît sous **Boîtiers de capture**. Les webcams y apparaissent aussi : macOS ne les distingue pas.
+2. Cliquez sur **Ajouter**. Le boîtier a sa propre carte, à côté des hôtes.
+3. Choisissez son format sur la carte, si celui par défaut ne convient pas : 2560 × 1440 à 60 i/s quand le boîtier le propose sans compression, sinon 1920 × 1080 à 60 i/s. Un format marqué **compressé** (MJPEG par exemple) coûte un peu de netteté et de temps : ne le prenez que si le boîtier n'envoie pas cette taille autrement.
+4. Cliquez sur **Regarder**. La première fois, macOS demande si Miroar peut utiliser l'**appareil photo**, puis le **microphone** : c'est ainsi qu'il nomme l'image et le son du boîtier. Cliquez sur **Autoriser**.
+
+La fenêtre du flux, son menu, son volume et ses réglages sont les mêmes que pour un hôte. Changer de format pendant le visionnage rouvre le boîtier. La latence affichée va de l'arrivée de l'image du boîtier à l'écran du client : le délai propre au boîtier, que rien ne peut mesurer depuis le client, s'y ajoute.
+
+- Un boîtier débranché reste sur la page, marqué **Débranché**, et il est reconnu à son retour, même sur un autre port. Pour le retirer, ouvrez son menu **…**.
+- Le **HDR** d'un boîtier n'est pas pris en charge : réglez la console en SDR.
+- Une console peut **protéger son signal** (HDCP) : le boîtier ne reçoit alors aucune image. Désactivez cette protection sur la console si elle le permet. Miroar ne la contourne pas.
+- Une seule source se regarde à la fois : un hôte ou un boîtier.
+- Le boîtier doit être branché sur le client. Les commandes ci-dessous ne regardent que des hôtes, et celles des réglages **Contrôle** ne se lancent pas pour un boîtier.
 
 ## Commandes pour d'autres applications
 
@@ -331,6 +349,14 @@ Les fichiers de journaux sont gardés, un par jour :
 - La carte de l'hôte sur le client grise un écran et indique **carte graphique non prise en charge** quand la souris passe dessus : cet écran est branché sur une carte avec laquelle Miroar ne sait pas encoder. Choisissez un autre écran, ou branchez-le sur la carte principale.
 - **L'écran de verrouillage de Windows** et les demandes d'administrateur (contrôle de compte d'utilisateur) ne peuvent pas être capturés : l'image se fige, puis revient une fois de retour sur le bureau.
 - Un jeu en **plein écran exclusif** peut arrêter la capture : choisissez **fenêtré sans bordure** (ou "plein écran fenêtré") dans les options d'affichage du jeu.
+
+### Un boîtier de capture ne donne pas d'image ou pas de son
+
+- **"… n'envoie aucune image"** : vérifiez que la source est allumée et branchée sur l'entrée du boîtier, pas sur sa sortie, puis essayez un format plus petit. Un signal protégé ne donne pas d'image non plus : voir [Regarder un boîtier de capture](#regarder-un-boîtier-de-capture).
+- **"Miroar n'a pas accès à …"** : autorisez Miroar dans Réglages Système > Confidentialité et sécurité > **Appareil photo**. Pour le son, la même page a **Microphone**.
+- **"Impossible d'ouvrir … dans ce format"** : une autre app utilise peut-être le boîtier. Fermez-la, ou choisissez un autre format.
+- **Le boîtier n'est pas listé** : macOS doit le voir comme une caméra (dans QuickTime Player par exemple). Certains boîtiers ne marchent qu'avec l'app de leur fabricant : Miroar ne sait pas les lire.
+- Les journaux du client listent les formats que le boîtier annonce : copiez-les quand vous signalez un problème avec un boîtier.
 
 ### Tester sans capture
 

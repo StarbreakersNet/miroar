@@ -286,20 +286,27 @@ struct Sent {
     send_time: Duration,
 }
 
+/// What the client can change while the stream plays.
+pub struct ViewRequests {
+    /// `None` when the client or the host cannot hide the side bars.
+    pub crop: Option<Arc<CropWatch>>,
+    pub is_desktop_hidden: Arc<AtomicBool>,
+}
+
 /// Two threads: encoding of the next frame moves on while the previous one is sent.
 pub fn spawn_video(
     stream: Box<dyn VideoStream>,
     sender: PacketSender,
     parity_percent: u8,
     recovery: Arc<Mutex<RecoveryPlanner>>,
-    crop: Option<Arc<CropWatch>>,
+    requests: ViewRequests,
     on_error: ErrorHandler,
     on_stats: StatsHandler,
 ) -> Vec<Worker> {
     let (outgoing_tx, outgoing_rx) = mpsc::sync_channel(SEND_QUEUE);
     let (sent_tx, sent_rx) = mpsc::channel();
     let encoder = Worker::spawn("miroar-video", move |stop| {
-        let loop_state = EncodeLoop { stream, recovery, crop, on_error, on_stats, outgoing_tx, sent_rx };
+        let loop_state = EncodeLoop { stream, recovery, requests, on_error, on_stats, outgoing_tx, sent_rx };
         loop_state.run(&stop);
     });
     let sending =
@@ -310,7 +317,7 @@ pub fn spawn_video(
 struct EncodeLoop {
     stream: Box<dyn VideoStream>,
     recovery: Arc<Mutex<RecoveryPlanner>>,
-    crop: Option<Arc<CropWatch>>,
+    requests: ViewRequests,
     on_error: ErrorHandler,
     on_stats: StatsHandler,
     outgoing_tx: SyncSender<Outgoing>,
@@ -333,9 +340,10 @@ impl EncodeLoop {
                 let screen_frames = self.stream.take_screen_frames();
                 (self.on_stats)(window.take(now, screen_frames, self.stream.has_gpu_priority()));
             }
-            if let Some(crop) = &self.crop {
+            if let Some(crop) = &self.requests.crop {
                 scan_pace = crop.observe(self.stream.scan_sides(scan_pace), now);
             }
+            self.stream.hide_desktop(self.requests.is_desktop_hidden.load(Ordering::Relaxed));
             let asked = recovery::lock(&self.recovery).next(can_invalidate);
             let frame = match self.stream.next_frame(POLL, asked) {
                 Ok(Some(frame)) => frame,
@@ -346,6 +354,9 @@ impl EncodeLoop {
             window.record_encoded(encode_us, frame.qp);
             let mut data = buffers.pop().unwrap_or_default();
             data.clear();
+            if let Some(layout) = frame.layout {
+                layout.write_to(&mut data);
+            }
             data.extend_from_slice(frame.data);
             let mut planner = recovery::lock(&self.recovery);
             let info = FrameInfo {
@@ -354,6 +365,7 @@ impl EncodeLoop {
                 capture_time_us: frame.capture_time_us,
                 is_keyframe: frame.is_keyframe,
                 is_recovery: frame.is_recovery,
+                has_layout: frame.layout.is_some(),
             };
             planner.sent(asked, frame.is_keyframe, frame.is_recovery);
             drop(planner);
@@ -437,6 +449,7 @@ pub fn spawn_audio(mut stream: Box<dyn AudioStream>, mut sender: PacketSender, o
                 capture_time_us,
                 is_keyframe: false,
                 is_recovery: false,
+                has_layout: false,
             };
             if let Err(error) = sender.send_after_previous(info, &bytes) {
                 log::warn!("Cannot send audio: {error}");
@@ -548,6 +561,7 @@ mod tests {
             capture_time_us: 99,
             is_keyframe: true,
             is_recovery: false,
+            has_layout: false,
         };
         let sent = sender.send(frame, &data, 25).unwrap();
         assert_eq!(sent, 6);
@@ -566,6 +580,7 @@ mod tests {
             capture_time_us: 5,
             is_keyframe: false,
             is_recovery: false,
+            has_layout: false,
         };
         let sent = sender.send(frame, &data, 10).unwrap();
         assert!(sent > 2 * MAX_BATCH_DATAGRAMS);
@@ -577,6 +592,7 @@ mod tests {
             capture_time_us: 6,
             is_keyframe: false,
             is_recovery: false,
+            has_layout: false,
         };
         assert_eq!(sender.send(audio, &[1, 2, 3, 4], 0).unwrap(), 1);
         assert_eq!(receive_frame(&receiver, &cipher, 1), [1, 2, 3, 4]);
@@ -593,6 +609,7 @@ mod tests {
                 capture_time_us: 0,
                 is_keyframe: false,
                 is_recovery: false,
+                has_layout: false,
             };
             sender.send_after_previous(info, &[index as u8; 960]).unwrap();
         }

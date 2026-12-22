@@ -4,10 +4,13 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use windows::Win32::Foundation::GENERIC_ALL;
+use windows::Win32::Foundation::{GENERIC_ALL, HANDLE};
 use windows::Win32::System::StationsAndDesktops::{
-    CloseDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS, OpenInputDesktop, SetThreadDesktop,
+    CloseDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS, GetUserObjectInformationW,
+    OpenInputDesktop, SetThreadDesktop, UOI_NAME,
 };
+
+const USER_DESKTOP: &str = "Default";
 
 static IS_FOLLOWING: AtomicBool = AtomicBool::new(false);
 
@@ -33,4 +36,27 @@ pub fn attach_to_input_desktop() {
     }
     // SAFETY: closing fails harmlessly while the thread uses the desktop, which then stays open.
     let _ = unsafe { CloseDesktop(desktop) };
+}
+
+/// Whether the screen shows the user's own desktop rather than the secure one, whose windows are not listed.
+pub fn is_user_desktop_shown() -> bool {
+    let mut name = [0u16; 32];
+    // SAFETY: no pointer is passed; the handle is closed below.
+    let Ok(desktop) = (unsafe { OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) }) else {
+        return false;
+    };
+    // SAFETY: `name` is writable for the size given, during the call.
+    let read = unsafe {
+        GetUserObjectInformationW(
+            HANDLE(desktop.0),
+            UOI_NAME,
+            Some(name.as_mut_ptr().cast()),
+            size_of_val(&name) as u32,
+            None,
+        )
+    };
+    // SAFETY: opened above, and attached to no thread.
+    let _ = unsafe { CloseDesktop(desktop) };
+    let name = name.split(|unit| *unit == 0).next().unwrap_or_default();
+    read.is_ok() && String::from_utf16_lossy(name).eq_ignore_ascii_case(USER_DESKTOP)
 }

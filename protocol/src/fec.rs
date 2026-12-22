@@ -28,6 +28,7 @@ pub struct FrameInfo {
     pub capture_time_us: u64,
     pub is_keyframe: bool,
     pub is_recovery: bool,
+    pub has_layout: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +115,7 @@ impl FecEncoder {
             kind: frame.kind,
             is_keyframe: frame.is_keyframe,
             is_recovery: frame.is_recovery,
+            has_layout: frame.has_layout,
             frame_index: frame.frame_index,
             frame_len,
             shard_index: 0,
@@ -152,6 +154,8 @@ pub struct CompleteFrame {
     pub is_keyframe: bool,
     /// References none of the frames the client reported lost.
     pub is_recovery: bool,
+    /// `data` starts with a [`Layout`](crate::layout::Layout), before the picture.
+    pub has_layout: bool,
     pub data: Vec<u8>,
     /// Rebuilt thanks to the parity.
     pub was_recovered: bool,
@@ -213,6 +217,7 @@ impl PartialFrame {
             capture_time_us: self.first.capture_time_us,
             is_keyframe: self.first.is_keyframe,
             is_recovery: self.first.is_recovery,
+            has_layout: self.first.has_layout,
             data: self.shards,
             was_recovered,
         }
@@ -364,6 +369,7 @@ mod tests {
             capture_time_us: 10,
             is_keyframe: frame_index == 0,
             is_recovery: false,
+            has_layout: false,
         }
     }
 
@@ -477,13 +483,13 @@ mod tests {
     }
 
     #[test]
-    fn carries_the_recovery_flag() {
-        let info = FrameInfo { is_recovery: true, ..frame(5) };
+    fn carries_the_flags() {
+        let info = FrameInfo { is_recovery: true, has_layout: true, ..frame(5) };
         let mut encoder = FecEncoder::default();
         let encoded = encoder.encode(info, b"recovery", 0).unwrap();
         let mut assembler = FrameAssembler::default();
         let complete = encoded.shards().find_map(|(header, shard)| assembler.push(&header, shard)).unwrap();
-        assert!(complete.is_recovery);
+        assert!(complete.is_recovery && complete.has_layout);
     }
 
     #[test]

@@ -49,6 +49,9 @@ const TOOLTIP_CLASS: &str = "tooltips_class32";
 const WINDOW_RADIUS: u32 = 8;
 const TOOLTIP_RADIUS: u32 = 4;
 const DEFAULT_DPI: u32 = 96;
+/// Programs give this opacity to a window that must catch the mouse without being seen: with none at all,
+/// clicks would go through it.
+const INVISIBLE_ALPHA: u8 = 4;
 
 #[derive(Default)]
 struct State {
@@ -350,7 +353,7 @@ fn is_see_through(window: HWND) -> bool {
     let (mut alpha, mut flags) = (u8::MAX, LWA_ALPHA);
     // SAFETY: both outputs are writable; fails for a window that draws its own transparency.
     let has_alpha = unsafe { GetLayeredWindowAttributes(window, None, Some(&mut alpha), Some(&mut flags)) }.is_ok();
-    style & WS_EX_TRANSPARENT.0 != 0 || (has_alpha && flags.contains(LWA_ALPHA) && alpha == 0)
+    style & WS_EX_TRANSPARENT.0 != 0 || (has_alpha && flags.contains(LWA_ALPHA) && alpha <= INVISIBLE_ALPHA)
 }
 
 fn has_frame(window: HWND) -> bool {

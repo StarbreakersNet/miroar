@@ -578,7 +578,6 @@ impl Picture {
         placement::point_in_image(self.frame(), point.x, point.y)
     }
 
-    /// The picture's place in the content.
     fn frame(&self) -> Rect {
         rect(self.layer.frame())
     }
@@ -862,8 +861,6 @@ fn is_take_shortcut(event: &NSEvent) -> bool {
     RETURN_KEYS.contains(&event.keyCode()) && flags == NSEventModifierFlags::Command
 }
 
-/// Runs `action` on every `name` notification of `window`: the picture follows the window's size and
-/// its display's pixel density, the frame is saved, `is_closed` turns true when the window closes.
 fn observe(window: &NativeWindow, name: &NSNotificationName, action: impl Fn(&NSWindow) + 'static) -> Observer {
     let block = RcBlock::new(move |notification: NonNull<NSNotification>| {
         // SAFETY: AppKit hands a valid notification for the duration of the call.

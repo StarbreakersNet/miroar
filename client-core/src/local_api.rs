@@ -215,7 +215,6 @@ fn read_line(stream: &TcpStream) -> Result<String, String> {
     if line.ends_with('\n') { Ok(line) } else { Err("request too long or cut off".to_owned()) }
 }
 
-/// Sends a command to the running app and waits for its reply.
 pub fn call(path: &Path, request: &Request) -> Result<Reply, CallError> {
     let file = fs::read_to_string(path).map_err(|_| CallError::NotRunning)?;
     let file: ApiFile = serde_json::from_str(&file).map_err(|_| CallError::NotRunning)?;

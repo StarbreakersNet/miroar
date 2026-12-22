@@ -63,7 +63,6 @@ pub fn set_host_action_name(
     Ok(store.hosts())
 }
 
-/// Baskul's executable on this client, wherever it is installed.
 #[tauri::command]
 pub fn find_baskul() -> Option<PathBuf> {
     apps::find_executable(BASKUL_BUNDLE_ID)

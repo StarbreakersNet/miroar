@@ -39,7 +39,6 @@ import { formatFigure } from "@/utils/figure";
 import { bitrateLabel } from "@/utils/videoFormat";
 
 const { collapsed, collapsedWidth } = defineProps<{
-  /** Icons only */
   collapsed: boolean;
   collapsedWidth: number;
 }>();

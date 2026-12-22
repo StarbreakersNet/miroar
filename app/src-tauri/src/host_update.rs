@@ -31,7 +31,6 @@ const GIVE_UP_AFTER: Duration = Duration::from_secs(180);
 const FINAL_ERRORS: [&str; 7] =
     ["versionMismatch", "notPaired", "authFailed", "wrongPin", "pairingLocked", "cancelled", "output"];
 
-/// The host being waited for.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reconnecting {
@@ -99,7 +98,6 @@ fn is_client_ready(app: &AppHandle) -> bool {
     app.try_state::<AppUpdater>().is_some_and(|updater| matches!(updater.updater().state(), UpdateState::Ready { .. }))
 }
 
-/// The state the watched host sent.
 pub fn host_update_changed(app: &AppHandle, session_id: u64, update: &HostUpdate) {
     if let HostUpdateState::Failed { kind } = &update.state {
         log::warn!("The host could not update: {kind}");

@@ -1,7 +1,6 @@
 import type { HostStats } from "@/types/Session";
 import type { VideoFormat } from "@/types/Video";
 
-/** The client watching this host */
 export interface HostSession {
   clientName: string;
   address: string | null;

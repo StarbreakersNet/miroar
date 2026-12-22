@@ -90,7 +90,6 @@ impl StatsView {
         self.fade();
     }
 
-    /// The last second's statistics, in the panel's current form.
     pub fn show(&self, stats: &StreamStats, stream: &StreamFormat, quality: Option<Quality>) {
         let panel = stats_panel(stats, stream, &self.texts);
         let mtm = self.content.mtm();

@@ -449,7 +449,6 @@ const NETWORK_INTERFACES: NetworkInterface[] = [
   { name: "utun3", addresses: ["100.101.102.103"] },
 ];
 
-// Host mode
 const HOST_DEFAULT_SETTINGS: HostSettings = {
   name: "",
   port: DEFAULT_PORT,

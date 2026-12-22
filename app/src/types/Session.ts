@@ -58,7 +58,6 @@ export type EncoderKind = "nvenc" | "amf" | "qsv" | "testPattern";
 
 export interface EncoderInfo {
   kind: EncoderKind;
-  /** Name of the host's GPU, as Windows reports it. */
   gpu: string;
 }
 

@@ -92,7 +92,6 @@ impl ActionEvent {
     }
 }
 
-/// What made the command run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionTrigger {
     Click,
@@ -124,7 +123,6 @@ pub struct Point {
     pub y: f64,
 }
 
-/// The modifier keys held during a click.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Modifiers {
     pub command: bool,
@@ -152,11 +150,9 @@ pub struct ActionContext {
     pub host_alias: String,
     pub host_id: Option<String>,
     pub host_address: IpAddr,
-    /// The host display watched.
     pub display: Option<String>,
 }
 
-/// The variables given to a command.
 pub fn environment(
     event: ActionEvent,
     trigger: ActionTrigger,

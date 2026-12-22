@@ -37,7 +37,6 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
     bytes
 }
 
-/// Encrypts and decrypts a session's datagrams.
 #[derive(Clone)]
 pub struct PacketCipher(Aes256Gcm);
 

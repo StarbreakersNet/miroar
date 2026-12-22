@@ -230,6 +230,7 @@ async function goTo(target: string) {
   - inline code is for simple assignments: `@click="showModal = true"`;
   - no `$router` in the template: navigate from a script function. **`lint`**
 - `v-for` always with a stable `:key`, taken from the data (id, name), not the index. **`lint`** Never a `v-if` on the same element as a `v-for`. **`lint`**
+- No comment in the template of a PR ready for review: the reason goes in the script or the style (see [`AGENTS.md`](../../AGENTS.md)).
 - Displayed text: always `$t("…")`, never hard-coded (see [`AGENTS.md`](../../AGENTS.md)).
 - `v-show` for what is shown and hidden often, `v-if` for the rest: in both cases inside a transition (see below).
 - When a component gets several slots, each has its `<template #name>`, `#default` included.

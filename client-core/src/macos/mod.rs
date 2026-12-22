@@ -87,8 +87,6 @@ pub fn raise_thread_priority() {
     }
 }
 
-/// What this Mac's decoder can do.
-///
 /// Apple chips (M1 and later) decode 10-bit HEVC 4:4:4 (RExt profile) in hardware;
 /// Intel Macs stop at 10-bit 4:2:0. Without a hardware HEVC decoder, software decoding
 /// only keeps up with a modest stream.

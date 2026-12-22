@@ -423,7 +423,6 @@ impl Server {
     }
 }
 
-/// What a session needs to know about its client.
 struct SessionContext<'a> {
     client_name: &'a str,
     peer: Option<SocketAddr>,

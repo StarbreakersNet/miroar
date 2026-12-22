@@ -34,7 +34,6 @@ export function rgbaString([r, g, b]: Rgb, alpha: number) {
   return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`;
 }
 
-/** The same color, made translucent */
 export function withAlpha(color: string, alpha: number) {
   return alpha >= 1 ? color : rgbaString(parseColor(color), alpha);
 }

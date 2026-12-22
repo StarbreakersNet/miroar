@@ -15,7 +15,6 @@ const ratio = computed(() => Math.min(16 / 9, source.value.width / source.value.
 </script>
 
 <template>
-  <!-- A new drawing for each trigger: its rings open once, then rest -->
   <div aria-hidden="true" class="trigger-preview" :class="`trigger-preview--${trigger}`">
     <sunrise-picture :ratio="ratio" />
     <span class="trigger-preview-bar">{{ t("streamWindow.menu.takeControl") }}</span>
@@ -85,6 +84,7 @@ const ratio = computed(() => Math.min(16 / 9, source.value.width / source.value.
   border: 2px solid #fff;
   border-radius: 50%;
   opacity: 0.9;
+  // Plays once: the `:key` on the trigger starts it again
   animation: trigger-ring 0.5s cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
 

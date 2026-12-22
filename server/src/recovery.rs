@@ -63,7 +63,6 @@ impl RecoveryPlanner {
         }
     }
 
-    /// The index of the next frame sent.
     pub fn next_index(&self) -> u32 {
         self.next_index
     }

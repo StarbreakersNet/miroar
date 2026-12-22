@@ -170,7 +170,6 @@ impl LoaderButton {
     }
 }
 
-/// A button and the text on it, sized to fit it.
 struct Button {
     view: Retained<LoaderButton>,
     label: Retained<CATextLayer>,
@@ -437,11 +436,11 @@ impl Loader {
         self.animate(|| self.render());
     }
 
-    /// Fades out over the stream once it plays.
     pub fn is_in_progress(&self) -> bool {
         matches!(self.state.get(), State::Progress(_))
     }
 
+    /// Fades out over the stream once it plays.
     pub fn hide(&self) {
         if self.state.get() == State::Hidden {
             return;
@@ -471,7 +470,6 @@ impl Loader {
         CATransaction::commit();
     }
 
-    /// Follows the window's size.
     pub fn layout(&self, size: CGSize) {
         self.size.set(size);
         CATransaction::begin();
@@ -500,7 +498,6 @@ impl Loader {
         CATransaction::commit();
     }
 
-    /// Colors, texts and marks of the current state, then their places.
     fn render(&self) {
         let (step, is_failed) = match self.state.get() {
             State::Progress(step) => (step, false),
@@ -784,7 +781,6 @@ fn is_animated(layer: &CALayer, key: &NSString) -> bool {
     unsafe { layer.animationForKey(key) }.is_some()
 }
 
-/// Turns clockwise forever.
 fn spin(layer: &CALayer) {
     let key = NSString::from_str("spin");
     if is_animated(layer, &key) {
@@ -802,7 +798,6 @@ fn spin(layer: &CALayer) {
     layer.addAnimation_forKey(&animation, Some(&key));
 }
 
-/// Goes back and forth between `from` and `to` forever.
 fn pulse(layer: &CALayer, key_path: &str, from: f64, to: f64, duration: f64) {
     let key = NSString::from_str(key_path);
     if is_animated(layer, &key) {

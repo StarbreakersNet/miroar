@@ -62,6 +62,9 @@ const minLoaderSeconds = computed({
           </h-radio-button>
         </h-radio-group>
       </setting-row>
+      <setting-row :help="t('settings.hasAutoCropHelp')" :label="t('settings.hasAutoCrop')">
+        <h-switch v-model:value="streamStore.settings.window.hasAutoCrop" />
+      </setting-row>
       <setting-row :help="t('settings.hasOutlineHelp')" :label="t('settings.hasOutline')">
         <h-switch v-model:value="streamStore.settings.window.hasOutline" />
       </setting-row>

@@ -123,6 +123,9 @@ export const useSessionStore = defineStore("session", () => {
         alwaysOnTop: t("streamWindow.menu.alwaysOnTop"),
         resetPosition: t("streamWindow.menu.resetPosition"),
         detailedStats: t("streamWindow.menu.detailedStats"),
+        crop: t("streamWindow.menu.crop"),
+        uncrop: t("streamWindow.menu.uncrop"),
+        autoCrop: t("settings.hasAutoCrop"),
         takeControl: t("streamWindow.menu.takeControl"),
         takeControlLong: t("settings.actions.title"),
         actionFailed: t("streamWindow.menu.actionFailed", { code: "{code}" }),
@@ -170,6 +173,7 @@ export const useSessionStore = defineStore("session", () => {
         peak: t("streamWindow.stats.peak", { nits: "{nits}", capture: "{capture}" }),
         hostHdr: t("streamWindow.stats.hostHdr", { nits: "{nits}", capture: "{capture}" }),
         hostSdr: t("streamWindow.stats.hostSdr"),
+        cropped: t("streamWindow.stats.cropped", { size: "{size}" }),
       },
     };
   }

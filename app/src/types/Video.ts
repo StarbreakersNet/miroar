@@ -45,6 +45,7 @@ export interface WindowOptions {
   /** 0 to 100 */
   volume: number;
   isMuted: boolean;
+  hasAutoCrop: boolean;
   hasOutline: boolean;
   /** Shortest time the connection progress stays shown */
   minLoaderMs: number;

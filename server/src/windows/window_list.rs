@@ -294,18 +294,18 @@ impl WindowReader {
             if self.logged_classes.insert(class.clone()) {
                 log::info!("Window kept while the desktop is hidden: {class:?} at {bounds:?}, shown as {shown:?}");
             }
-            if let Some(surface) = self.surface(window, &class, bounds) {
-                open.push(OpenSurface { window: window.0 as isize, surface });
+            if let Some(surface) = self.surface(window, &class, bounds, work_area) {
+                open.push(OpenSurface { window: window.0 as isize, class, surface });
                 places.push(kept.len());
             }
             kept.push(KeptWindow { window, frame, shown });
         }
-        self.outline_surfaces(&mut kept, open, &places, &work_area);
+        self.outline_surfaces(&mut kept, open, &places);
         Some((display, kept))
     }
 
     /// `None` for a window that draws all of its bounds.
-    fn surface(&self, window: HWND, class: &str, bounds: Bounds) -> Option<Surface> {
+    fn surface(&self, window: HWND, class: &str, bounds: Bounds, work_area: Bounds) -> Option<Surface> {
         // SAFETY: no pointer involved; a window closed meanwhile is not maximized.
         let is_maximized = unsafe { IsZoomed(window).as_bool() };
         if is_maximized || has_frame(window) || FILLED_CLASSES.contains(&class) {
@@ -313,24 +313,20 @@ impl WindowReader {
         }
         let is_popup = class.starts_with(POPUP_CLASS) || class.contains(POPUP_BRIDGE_CLASS);
         let scale = dpi(window) as f32 / DEFAULT_DPI as f32;
-        (is_popup || surfaces::is_from_the_shell(window)).then_some(Surface { bounds, scale })
+        (is_popup || surfaces::is_from_the_shell(window)).then_some(Surface { bounds, work_area, scale, is_popup })
     }
 
     /// `places`: those of the `open` surfaces among the `kept` windows.
-    fn outline_surfaces(
-        &self,
-        kept: &mut Vec<KeptWindow>,
-        open: Vec<OpenSurface>,
-        places: &[usize],
-        work_area: &Bounds,
-    ) {
-        let covers_display: Vec<bool> = open.iter().map(|open| open.surface.bounds.contains(work_area)).collect();
+    fn outline_surfaces(&self, kept: &mut Vec<KeptWindow>, open: Vec<OpenSurface>, places: &[usize]) {
+        let surfaces: Vec<Surface> = open.iter().map(|open| open.surface).collect();
         let readings = self.surfaces.follow(open);
-        for ((&place, &reading), covers_display) in places.iter().zip(&readings).zip(covers_display).rev() {
+        for ((&place, &reading), surface) in places.iter().zip(&readings).zip(&surfaces).rev() {
             if let Reading::Known(outline) = reading {
                 kept[place].shown = self.outlined(&kept[place], outline);
-            } else if !is_shown_whole(reading, covers_display, readings.iter().copied()) {
+            } else if !is_shown_whole(reading, surface.covers_display(), readings.iter().copied()) {
                 kept.remove(place);
+            } else if !surface.covers_display() {
+                kept[place].shown = self.outlined(&kept[place], surface.content());
             }
         }
     }

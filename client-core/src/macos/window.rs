@@ -115,15 +115,15 @@ define_class!(
     unsafe impl NSObjectProtocol for NativeWindow {}
 
     unsafe impl NSWindowDelegate for NativeWindow {
-        /// Fullscreen, the system's menu bar would slide over the stream's menu.
+        /// Fullscreen, the system's menu bar would slide over the stream's menu. AppKit proposes to hide it
+        /// until the pointer comes near: with both, it raises an exception and never leaves fullscreen.
         #[unsafe(method(window:willUseFullScreenPresentationOptions:))]
         fn full_screen_options(
             &self,
             _window: &NSWindow,
-            proposed: NSApplicationPresentationOptions,
+            _proposed: NSApplicationPresentationOptions,
         ) -> NSApplicationPresentationOptions {
-            proposed
-                | NSApplicationPresentationOptions::FullScreen
+            NSApplicationPresentationOptions::FullScreen
                 | NSApplicationPresentationOptions::HideDock
                 | NSApplicationPresentationOptions::HideMenuBar
         }

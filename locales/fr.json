@@ -166,7 +166,7 @@
         "baskulNotFound": "Baskul est introuvable sur ce client. Les commandes utilisent {path} : corrigez ce chemin s'il est ailleurs.",
         "back": {
           "title": "Au retour de l'hôte",
-          "help": "Quand vous revenez de l'hôte, le curseur peut réapparaître au même point de l'image, dans la fenêtre du flux, au lieu de sa dernière position sur ce client. C'est votre outil de partage du clavier et de la souris qui le déplace. Miroar lui dit où. N'importe quel outil capable de lancer une commande au retour et d'utiliser sa réponse convient.",
+          "help": "Une commande à donner à votre outil de partage du clavier et de la souris, pour que le curseur réapparaisse au même point de l'image quand vous revenez de l'hôte.",
           "host": "HÔTE",
           "display": "ÉCRAN",
           "values": {
@@ -176,9 +176,13 @@
             "answerName": "Réponse",
             "answer": "Une ligne, X,Y ÉCRAN : la position sur l'écran de ce client, de 0 à 1, puis le numéro de cet écran. Si ce point n'est pas visible, il n'y a pas de réponse et le code de sortie vaut 1."
           },
+          "generic": {
+            "title": "Avec un autre outil",
+            "help": "N'importe quel outil convient, s'il sait lancer une commande au retour et placer le curseur au point répondu. Remplacez les mots en majuscules par ce qu'il connaît de l'endroit quitté."
+          },
           "baskul": {
             "title": "Exemple : Baskul",
-            "help": "Commande déjà remplie, à coller une seule fois dans Baskul, sur ce client : Réglages, Avancé, \"Point d'arrivée du curseur\". Il faut une version de Baskul plus récente que la 0.10.0, sur toutes vos machines."
+            "help": "À coller une seule fois dans Baskul, sur ce client : Réglages, Avancé, \"Point d'arrivée du curseur\". Il faut une version de Baskul plus récente que la 0.10.0, sur toutes vos machines."
           },
           "notInstalled": "Miroar est ouvert depuis un dossier temporaire : placez-le dans Applications, puis rouvrez-le. La commande utilise {path}.",
           "copy": "Copier"

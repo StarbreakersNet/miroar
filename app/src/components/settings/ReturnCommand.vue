@@ -2,6 +2,8 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import HCard from "@/components/c/hCard.vue";
+import HCollapse from "@/components/c/hCollapse.vue";
+import HCollapseItem from "@/components/c/hCollapseItem.vue";
 import HText from "@/components/c/hText.vue";
 import CopyCommand from "@/components/settings/CopyCommand.vue";
 import ValueList from "@/components/settings/ValueList.vue";
@@ -38,13 +40,18 @@ const values = computed(() => [
     <h-text v-if="!appStore.info?.executable" class="return-command-warning" type="warning">
       {{ t("settings.actions.back.notInstalled", { path: DEFAULT_MIROAR_PATH }) }}
     </h-text>
-    <copy-command :command="command" />
-    <value-list :values="values" />
     <div class="return-command-example">
       <strong>{{ t("settings.actions.back.baskul.title") }}</strong>
       <p class="help-text return-command-help">{{ t("settings.actions.back.baskul.help") }}</p>
       <copy-command :command="baskulCommand" />
     </div>
+    <h-collapse class="return-command-generic">
+      <h-collapse-item name="generic" :title="t('settings.actions.back.generic.title')">
+        <p class="help-text return-command-help">{{ t("settings.actions.back.generic.help") }}</p>
+        <copy-command :command="command" />
+        <value-list :values="values" />
+      </h-collapse-item>
+    </h-collapse>
   </h-card>
 </template>
 
@@ -62,12 +69,14 @@ const values = computed(() => [
 }
 
 .return-command-example {
-  padding-top: 14px;
-  margin-top: 14px;
-  border-top: 1px solid var(--mr-border);
+  margin-top: 12px;
 
   strong {
     font-weight: 500;
   }
+}
+
+.return-command-generic {
+  margin-top: 14px;
 }
 </style>

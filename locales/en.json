@@ -166,7 +166,7 @@
         "baskulNotFound": "Baskul was not found on this client. The commands use {path}: change this path if it is elsewhere.",
         "back": {
           "title": "Coming back from the host",
-          "help": "When you come back from the host, the cursor can reappear at the same point of the picture, in the stream window, instead of its last position on this client. Your tool that shares the keyboard and mouse moves it. Miroar tells it where. Any tool that can run a command on the way back and use its answer will do.",
+          "help": "A command to give to your tool that shares the keyboard and mouse, so that the cursor reappears at the same point of the picture when you come back from the host.",
           "host": "HOST",
           "display": "DISPLAY",
           "values": {
@@ -176,9 +176,13 @@
             "answerName": "Answer",
             "answer": "One line, X,Y DISPLAY: the position on this client's display, from 0 to 1, then this display's number. If that point is not visible, there is no answer and the exit code is 1."
           },
+          "generic": {
+            "title": "With another tool",
+            "help": "Any tool will do, if it can run a command on the way back and place the cursor at the point answered. Replace the words in capitals with what it knows of the place that was left."
+          },
           "baskul": {
             "title": "Example: Baskul",
-            "help": "Command already filled in, to paste once in Baskul, on this client: Settings, Advanced, \"Pointer arrival point\". It takes a version of Baskul later than 0.10.0, on all your machines."
+            "help": "Paste it once in Baskul, on this client: Settings, Advanced, \"Pointer arrival point\". It takes a version of Baskul later than 0.10.0, on all your machines."
           },
           "notInstalled": "Miroar is running from a temporary folder: move it to Applications, then open it again. The command uses {path}.",
           "copy": "Copy"

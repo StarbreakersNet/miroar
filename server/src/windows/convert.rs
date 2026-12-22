@@ -2,18 +2,12 @@
 //! reduced to the stream's resolution when it is smaller than the desktop's: into NVENC's planes
 //! texture, or into a texture of a video format for the other encoders.
 
-use std::mem;
-
-use windows::Win32::Graphics::Direct3D::Fxc::{
-    D3DCOMPILE_ENABLE_STRICTNESS, D3DCOMPILE_OPTIMIZATION_LEVEL3, D3DCompile,
-};
-use windows::Win32::Graphics::Direct3D::ID3DBlob;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BIND_UNORDERED_ACCESS,
-    D3D11_BUFFER_DESC, D3D11_SUBRESOURCE_DATA, D3D11_TEX2D_UAV1, D3D11_TEXTURE2D_DESC, D3D11_UAV_DIMENSION_TEXTURE2D,
-    D3D11_UNORDERED_ACCESS_VIEW_DESC1, D3D11_UNORDERED_ACCESS_VIEW_DESC1_0, D3D11_USAGE_DEFAULT, D3D11_USAGE_IMMUTABLE,
-    ID3D11Buffer, ID3D11ComputeShader, ID3D11Device, ID3D11Device3, ID3D11DeviceContext, ID3D11ShaderResourceView,
-    ID3D11Texture2D, ID3D11UnorderedAccessView,
+    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BIND_UNORDERED_ACCESS, D3D11_SUBRESOURCE_DATA,
+    D3D11_TEX2D_UAV1, D3D11_TEXTURE2D_DESC, D3D11_UAV_DIMENSION_TEXTURE2D, D3D11_UNORDERED_ACCESS_VIEW_DESC1,
+    D3D11_UNORDERED_ACCESS_VIEW_DESC1_0, D3D11_USAGE_DEFAULT, D3D11_USAGE_IMMUTABLE, ID3D11Buffer, ID3D11ComputeShader,
+    ID3D11Device, ID3D11Device3, ID3D11DeviceContext, ID3D11ShaderResourceView, ID3D11Texture2D,
+    ID3D11UnorderedAccessView,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_AYUV, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_NV12, DXGI_FORMAT_P010, DXGI_FORMAT_R8_UINT,
@@ -26,9 +20,10 @@ use super::capture::Pointer;
 use super::color::{Coefficients, Colorimetry, PlaneLayout, VideoSurface};
 use super::cursor::{BlendMode, CursorImage};
 use super::d3d::capture_error;
+use super::shader::{self, empty};
 use crate::media::MediaError;
 
-const SHADER: &str = include_str!("convert.hlsl");
+const SHADER: shader::Source = shader::Source { file: s!("convert.hlsl"), code: include_str!("convert.hlsl") };
 /// The shader's `numthreads`.
 const GROUP_SIZE: u32 = 16;
 
@@ -65,8 +60,6 @@ struct Constants {
     /// Desktop pixels per stream pixel, horizontally and vertically (1 when not reduced).
     source_scale: [f32; 2],
 }
-
-const _: () = assert!(mem::size_of::<Constants>().is_multiple_of(16));
 
 struct Cursor {
     view: ID3D11ShaderResourceView,
@@ -169,8 +162,8 @@ impl Converter {
         Ok(Self {
             device: device.clone(),
             context: context.clone(),
-            shader: compile(device, entry)?,
-            constants: constant_buffer(device)?,
+            shader: shader::compile(device, &SHADER, entry)?,
+            constants: shader::constant_buffer::<Constants>(device)?,
             output,
             cursor: None,
             layout,
@@ -276,58 +269,6 @@ fn constants(source: (u32, u32), layout: PlaneLayout, coefficients: Coefficients
         source_scale: [source.0 as f32 / layout.width as f32, source.1 as f32 / layout.height as f32],
         ..Default::default()
     }
-}
-
-fn empty(call: &str) -> MediaError {
-    MediaError::Capture(format!("{call}: no object returned"))
-}
-
-fn compile(device: &ID3D11Device, entry: PCSTR) -> Result<ID3D11ComputeShader, MediaError> {
-    let (mut code, mut errors): (Option<ID3DBlob>, Option<ID3DBlob>) = (None, None);
-    // SAFETY: `SHADER` is read during the call; the output blobs live after it.
-    let compiled = unsafe {
-        D3DCompile(
-            SHADER.as_ptr().cast(),
-            SHADER.len(),
-            s!("convert.hlsl"),
-            None,
-            None,
-            entry,
-            s!("cs_5_0"),
-            D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_ENABLE_STRICTNESS,
-            0,
-            &mut code,
-            Some(&mut errors),
-        )
-    };
-    if let Err(error) = compiled {
-        let detail = errors.as_ref().map(blob_bytes).map(String::from_utf8_lossy).unwrap_or_default();
-        return Err(MediaError::Capture(format!("convert.hlsl compilation: {error} {detail}")));
-    }
-    let code = code.ok_or_else(|| empty("D3DCompile"))?;
-    let mut shader = None;
-    // SAFETY: `code` is the cs_5_0 binary D3DCompile just produced.
-    unsafe { device.CreateComputeShader(blob_bytes(&code), None, Some(&mut shader)) }
-        .map_err(capture_error("CreateComputeShader"))?;
-    shader.ok_or_else(|| empty("CreateComputeShader"))
-}
-
-fn blob_bytes(blob: &ID3DBlob) -> &[u8] {
-    // SAFETY: a blob keeps `GetBufferSize` bytes at `GetBufferPointer` while it lives.
-    unsafe { std::slice::from_raw_parts(blob.GetBufferPointer().cast(), blob.GetBufferSize()) }
-}
-
-fn constant_buffer(device: &ID3D11Device) -> Result<ID3D11Buffer, MediaError> {
-    let desc = D3D11_BUFFER_DESC {
-        ByteWidth: mem::size_of::<Constants>() as u32,
-        Usage: D3D11_USAGE_DEFAULT,
-        BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
-        ..Default::default()
-    };
-    let mut buffer = None;
-    // SAFETY: `desc` describes a constant buffer whose size is a multiple of 16.
-    unsafe { device.CreateBuffer(&desc, None, Some(&mut buffer)) }.map_err(capture_error("CreateBuffer"))?;
-    buffer.ok_or_else(|| empty("CreateBuffer"))
 }
 
 fn planes_texture(device: &ID3D11Device, layout: PlaneLayout) -> Result<ID3D11Texture2D, MediaError> {

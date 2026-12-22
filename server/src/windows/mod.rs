@@ -30,6 +30,7 @@ mod nvenc_sys;
 pub mod priority;
 mod qpc;
 mod qsv;
+mod shader;
 mod video;
 #[allow(
     clippy::all,

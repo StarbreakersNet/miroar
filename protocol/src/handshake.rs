@@ -236,11 +236,16 @@ fn pair_server<S: Read + Write>(
     let (exchange, message) = pairing::start_server(&pin);
     channel.send(&ServerMessage::PairChallenge { spake: message })?;
     let Ok(key) = exchange.finish(&spake) else {
+        // Before the answer: the client may try again as soon as it has it
+        drop(attempt);
         return Err(refuse(channel, ErrorKind::WrongPin));
     };
     match channel.recv::<ClientMessage>()? {
         ClientMessage::PairConfirm { proof } if key.verify(CLIENT_ROLE, &proof) => attempt.succeed(),
-        _ => return Err(refuse(channel, ErrorKind::WrongPin)),
+        _ => {
+            drop(attempt);
+            return Err(refuse(channel, ErrorKind::WrongPin));
+        }
     }
     let secret: Key = crypto::random_bytes();
     store.save(client, secret);

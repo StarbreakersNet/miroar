@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- With Baskul, the cursor arrives on the host at the very point you click in the picture, on the display you watch. In Settings > Control, click "Fill in for Baskul" again to get it: commands already filled in are not changed. It takes a version of Baskul newer than 0.9.2 on all your machines
+- With Baskul, the cursor arrives on the host at the very point you click in the picture, on the display you watch. In Settings > Control, click "Fill in for Baskul" again to get it: commands already filled in are not changed. It takes Baskul 0.10.0 or later on all your machines
 
 ### Changed
 

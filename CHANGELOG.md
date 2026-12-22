@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-22
+
+### Fixed
+
+- With the host's desktop hidden, no strip of its wallpaper shows around the windows anymore, nor in their rounded corners. The host needs this version
+- With the host's desktop hidden, the outline of a window follows it closely while it is dragged. The host needs this version
+
 ## [0.10.0] - 2026-12-22
 
 ### Added

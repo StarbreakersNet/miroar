@@ -15,21 +15,26 @@ const STEP_US: u64 = 500;
 /// Up to a whole frame of a 60 Hz display.
 const CANDIDATES: usize = 35;
 const LONGEST_US: u64 = STEP_US * (CANDIDATES as u64 - 1);
-const DEFAULT_US: u64 = 1000;
+/// Until the delay is learnt: a frame of a 100 Hz display.
+const UNLEARNT_US: u64 = 10_000;
+/// Windows does not start at the same moment of every frame.
+const ACCURACY_US: u64 = 1500;
 const KEPT_SAMPLES: usize = 48;
 const NEEDED_SAMPLES: usize = 24;
 /// In stream pixels: a slower window says nothing.
 const LEAST_MOVE: i32 = 3;
-/// In stream pixels, on average: how steady the distance is with the right delay, and how much less it is
-/// with the worst one. Something else changing in the image, such as a video, fails the first.
-const STEADY: f32 = 1.5;
+/// In stream pixels, on average: how much less steady the distance is with the worst delay than with the
+/// right one.
 const LEAST_CONTRAST: f32 = 1.5;
+/// And by how many times. Something else changing in the image, such as a video, blurs them all.
+const LEAST_RATIO: f32 = 3.0;
 
 type Distances = [f32; CANDIDATES];
 
 #[derive(Debug)]
 pub struct ComposeDelay {
-    delay_us: u64,
+    /// `None` until learnt.
+    delay_us: Option<u64>,
     samples: VecDeque<Distances>,
     /// The size of the window they are about: another one may have another shadow.
     window: (u16, u16),
@@ -37,14 +42,18 @@ pub struct ComposeDelay {
 
 impl Default for ComposeDelay {
     fn default() -> Self {
-        Self { delay_us: DEFAULT_US, samples: VecDeque::with_capacity(KEPT_SAMPLES), window: (0, 0) }
+        Self { delay_us: None, samples: VecDeque::with_capacity(KEPT_SAMPLES), window: (0, 0) }
     }
 }
 
 impl ComposeDelay {
-    /// When the windows of an image shown at `shown_at_us` were read.
-    pub fn composed_at(&self, shown_at_us: u64) -> u64 {
-        shown_at_us.saturating_sub(self.delay_us)
+    /// Between which moments the windows of an image shown at `shown_at_us` were read.
+    pub fn composed_between(&self, shown_at_us: u64) -> (u64, u64) {
+        let (longest, shortest) = match self.delay_us {
+            Some(delay_us) => (delay_us + ACCURACY_US, delay_us.saturating_sub(ACCURACY_US)),
+            None => (UNLEARNT_US, 0),
+        };
+        (shown_at_us.saturating_sub(longest), shown_at_us.saturating_sub(shortest))
     }
 
     /// `changed`: everything that is new in the image shown at `shown_at_us`; `width`: the image's.
@@ -92,13 +101,13 @@ impl ComposeDelay {
         let (best, least) = spreads.iter().copied().enumerate().min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or_default();
         let most = spreads.iter().copied().fold(0.0, f32::max);
         let delay_us = best as u64 * STEP_US;
-        if least > STEADY || most - least < LEAST_CONTRAST || delay_us == self.delay_us {
+        if most < least * LEAST_RATIO || most - least < LEAST_CONTRAST || self.delay_us == Some(delay_us) {
             return;
         }
-        if delay_us.abs_diff(self.delay_us) > STEP_US {
+        if self.delay_us.is_none_or(|known| delay_us.abs_diff(known) > STEP_US) {
             log::info!("Windows are read {:.1} ms before their image is shown", delay_us as f64 / 1000.0);
         }
-        self.delay_us = delay_us;
+        self.delay_us = Some(delay_us);
     }
 }
 
@@ -172,7 +181,7 @@ mod tests {
     #[test]
     fn a_dragged_window_tells_the_delay() {
         for true_delay_us in [500, 3000, 6000, 12_000] {
-            let found = drag(hand, true_delay_us, with_shadow).delay_us;
+            let found = drag(hand, true_delay_us, with_shadow).delay_us.unwrap();
             assert!(found.abs_diff(true_delay_us) <= 1000, "{found} instead of {true_delay_us}");
         }
     }
@@ -180,14 +189,16 @@ mod tests {
     #[test]
     fn nothing_is_learnt_from_what_says_nothing() {
         let whole = |_, _| Area { x: 1, y: 0, width: WIDTH as u16 - 2, height: 1080 };
-        assert_eq!(drag(hand, 6000, whole).delay_us, DEFAULT_US);
-        assert_eq!(drag(|_| 1500, 6000, with_shadow).delay_us, DEFAULT_US);
-        assert_eq!(drag(|time_us| (time_us / 1000) as i32, 6000, with_shadow).delay_us, DEFAULT_US);
+        assert_eq!(drag(hand, 6000, whole).delay_us, None);
+        assert_eq!(drag(|_| 1500, 6000, with_shadow).delay_us, None);
+        assert_eq!(drag(|time_us| (time_us / 1000) as i32, 6000, with_shadow).delay_us, None);
     }
 
     #[test]
     fn the_images_time_gives_the_windows() {
-        let delay = ComposeDelay::default();
-        assert_eq!((delay.composed_at(5000), delay.composed_at(10)), (5000 - DEFAULT_US, 0));
+        let mut delay = ComposeDelay::default();
+        assert_eq!((delay.composed_between(50_000), delay.composed_between(10)), ((40_000, 50_000), (0, 10)));
+        delay.delay_us = Some(6000);
+        assert_eq!(delay.composed_between(50_000), (42_500, 45_500));
     }
 }

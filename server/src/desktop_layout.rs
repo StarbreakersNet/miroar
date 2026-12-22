@@ -36,7 +36,7 @@ impl Bounds {
         }
     }
 
-    /// Without the border Windows draws over the desktop, which shows through it.
+    /// Without a border this wide.
     pub fn inside(&self, border: i32) -> Self {
         Self {
             left: self.left + border,
@@ -60,14 +60,22 @@ impl Bounds {
         self.right - self.left == other.right - other.left && self.bottom - self.top == other.bottom - other.top
     }
 
-    pub fn intersects(&self, other: &Self) -> bool {
-        let shared = Self {
+    /// The part in both, empty if there is none.
+    pub fn common(&self, other: &Self) -> Self {
+        Self {
             left: self.left.max(other.left),
             top: self.top.max(other.top),
             right: self.right.min(other.right),
             bottom: self.bottom.min(other.bottom),
-        };
-        !shared.is_empty()
+        }
+    }
+
+    pub fn intersects(&self, other: &Self) -> bool {
+        !self.common(other).is_empty()
+    }
+
+    pub fn contains(&self, other: &Self) -> bool {
+        self.common(other) == *other
     }
 }
 
@@ -170,6 +178,21 @@ impl History {
         earlier.or_else(|| self.places.front())?.1.as_deref()
     }
 
+    /// What the windows kept covering between the two moments: wherever an image caught a moving one, none of
+    /// the desktop shows along its edges.
+    pub fn covered(&self, from_us: u64, to_us: u64) -> Option<Vec<HostWindow>> {
+        let mut covered = self.at(to_us)?.to_vec();
+        let between = self.places.iter().filter(|(at_us, _)| (from_us..=to_us).contains(at_us));
+        let places = between.filter_map(|(_, windows)| windows.as_deref()).chain(self.at(from_us));
+        // With another number of windows, they are no longer in the same places in the list.
+        for windows in places.filter(|windows| windows.len() == self.at(to_us).map_or(0, <[_]>::len)) {
+            for (kept, other) in covered.iter_mut().zip(windows) {
+                kept.area = common_area(&kept.area, &other.area).unwrap_or(kept.area);
+            }
+        }
+        Some(covered)
+    }
+
     /// Whether [`Self::at`] knows where the windows were at `time_us`.
     pub fn reaches(&self, time_us: u64) -> bool {
         self.places.front().is_some_and(|(at_us, _)| *at_us <= time_us)
@@ -178,6 +201,13 @@ impl History {
     pub fn latest(&self) -> Option<&[HostWindow]> {
         self.places.back()?.1.as_deref()
     }
+}
+
+fn common_area(one: &Area, other: &Area) -> Option<Area> {
+    let (x, y) = (one.x.max(other.x), one.y.max(other.y));
+    let width = u16::try_from(one.right().min(other.right()) - i32::from(x)).ok()?;
+    let height = u16::try_from(one.bottom().min(other.bottom()) - i32::from(y)).ok()?;
+    (width > 0 && height > 0).then_some(Area { x, y, width, height })
 }
 
 #[cfg(test)]
@@ -211,6 +241,24 @@ mod tests {
         assert_eq!(shown.inside(2), window(102, 2, 498, 298).bounds);
         assert_eq!(shown.around(&frame), frame);
         assert!(!shown.has_size_of(&frame) && shown.has_size_of(&window(0, 50, 400, 350).bounds));
+    }
+
+    #[test]
+    fn a_moving_window_keeps_what_it_covered_all_along() {
+        let still = HostWindow { area: area(2000, 0, 500, 500), radius: 8 };
+        let moving = |x, y| vec![HostWindow { area: area(x, y, 800, 600), radius: 8 }, still];
+        let mut history = History::default();
+        history.record(1000, Some(moving(100, 50)));
+        history.record(2000, Some(moving(110, 45)));
+        history.record(3000, Some(moving(130, 40)));
+        history.record(4000, Some(moving(160, 40)));
+        let covered = |from_us, to_us| history.covered(from_us, to_us).unwrap();
+        assert_eq!(covered(1500, 3500)[0].area, area(130, 50, 770, 590));
+        assert_eq!((covered(1500, 3500)[1], covered(4000, 9000)), (still, moving(160, 40)));
+        history.record(5000, Some(vec![still]));
+        assert_eq!(history.covered(3000, 5000).unwrap(), [still]);
+        history.record(6000, None);
+        assert_eq!(history.covered(3000, 6000), None);
     }
 
     #[test]

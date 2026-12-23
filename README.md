@@ -93,7 +93,7 @@ Like Baskul: the app looks for a new version of its channel (stable, beta or alp
 
 Versions follow [Semantic Versioning](https://semver.org/). The server and the client share one version number (`version` in `[workspace.package]` of `Cargo.toml`), that `release` computes: nobody writes it.
 
-User-facing changes are listed under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) ([Keep a Changelog](https://keepachangelog.com/) format) by the PR that makes them, and translated in [`CHANGELOG.fr.md`](CHANGELOG.fr.md), which starts after 0.10.8. `checks` refuses a line missing on one side (`scripts/check-changelog.mjs`). Tooling, CI or dev dependency changes are not listed. This section always describes the difference with the latest stable: a PR that changes or drops something only published in beta edits or deletes its line, and a bug that only existed in a beta has none.
+User-facing changes are listed under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) ([Keep a Changelog](https://keepachangelog.com/) format) by the PR that makes them, and translated in [`CHANGELOG.fr.md`](CHANGELOG.fr.md), which starts after 0.10.8. `checks` refuses a line missing on one side. Tooling, CI or dev dependency changes are not listed. This section always describes the difference with the latest stable: a PR that changes or drops something only published in beta edits or deletes its line, and a bug that only existed in a beta has none.
 
 ### Channels
 
@@ -113,7 +113,7 @@ Run `release` (Actions tab → release → Run workflow) on the branch to publis
 - **type**: `patch`, `minor` or `major`, counted from the latest stable. The largest type of a cycle wins: after `0.11.1-beta.1`, a minor beta is `0.12.0-beta.1`, and what follows stays in `0.12.0`;
 - **dry run**: shows the number, the notes and what was merged since the latest beta, and publishes nothing.
 
-`scripts/release.mjs` computes the number from the tags, refuses what must not be published (nothing under `Unreleased`, the wrong branch) and writes the notes. `release` then runs `checks` and `build` with full optimizations, and what follows depends on the channel:
+The steps shared by every StarbreakersNet app live in [`release-workflows`](https://github.com/StarbreakersNet/release-workflows), called at a fixed version that Dependabot proposes to update; [`.github/release.json`](.github/release.json) lists the files that Miroar publishes. They compute the number from the tags, refuse what must not be published (nothing under `Unreleased`, the wrong branch) and write the notes. `release` then runs `checks` and `build` with full optimizations, and what follows depends on the channel:
 
 - **Beta or alpha**: published at once, with no commit and no PR: the number is only written during the build. The notes start with what is new since the previous one, found by comparing `Unreleased` with the changelog of its tag, then list everything since the latest stable. To withdraw one, delete its release and keep its tag.
 - **Stable**: nothing is published yet. `release` opens a version PR labeled `release`, with the number and the dated changelogs, only if the checks and the build succeeded. **Merging this PR publishes the files already built; closing it publishes nothing.** The notes can be edited in the PR before the merge, without building again: the app shows those of the published release. The PR needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".

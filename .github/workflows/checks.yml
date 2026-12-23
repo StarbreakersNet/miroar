@@ -6,7 +6,7 @@ name: checks
 # They start when a PR is ready for review, never on a draft, or by hand (Actions tab → checks →
 # Run workflow). main.yml runs them after each merge, release.yml before building a version. Linux
 # only: the Windows and macOS code is checked there by scripts/xcheck.sh. On a PR and after a merge,
-# the Rust, scripts and front-end jobs only run if their files changed.
+# the Rust, changelog and front-end jobs only run if their files changed.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.rust == 'true' }}
-      scripts: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.scripts == 'true' }}
+      changelog: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.changelog == 'true' }}
       front: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.front == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -56,12 +56,9 @@ jobs:
               - "app/src-tauri/**"
               - "locales/**"
               - .github/workflows/checks.yml
-            scripts:
-              - "scripts/**/*.mjs"
+            changelog:
               - "CHANGELOG*.md"
-              - "locales/**"
-              - Cargo.toml
-              - Cargo.lock
+              - .github/release.json
               - .github/workflows/checks.yml
             front:
               # A "!app/src-tauri/**" line would match every file outside that folder
@@ -131,18 +128,14 @@ jobs:
       # Windows and macOS code, checked from Linux
       - run: ./scripts/xcheck.sh
 
-  scripts:
-    name: Scripts
+  changelog:
+    name: Changelog
     needs: changes
-    if: needs.changes.outputs.scripts == 'true'
+    if: needs.changes.outputs.changelog == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: lts/*
-      - run: node --test scripts/*.test.mjs
-      - run: node scripts/check-changelog.mjs
+      - uses: StarbreakersNet/release-workflows/check-changelog@v1.0.0
 
   front:
     name: Front

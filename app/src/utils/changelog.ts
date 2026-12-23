@@ -24,7 +24,7 @@ export interface ReleaseNotes {
 }
 
 const UNRELEASED = "Unreleased";
-// Written by scripts/release.mjs, after the English notes
+// Written by the release-workflows repository, after the English notes
 const FRENCH_NOTES = /<details>\s*<summary>Français<\/summary>([\s\S]*?)<\/details>/;
 
 // Body of a "## [version]" section of CHANGELOG.md, up to the next "## " heading

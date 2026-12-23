@@ -90,7 +90,14 @@ pub struct Server {
     pairing: PairingLimiter,
     handshakes: AtomicUsize,
     session: Mutex<Option<ActiveSession>>,
+    connection: Mutex<Option<Connection>>,
     updates: RwLock<Option<Arc<dyn HostUpdates>>>,
+}
+
+/// The watching client's connection, closed if the host's user forgets this client.
+struct Connection {
+    client_id: String,
+    socket: TcpStream,
 }
 
 type Writer = Arc<Mutex<ChannelWriter<TcpStream>>>;
@@ -111,6 +118,7 @@ impl Server {
             pairing: PairingLimiter::default(),
             handshakes: AtomicUsize::new(0),
             session: Mutex::new(None),
+            connection: Mutex::new(None),
             updates: RwLock::new(None),
         }
     }
@@ -136,7 +144,14 @@ impl Server {
             if stop.load(Ordering::Acquire) {
                 break;
             }
-            let stream = stream?;
+            let stream = match stream {
+                Ok(stream) => stream,
+                Err(error) if is_lost_connection(&error) => {
+                    log::warn!("A connection was lost before it was accepted: {error}");
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
             let server = self.clone();
             thread::spawn(move || server.handle(stream));
         }
@@ -171,9 +186,21 @@ impl Server {
         self.store().clients().to_vec()
     }
 
-    /// The client will have to pair again; a session it has open goes on.
+    /// The client will have to pair again; a session it has open ends.
     pub fn forget_client(&self, id: &str) {
         self.store().remove(id);
+        if let Some(connection) = self.connection().as_ref().filter(|connection| connection.client_id == id) {
+            log::info!("The watching client was forgotten: closing its session");
+            let _ = connection.socket.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn connection(&self) -> MutexGuard<'_, Option<Connection>> {
+        self.connection.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn is_paired(&self, id: &str) -> bool {
+        self.store().secret(id).is_some()
     }
 
     fn session(&self) -> MutexGuard<'_, Option<ActiveSession>> {
@@ -201,11 +228,11 @@ impl Server {
         let Some(handshake) = HandshakeSlot::take(&self.handshakes) else {
             return log::warn!("Dropped connection from {peer:?}: too many handshakes in progress");
         };
-        let (mut channel, ServerOutcome { client, keys, can_follow_host_update }) =
-            match self.authenticate(stream, peer) {
-                Ok(authenticated) => authenticated,
-                Err(error) => return log::info!("Handshake with {peer:?} failed: {error}"),
-            };
+        let (mut channel, socket, outcome) = match self.authenticate(stream, peer) {
+            Ok(authenticated) => authenticated,
+            Err(error) => return log::info!("Handshake with {peer:?} failed: {error}"),
+        };
+        let ServerOutcome { client, keys, can_follow_host_update } = outcome;
         drop(handshake);
         self.store().update_name(&client);
         if !self.take_slot() {
@@ -221,9 +248,17 @@ impl Server {
         }));
         let updates = self.updates().filter(|_| can_follow_host_update);
         let context = SessionContext { client_name: &client.name, peer, local, updates };
-        if let Err(error) = self.run_session(channel, &keys, &context) {
+        *self.connection() = Some(Connection { client_id: client.id.clone(), socket });
+        // Forgotten since its handshake: `forget_client` had no connection to close yet.
+        let result = if self.is_paired(&client.id) {
+            self.run_session(channel, &keys, &context)
+        } else {
+            Err("client no longer paired".to_owned())
+        };
+        if let Err(error) = result {
             log::info!("Session with {peer:?} ended: {error}");
         }
+        *self.connection() = None;
         self.set_session(None);
         self.is_busy.store(false, Ordering::Release);
     }
@@ -233,7 +268,7 @@ impl Server {
         &self,
         stream: TcpStream,
         peer: Option<SocketAddr>,
-    ) -> Result<(Channel<TcpStream>, ServerOutcome), String> {
+    ) -> Result<(Channel<TcpStream>, TcpStream, ServerOutcome), String> {
         let socket = stream.try_clone().map_err(|error| error.to_string())?;
         let watchdog = Watchdog::arm(socket.try_clone().map_err(|error| error.to_string())?, HANDSHAKE_TIMEOUT);
         let mut channel = Channel::from_tcp(stream).map_err(|error| error.to_string())?;
@@ -252,7 +287,7 @@ impl Server {
         }
         let outcome = outcome.map_err(|error| error.to_string())?;
         socket.set_read_timeout(Some(SESSION_IDLE_TIMEOUT)).map_err(|error| error.to_string())?;
-        Ok((channel, outcome))
+        Ok((channel, socket, outcome))
     }
 
     fn store(&self) -> std::sync::MutexGuard<'_, ServerStore> {
@@ -573,6 +608,12 @@ fn error_handler(writer: Writer) -> ErrorHandler {
     })
 }
 
+/// The peer left before `accept`, which Windows reports as an error of `accept` itself: the
+/// listening socket is still good.
+fn is_lost_connection(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted)
+}
+
 /// Loopback stays open, for a client on the host itself.
 fn is_through(interface: &str, local: IpAddr) -> bool {
     local.is_loopback() || network::addresses_of(interface).contains(&local)
@@ -586,5 +627,12 @@ mod tests {
     fn only_the_chosen_interface_lets_clients_in() {
         assert!(!is_through("no-such-interface", IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20))));
         assert!(is_through("no-such-interface", IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    }
+
+    #[test]
+    fn a_peer_gone_before_accept_does_not_stop_listening() {
+        assert!(is_lost_connection(&io::ErrorKind::ConnectionReset.into()));
+        assert!(is_lost_connection(&io::ErrorKind::ConnectionAborted.into()));
+        assert!(!is_lost_connection(&io::ErrorKind::InvalidInput.into()));
     }
 }

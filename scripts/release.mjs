@@ -2,8 +2,10 @@
 // Number, notes and version files of a release (README.md > Releases), for .github/workflows/release.yml.
 // Usage: CHANNEL=beta TYPE=minor BRANCH=main REPO_URL=https://… node scripts/release.mjs plan <folder>
 //        node scripts/release.mjs apply <folder>
+//        node scripts/release.mjs body <folder>
+//        BEFORE=<sha> GH_REPO=owner/repo node scripts/release.mjs merged <folder>
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { changelogErrors, sectionTitles } from "./check-changelog.mjs";
@@ -11,6 +13,10 @@ import { changelogErrors, sectionTitles } from "./check-changelog.mjs";
 const MAIN = "main";
 const UNRELEASED = "## [Unreleased]";
 const TAG = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?$/;
+const VERSION_COMMIT = /^chore\(release\): version (\d+\.\d+\.\d+)$/;
+export const RELEASE_LABEL = "release";
+const BODY_START = "<!-- release -->";
+const BODY_END = "<!-- /release -->";
 const CHANNEL_ORDER = { alpha: 0, beta: 1, stable: 2 };
 const CHANGELOGS = { en: "CHANGELOG.md", fr: "CHANGELOG.fr.md" };
 const TEXTS = {
@@ -124,16 +130,24 @@ export function checkBranch(channel, branch) {
   }
 }
 
-/** Body of the "Unreleased" section. */
-export function unreleased(changelog) {
+/** Body of a "## [version]" section, `undefined` without one. */
+export function versionSection(changelog, version) {
   const lines = changelog.split("\n");
-  const start = lines.findIndex(line => line.startsWith(UNRELEASED));
+  const start = lines.findIndex(line => line.startsWith(`## [${version}]`));
   if (start === -1) {
-    throw new Error(`no "${UNRELEASED}" section in CHANGELOG.md`);
+    return undefined;
   }
   const rest = lines.slice(start + 1);
   const end = rest.findIndex(line => line.startsWith("## "));
   return (end === -1 ? rest : rest.slice(0, end)).join("\n").trim();
+}
+
+export function unreleased(changelog) {
+  const section = versionSection(changelog, "Unreleased");
+  if (section === undefined) {
+    throw new Error(`no "${UNRELEASED}" section in the changelog`);
+  }
+  return section;
 }
 
 function items(section) {
@@ -150,6 +164,61 @@ function items(section) {
     }
   }
   return found;
+}
+
+/** Adds the lines to a section, each under its "### " title. */
+function addItems(section, added) {
+  const blocks = section ? section.split(/\n+(?=### )/) : [];
+  for (const block of added.split(/\n+(?=### )/)) {
+    const title = /^### .+/.exec(block)?.[0] ?? "";
+    const lines = items(block).join("\n");
+    const index = blocks.findIndex(other => (/^### .+/.exec(other)?.[0] ?? "") === title);
+    if (lines && index >= 0) {
+      blocks[index] += `\n${lines}`;
+    } else if (lines) {
+      blocks.push(title ? `${title}\n\n${lines}` : lines);
+    }
+  }
+  return blocks.join("\n\n");
+}
+
+function withoutItems(section, known) {
+  return section
+    .split(/\n+(?=### )/)
+    .map(block => {
+      const kept = items(block).filter(item => !known.has(item));
+      return `${/^### .+/.exec(block)?.[0] ?? ""}\n\n${kept.join("\n")}`;
+    })
+    .join("\n\n");
+}
+
+/**
+ * Brings back under "Unreleased" what no release has: git puts a line merged between the opening and
+ * the merge of a version PR in that version's section, and a merged version may have failed to build.
+ * `released`: the changelog of the latest stable's tag.
+ */
+export function settledChangelog(changelog, stable, released) {
+  const [head, ...sections] = changelog.split(/^(?=## \[)/m);
+  let pending = unreleased(changelog);
+  const kept = sections.flatMap(section => {
+    const name = /^## \[([^\]]+)\]/.exec(section)[1];
+    const version = parseTag(name);
+    const [title] = section.split("\n", 1);
+    const body = section.slice(title.length).trim();
+    if (version && compareVersions(version, parseTag(stable)) > 0) {
+      pending = addItems(pending, body);
+      return [];
+    }
+    const published = version && versionSection(released, name);
+    // As many lines: at most a published line was reworded
+    if (published !== undefined && items(body).length > items(published).length) {
+      pending = addItems(pending, withoutItems(body, new Set(items(published))));
+      return [`${title}\n\n${published}\n\n`];
+    }
+    return [section];
+  });
+  const rest = kept.filter(section => !section.startsWith(UNRELEASED)).join("");
+  return `${head}${UNRELEASED}\n\n${pending ? `${pending}\n\n` : ""}${rest}`.trimEnd() + "\n";
 }
 
 /** Positions of the lines that the previous release did not have. */
@@ -187,7 +256,7 @@ export function versionedChangelog(changelog, { version, channel, notes, date })
   const next = changelog.indexOf("\n## ", start);
   const rest = next === -1 ? "\n" : changelog.slice(next);
   const kept = channel === "stable" || !body ? "" : `\n\n${body}`;
-  return `${changelog.slice(0, start)}${kept}\n\n## [${version}] - ${date.slice(0, 10)}\n\n${notes}\n${rest}`;
+  return `${changelog.slice(0, start)}${kept}\n\n## [${version}] - ${date.slice(0, 10)}\n\n${notes}\n${rest}`.trimEnd() + "\n";
 }
 
 export function versionedManifest(manifest, version) {
@@ -219,7 +288,7 @@ function checkHistory(branch, changelog, stable) {
   if (!changelog.includes(`\n## [${stable}]`)) {
     throw new Error(
       branch === MAIN
-        ? `merge the version PR of ${stable} first: its changelog is not in ${MAIN} yet`
+        ? `the changelog of ${stable} is not in ${MAIN}: merge its PR first`
         : `${branch} does not have the changelog of ${stable}: start it from ${stable}, or update it`,
     );
   }
@@ -242,24 +311,54 @@ function mergedSince(tag, repoUrl) {
     .map(entry => {
       const [hash, subject, body = ""] = entry.split("\x1f");
       const pull = /^Merge pull request #(\d+)/.exec(subject)?.[1];
-      return pull
-        ? `- ${body.trim().split("\n")[0] || subject} ([#${pull}](${repoUrl}/pull/${pull}))`
-        : `- ${subject} (${hash})`;
-    });
+      const title = (pull && body.trim().split("\n")[0]) || subject;
+      return { title, source: pull ? `[#${pull}](${repoUrl}/pull/${pull})` : hash };
+    })
+    .filter(({ title }) => !VERSION_COMMIT.test(title))
+    .map(({ title, source }) => `- ${title} (${source})`);
+}
+
+/** What the version PR says, in French like every PR. */
+export function versionPrText({ version, branch, commit, tried, merged, repoUrl, runUrl }) {
+  const isFix = branch !== MAIN;
+  const source = `[${commit.slice(0, 7)}](${repoUrl}/commit/${commit})`;
+  const content = isFix
+    ? `Elle contient la dernière stable et cette correction, sans le reste de \`${MAIN}\`. Un commit ajouté ici ensuite est publié aussi : relance \`release\` sur \`${branch}\` pour le vérifier.`
+    : `Elle contient \`${MAIN}\` au commit ${source}. Ce qui est mergé ensuite attend la version suivante ; pour l'inclure, relance \`release\` : une nouvelle PR remplace celle-ci.`;
+  return [
+    `**Merger cette PR publie la ${version}.** La construction démarre au merge, puis les apps proposent la mise à jour.`,
+    `**La fermer ne publie rien**, et ne change rien dans \`${MAIN}\`.`,
+    `- ${content}`,
+    "- Les notes de version sont dans `CHANGELOG.md` et `CHANGELOG.fr.md` : elles peuvent être retouchées dans cette PR avant le merge.",
+    `- Format, lint et tests ont réussi [avant son ouverture](${runUrl}). Si GitHub propose d'approuver un workflow, ce n'est pas nécessaire : il relancerait les mêmes.`,
+    ...(isFix ? [] : [`## Mergé depuis la ${tried}`, merged.join("\n") || "Rien"]),
+  ].join("\n\n");
+}
+
+/** Keeps what the author of a fix wrote in the PR. */
+export function withVersionText(body, text) {
+  const block = `${BODY_START}\n${text}\n${BODY_END}`;
+  const start = body.indexOf(BODY_START);
+  const end = body.indexOf(BODY_END);
+  if (start >= 0 && end > start) {
+    return `${body.slice(0, start)}${block}${body.slice(end + BODY_END.length)}`;
+  }
+  return body.trim() ? `${block}\n\n${body.trim()}` : block;
 }
 
 function plan(folder) {
-  const { CHANNEL: channel, TYPE: type, BRANCH: branch, REPO_URL: repoUrl } = process.env;
+  const { CHANNEL: channel, TYPE: type, BRANCH: branch, REPO_URL: repoUrl, RUN_URL: runUrl } = process.env;
   checkBranch(channel, branch);
   const tags = git("tag", "--list").split("\n").filter(Boolean);
   const version = nextVersion({ channel, type, branch, tags });
   const stable = latestStable(tags).tag;
-  const changelog = readFileSync(CHANGELOGS.en, "utf8");
-  checkHistory(branch, changelog, stable);
+  const settle = file => settledChangelog(readFileSync(file, "utf8"), stable, git("show", `${stable}:${file}`));
+  checkHistory(branch, readFileSync(CHANGELOGS.en, "utf8"), stable);
   if (channel === "stable" && branch !== MAIN) {
     checkFixBranch(stable);
   }
-  const french = readFileSync(CHANGELOGS.fr, "utf8");
+  const changelog = settle(CHANGELOGS.en);
+  const french = settle(CHANGELOGS.fr);
   const errors = changelogErrors(changelog, french, sectionTitles());
   if (errors.length > 0) {
     throw new Error(errors.join("; "));
@@ -278,7 +377,7 @@ function plan(folder) {
   const date = new Date().toISOString();
 
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "plan.json"), JSON.stringify({ version, channel, notes, date }, null, 2));
+  writeFileSync(join(folder, "plan.json"), JSON.stringify({ version, channel, notes, date, changelogs: { en: changelog, fr: french } }, null, 2));
   writeFileSync(join(folder, "notes.md"), releaseBody(notes));
 
   // What still has to be tried before a stable: everything merged since the latest beta
@@ -296,8 +395,18 @@ function plan(folder) {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
   }
+  if (channel === "stable") {
+    const commit = git("rev-parse", "HEAD").trim();
+    writeFileSync(join(folder, "pr.md"), versionPrText({ version, branch, commit, tried, merged, repoUrl, runUrl }));
+  }
+  const action = channel === "stable" ? "prepare" : "publish";
+  setOutputs({ version, action: process.env.DRY_RUN === "true" ? "" : action });
+}
+
+function setOutputs(outputs) {
   if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+    const lines = Object.entries(outputs).map(([name, value]) => `${name}=${value}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
   }
 }
 
@@ -312,16 +421,99 @@ function apply(folder) {
   writeFileSync("Cargo.toml", manifest);
   writeFileSync("Cargo.lock", versionedLock(readFileSync("Cargo.lock", "utf8"), current, release.version));
   for (const [language, file] of Object.entries(CHANGELOGS)) {
-    const changelog = readFileSync(file, "utf8");
-    writeFileSync(file, versionedChangelog(changelog, { ...release, notes: release.notes[language] }));
+    const notes = release.notes[language];
+    writeFileSync(file, versionedChangelog(release.changelogs[language], { ...release, notes }));
   }
+}
+
+/** The PR's description, from the current one (`current.md`) when it already exists. */
+function body(folder) {
+  const current = join(folder, "current.md");
+  const text = readFileSync(join(folder, "pr.md"), "utf8");
+  process.stdout.write(`${withVersionText(existsSync(current) ? readFileSync(current, "utf8") : "", text)}\n`);
+}
+
+/** A version PR: merged from a branch of this repository, never of a fork, with the label. */
+export function isVersionPr(pull, repo) {
+  return (
+    Boolean(pull.merged_at) &&
+    pull.base.ref === MAIN &&
+    pull.head.repo?.full_name.toLowerCase() === repo.toLowerCase() &&
+    pull.labels.some(({ name }) => name === RELEASE_LABEL)
+  );
+}
+
+/** The version commit and what was added to it by hand, but not what a merge of main brought after it. */
+function releasedCommit(versionCommit, head) {
+  let released = versionCommit;
+  const log = git("rev-list", "--reverse", "--first-parent", "--parents", `${versionCommit}..${head}`).trim();
+  for (const line of log.split("\n").filter(Boolean)) {
+    const [commit, ...parents] = line.split(" ");
+    if (parents.length > 1) {
+      break;
+    }
+    released = commit;
+  }
+  return released;
+}
+
+function isAncestor(commit, of) {
+  try {
+    git("merge-base", "--is-ancestor", commit, of);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** After a push on main: the version to publish, if a version PR was just merged. */
+function merged(folder) {
+  const { BEFORE: before, GH_REPO: repo } = process.env;
+  const commits = git("log", "--format=%H%x1f%s", `${before}..HEAD`).split("\n").map(line => line.split("\x1f"));
+  const [commit, subject] = commits.find(([, title]) => VERSION_COMMIT.test(title ?? "")) ?? [];
+  if (!commit) {
+    process.stdout.write("No version PR was merged: nothing to publish\n");
+    return;
+  }
+  const version = VERSION_COMMIT.exec(subject)[1];
+  const tags = git("tag", "--list").split("\n").filter(Boolean);
+  if (tags.includes(version)) {
+    if (!isAncestor(commit, version)) {
+      throw new Error(`${version} is already published, from another commit: run release again for a new number`);
+    }
+    process.stdout.write(`${version} is already published\n`);
+    return;
+  }
+  if (compareVersions(parseTag(version), latestStable(tags)) < 0) {
+    throw new Error(`${version} is older than the latest stable: run release again for a new number`);
+  }
+  const pulls = JSON.parse(execFileSync("gh", ["api", `repos/${repo}/commits/${commit}/pulls`], { encoding: "utf8" }));
+  const pull = pulls.find(candidate => isVersionPr(candidate, repo));
+  if (!pull) {
+    throw new Error(`${version} does not come from a version PR ("${RELEASE_LABEL}" label): nothing is published`);
+  }
+  const released = releasedCommit(commit, pull.head.sha);
+  const read = file => git("show", `${released}:${file}`);
+  if (versionedManifest(read("Cargo.toml"), version).current !== version) {
+    throw new Error(`Cargo.toml does not have the number ${version} in ${released}`);
+  }
+  const notes = Object.fromEntries(
+    Object.entries(CHANGELOGS).map(([language, file]) => [language, versionSection(read(file), version)]),
+  );
+  if (!notes.en || !notes.fr) {
+    throw new Error(`no notes for ${version} in the changelogs of ${released}`);
+  }
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "notes.md"), releaseBody(notes));
+  process.stdout.write(`Publishing ${version} from ${released} (#${pull.number})\n`);
+  setOutputs({ version, commit: released, action: "publish" });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [command, folder] = process.argv.slice(2);
-  const commands = { plan, apply };
+  const commands = { plan, apply, body, merged };
   if (!commands[command] || !folder) {
-    console.error("Usage: node scripts/release.mjs plan|apply <folder>");
+    console.error("Usage: node scripts/release.mjs plan|apply|body|merged <folder>");
     process.exit(2);
   }
   try {

@@ -4,12 +4,15 @@ import { test } from "node:test";
 import {
   addedLines,
   checkBranch,
+  isVersionPr,
   nextVersion,
   previousTag,
+  settledChangelog,
   unreleased,
   versionedChangelog,
   versionedLock,
   versionedManifest,
+  withVersionText,
   writeNotes,
 } from "./release.mjs";
 
@@ -129,6 +132,54 @@ test("a stable empties the Unreleased section", () => {
     versionedChangelog(CHANGELOG, release),
     "# Changelog\n\n## [Unreleased]\n\n## [0.12.0] - 2026-12-25\n\n### Added\n\n- First\n\n## [0.11.0] - 2026-12-24\n\n- Old\n",
   );
+});
+
+const RELEASED = "# Changelog\n\n## [Unreleased]\n\n## [0.11.0] - 2026-12-24\n\n### Added\n\n- Old\n\n## [0.10.8] - 2026-12-23\n\n- Older\n";
+
+test("a line merged after the version PR was opened goes back under Unreleased", () => {
+  const settled = settledChangelog(RELEASED.replace("- Old\n", "- Late\n- Old\n\n### Fixed\n\n- Later\n"), "0.11.0", RELEASED);
+  assert.equal(settled, RELEASED.replace("## [Unreleased]", "## [Unreleased]\n\n### Added\n\n- Late\n\n### Fixed\n\n- Later"));
+});
+
+test("even when an urgent fix was published since", () => {
+  const fix = text => text.replace("## [0.11.0]", "## [0.11.1] - 2026-12-25\n\n- Fix\n\n## [0.11.0]");
+  const settled = settledChangelog(fix(RELEASED).replace("- Old\n", "- Late\n- Old\n"), "0.11.1", fix(RELEASED));
+  assert.equal(settled, fix(RELEASED).replace("## [Unreleased]", "## [Unreleased]\n\n### Added\n\n- Late"));
+});
+
+test("a version merged but never published goes back under Unreleased, a reworded line stays", () => {
+  assert.equal(settledChangelog(RELEASED, "0.11.0", RELEASED), RELEASED);
+  const reworded = RELEASED.replace("- Old\n", "- Reworded\n");
+  assert.equal(settledChangelog(reworded, "0.11.0", RELEASED), reworded);
+
+  const changelog = RELEASED.replace(
+    "## [Unreleased]",
+    "## [Unreleased]\n\n### Added\n\n- New\n\n## [0.12.0] - 2026-12-25\n\n### Added\n\n- First\n\n### Fixed\n\n- Second",
+  );
+  const expected = "## [Unreleased]\n\n### Added\n\n- New\n- First\n\n### Fixed\n\n- Second";
+  assert.equal(settledChangelog(changelog, "0.11.0", RELEASED), RELEASED.replace("## [Unreleased]", expected));
+});
+
+test("only a merged version PR of this repository publishes", () => {
+  const pull = {
+    merged_at: "2026-12-25T10:00:00Z",
+    base: { ref: "main" },
+    head: { repo: { full_name: "Owner/repo" } },
+    labels: [{ name: "release" }],
+  };
+  assert.equal(isVersionPr(pull, "owner/repo"), true);
+  assert.equal(isVersionPr({ ...pull, merged_at: null }, "owner/repo"), false);
+  assert.equal(isVersionPr({ ...pull, labels: [] }, "owner/repo"), false);
+  assert.equal(isVersionPr({ ...pull, base: { ref: "feat/idea" } }, "owner/repo"), false);
+  assert.equal(isVersionPr({ ...pull, head: { repo: { full_name: "someone/repo" } } }, "owner/repo"), false);
+  assert.equal(isVersionPr({ ...pull, head: { repo: null } }, "owner/repo"), false);
+});
+
+test("the text of the version PR keeps what the author of a fix wrote", () => {
+  const first = withVersionText("Why this fix\n", "0.11.1");
+  assert.equal(first, "<!-- release -->\n0.11.1\n<!-- /release -->\n\nWhy this fix");
+  assert.equal(withVersionText(first, "0.11.2"), first.replace("0.11.1", "0.11.2"));
+  assert.equal(withVersionText("", "0.12.0"), "<!-- release -->\n0.12.0\n<!-- /release -->");
 });
 
 test("a beta keeps the Unreleased section and gets its own", () => {

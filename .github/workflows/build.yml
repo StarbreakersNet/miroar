@@ -28,6 +28,10 @@ on:
       release_profile:
         type: boolean
         default: true
+      # The commit to build, the run's by default
+      ref:
+        type: string
+        default: ""
       # The run has a "release-plan" artifact: its number and its notes go into the build
       has_release_plan:
         type: boolean
@@ -37,7 +41,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The event: a beta run by hand must not cancel the stable that a merge is publishing
+  group: ${{ github.workflow }}-build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 env:
@@ -54,6 +59,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: inputs.has_release_plan
         with:
@@ -130,6 +137,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: inputs.has_release_plan
         with:

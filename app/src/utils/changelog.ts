@@ -1,4 +1,5 @@
 import type { UpdateInfo } from "@/types/Update";
+import type { Locale } from "@/utils/locale";
 
 export interface NotesSection {
   title: string;
@@ -14,6 +15,8 @@ export interface ReleaseNotes {
 }
 
 const UNRELEASED = "Unreleased";
+// Written by scripts/release.mjs, after the English notes
+const FRENCH_NOTES = /<details>\s*<summary>Français<\/summary>([\s\S]*?)<\/details>/;
 
 // Body of a "## [version]" section of CHANGELOG.md, up to the next "## " heading
 export function changelogEntry(changelog: string, version: string) {
@@ -29,23 +32,32 @@ export function changelogEntry(changelog: string, version: string) {
 }
 
 // The coming update's notes (GitHub Release body), otherwise those of the running version,
-// read from the CHANGELOG.md built into the app; a build of an unreleased version shows
-// the "Unreleased" section
-export function releaseNotes(info: UpdateInfo, changelog: string): ReleaseNotes | undefined {
-  const pending = pendingNotes(info);
+// read from the changelogs built into the app; a build of an unreleased version shows
+// the "Unreleased" section. Notes that are not translated are shown in English
+export function releaseNotes(
+  info: UpdateInfo,
+  changelogs: Record<Locale, string>,
+  locale: Locale
+): ReleaseNotes | undefined {
+  const locales = [...new Set<Locale>([locale, "en"])];
   const candidates: ReleaseNotes[] = [
-    ...(pending ? [pending] : []),
-    ...sectionNotes(changelog, info.current, "current"),
-    ...sectionNotes(changelog, UNRELEASED, "unreleased"),
+    ...locales.flatMap(language => pendingNotes(info, language)),
+    ...locales.flatMap(language => sectionNotes(changelogs[language], info.current, "current")),
+    ...locales.flatMap(language => sectionNotes(changelogs[language], UNRELEASED, "unreleased")),
   ];
   return candidates.find(notes => notes.sections.length > 0);
 }
 
-function pendingNotes(info: UpdateInfo): ReleaseNotes | undefined {
+function pendingNotes(info: UpdateInfo, locale: Locale): ReleaseNotes[] {
   if (info.state === "available" || info.state === "downloading" || info.state === "ready") {
-    return { kind: "pending", version: info.version, sections: parseNotes(info.notes) };
+    const notes = localizedBody(info.notes, locale);
+    return [{ kind: "pending", version: info.version, sections: parseNotes(notes) }];
   }
-  return undefined;
+  return [];
+}
+
+function localizedBody(body: string, locale: Locale) {
+  return locale === "fr" ? (FRENCH_NOTES.exec(body)?.[1] ?? "") : body.replace(FRENCH_NOTES, "");
 }
 
 function sectionNotes(changelog: string, version: string, kind: ReleaseNotesKind) {

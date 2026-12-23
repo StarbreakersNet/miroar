@@ -8,7 +8,7 @@ Rules marked **`lint`** are checked by `cargo clippy` or `cargo fmt`. The shared
 |---|---|---|---|
 | `miroar-protocol` | `protocol/` | Video format and negotiation, packet header, splitting and FEC, encryption, control messages, pairing | No system, no UI |
 | `miroar-logging` | `logging/` | Host and client logs: line format, files per day and per size, pruning of the oldest, history read back by pages | `miroar-protocol` |
-| `miroar-update` | `update/` | App updates: latest GitHub Release, download with `curl`, SHA-256 checksum, replacement of the executable (Windows) or the app (macOS), restart | No other Miroar crate, no Tauri |
+| `miroar-update` | `update/` | App updates: latest GitHub Release of the channel (stable, beta, alpha), download with `curl`, SHA-256 checksum, replacement of the executable (Windows) or the app (macOS), restart | No other Miroar crate, no Tauri |
 | `miroar-server` | `server/` | Windows server: capture (DXGI), encoding (NVENC; AMF and Quick Sync, experimental), audio (WASAPI), UDP send, control channel, the host service the app runs (`service.rs`), the start with Windows before sign-in (`windows/boot/`). The Windows code is in `server/src/windows/` | `miroar-protocol`, `miroar-logging` |
 | `miroar-client-core` | `client-core/` | Client core: connection, receive, reassembly, decode (VideoToolbox), render (Metal), stream window, audio, statistics. The macOS code is in `client-core/src/macos/` | `miroar-protocol` |
 | `miroar` | `app/src-tauri/` | The Tauri executable, one per system: host mode on Windows (tray icon, runs `miroar-server`), client mode elsewhere (relays the client core). The Vue window drives both | `miroar-server`, `miroar-client-core`, `miroar-logging`, `miroar-update`, Tauri |
@@ -28,6 +28,7 @@ Rules marked **`lint`** are checked by `cargo clippy` or `cargo fmt`. The shared
 - **Errors**: `Result` and `?`; `unwrap()` and `expect()` only when failure is impossible, with the reason in `expect`. A poisoned lock is recovered (`unwrap_or_else(|e| e.into_inner())`).
 - **`unsafe`**: the smallest possible block, preceded by `// SAFETY:` saying why the call is sound. **`lint`**
 - **Hot path** (capture, encoding, send, receive, decode, render): no allocation per packet and no lock shared with the UI; buffers are reused.
+- **Saved files** (settings, pairings) stay readable by an older version, since the app can go back to the latest stable: a new field is optional, an unknown field is ignored, a field never changes meaning, and an unreadable file is set aside, never overwritten.
 - **Tests**: the logic (protocol, reassembly, FEC, encryption, audio jitter) is tested with no system or hardware. The end-to-end test sends a test-pattern stream through real loopback sockets.
 
 ## Text and logs

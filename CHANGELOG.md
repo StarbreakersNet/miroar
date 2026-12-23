@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The release notes follow the app's language: they are now written in French too, older ones stay in English
+
+### Fixed
+
+- Pairings and settings are no longer lost when their file cannot be read, for example after going back to an older version: the file is kept aside instead of being replaced, and the client keeps its hosts and pairings even when its settings cannot be read
+- The host ignores a setting it does not know instead of going back to its default settings
+
 ## [0.10.8] - 2026-12-23
 
 ### Fixed

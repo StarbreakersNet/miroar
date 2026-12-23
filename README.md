@@ -81,25 +81,42 @@ The top target is 4K at 165 fps in 4:4:4 10 bits; a less powerful client gets a 
 
 ## Updates
 
-Like Baskul: the app looks for a new version among the repository's [Releases](https://github.com/StarbreakersNet/miroar/releases) 30 seconds after it starts, then every six hours. The archive for its system (`Miroar-Windows.zip`, `Miroar-macOS.zip`) is downloaded in the background with `curl` and checked: size, then SHA-256 checksum from the `SHA256SUMS` file published by `release`. An archive without its checksum, or from anywhere but this repository's releases, is never installed; downloads only follow HTTPS. The GitHub API is called without an account: the repository must stay public.
+Like Baskul: the app looks for a new version of its channel (that of the installed version, see [Releases](#releases)) among the repository's [releases](https://github.com/StarbreakersNet/miroar/releases) 30 seconds after it starts, then every six hours. The archive for its system (`Miroar-Windows.zip`, `Miroar-macOS.zip`) is downloaded in the background with `curl` and checked: size, then SHA-256 checksum from the `SHA256SUMS` file published by `release`. An archive without its checksum, or from anywhere but this repository's releases, is never installed; downloads only follow HTTPS. The GitHub API is called without an account: the repository must stay public.
 
-- **Client**: the ready version installs with "Restart to install" (Settings > General, or the button under the menu), otherwise when Miroar closes. On macOS, `Miroar.app` is replaced in place. The Updates card shows the release notes of the coming version, otherwise those of the installed one (from the `CHANGELOG.md` built into the app).
+- **Client**: the ready version installs with "Restart to install" (Settings > General, or the button under the menu), otherwise when Miroar closes. On macOS, `Miroar.app` is replaced in place. The Updates card shows the release notes of the coming version, otherwise those of the installed one (from the changelogs built into the app), in the app's language, or in English when they are not translated.
 - **Host**: the ready version installs on its own as soon as no client is watching (unless "Install updates automatically" is off in the settings), and Miroar restarts in the notification area. A client that arrives during the install is refused as if the host were busy. Only `miroar.exe` is replaced; the settings are in `%APPDATA%\Miroar`.
 - **From the client**: a client that watches the host sees the host's update state (control message `hostUpdate`, sent only to a client whose `hello` says it follows it) and can ask the host to look for a version or install the ready one (`checkHostUpdate`, `installHostUpdate`, only to a host that sent `hostUpdate`). The host installs while still watched and restarts; the client waits for it and watches it again. "Update both" installs the client once the host is gone, and the new client (`--resume ADDRESS`) does the waiting. Older hosts and clients never see these messages, and both sides now ignore message types they do not know.
 - **Development builds** (`cargo run`, `yarn tauri dev`): never updated.
 
 ## Releases
 
-Versions follow [Semantic Versioning](https://semver.org/). The server and the client share one version number (`version` in `[workspace.package]` of `Cargo.toml`).
+Versions follow [Semantic Versioning](https://semver.org/). The server and the client share one version number (`version` in `[workspace.package]` of `Cargo.toml`), that `release` computes: nobody writes it.
 
-User-facing changes are listed under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) ([Keep a Changelog](https://keepachangelog.com/) format) by the PR that makes them. Tooling, CI or dev dependency changes are not listed.
+User-facing changes are listed under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) ([Keep a Changelog](https://keepachangelog.com/) format) by the PR that makes them, and translated in [`CHANGELOG.fr.md`](CHANGELOG.fr.md), which starts after 0.10.8. `checks` refuses a line missing on one side (`scripts/check-changelog.mjs`). Tooling, CI or dev dependency changes are not listed. This section always describes the difference with the latest stable: a PR that changes or drops something only published in beta edits or deletes its line, and a bug that only existed in a beta has none.
 
-To publish a version:
+### Channels
 
-1. A PR to `main` bumps `version` in `Cargo.toml` (and `Cargo.lock`), and renames `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD`, with a new empty `## [Unreleased]` above it.
-2. Once it is merged, run `release` (Actions tab → release → Run workflow on `main`), or push an `x.y.z` tag.
+| Channel | What it is | Published from | Number |
+|---|---|---|---|
+| **stable** | What was tried in beta | `main`, or a `fix/…` branch for an urgent fix | `0.12.0` |
+| **beta** | The state of `main`, to try | `main` | `0.12.0-beta.2` |
+| **alpha** | A risky idea, not merged yet | the branch of that idea | `0.12.0-alpha.1` |
 
-`release` first reads the `## [x.y.z]` section of `CHANGELOG.md`: nothing is built if it is missing. It then runs `checks`, `build` with full optimizations, and publishes a GitHub Release with the two archives, `SHA256SUMS`, and that section as release notes. The app shows these notes before installing the update.
+A beta gets the stables too, and an alpha gets everything newer: the app takes the highest version its channel accepts, in SemVer order (alpha, beta, then stable).
+
+### Publishing
+
+Run `release` (Actions tab → release → Run workflow) on the branch to publish, with three fields:
+
+- **channel**: `beta` by default;
+- **type**: `patch`, `minor` or `major`, counted from the latest stable. The largest type of a cycle wins: after `0.11.1-beta.1`, a minor beta is `0.12.0-beta.1`, and what follows stays in `0.12.0`;
+- **dry run**: shows the number, the notes and what was merged since the latest beta, and publishes nothing.
+
+`scripts/release.mjs` computes the number from the tags, refuses what must not be published (nothing under `Unreleased`, the wrong branch, the previous stable's version PR not merged) and writes the notes. `release` then runs `checks`, `build` with full optimizations, and publishes a GitHub Release with the two archives, `SHA256SUMS` and the notes, which the app shows before installing the update: in English, with the French ones folded below. Pushing a tag by hand publishes nothing.
+
+- **Beta or alpha**: no commit and no PR, the number is only written during the build. The notes start with what is new since the previous one, found by comparing `Unreleased` with the changelog of its tag, then list everything since the latest stable. To withdraw one, delete its release and keep its tag.
+- **Stable**: a commit with the number and the dated changelog is built and tagged, then brought to `main` by a PR labeled `release`, to merge before the next release. The PR needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"; without it, the run gives the link to open it.
+- **Urgent fix** while `main` holds changes that are not ready: start a `fix/…` branch from the latest stable tag, with the fix and its changelog line, open its PR, then run `release` on this branch (channel `stable`). The version commit joins the PR. When it conflicts with `main` in the changelogs, keep both: the lines of `main` under `Unreleased`, then the new dated section.
 
 ## Plan
 

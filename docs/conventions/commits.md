@@ -61,7 +61,7 @@ perf(client): décodage sans copie vers la mémoire centrale
 build(deps): Tauri 2.13
 ci: builds de test sans LTO
 feat(protocol)!: en-tête des paquets sur 32 octets
-chore(release): 0.2.0
+chore(release): version 0.2.0
 ```
 
 ## Branches

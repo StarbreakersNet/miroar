@@ -4,6 +4,10 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ## [Unreleased]
 
+### Changements
+
+- Les notes de la version installée sont celles de sa page GitHub, gardées pour être lues hors ligne : une correction faite sur cette page apparaît aussi dans l'app
+
 ### Corrections
 
 - Sous macOS 26, survoler les boutons rouge, jaune et vert de la barre du flux affiche leurs trois symboles à la fois

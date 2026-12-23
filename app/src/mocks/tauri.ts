@@ -185,6 +185,7 @@ let update: UpdateInfo = {
   current: APP_INFO.version,
   checkedAt: Date.now(),
   canInstall: true,
+  currentNotes: null,
   channel: "stable",
   goBackVersion: null,
   releasesUrl: "https://github.com/StarbreakersNet/miroar/releases",

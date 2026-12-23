@@ -3,15 +3,20 @@ name: checks
 # Format, lint, tests and types, for the Rust and the front end
 # (docs/conventions/), and the commit messages of a PR (docs/conventions/commits.md).
 #
-# Actions quota: nothing on a push, nothing on a draft PR. The checks start
-# when a PR is ready for review, or by hand (Actions tab → checks → Run
-# workflow). Linux only: the Windows and macOS code is checked there by
-# scripts/xcheck.sh. The Rust and front-end jobs only run if their files changed.
+# They start when a PR is ready for review, never on a draft, or by hand (Actions tab → checks →
+# Run workflow). main.yml runs them after each merge, release.yml before building a version. Linux
+# only: the Windows and macOS code is checked there by scripts/xcheck.sh. On a PR and after a merge,
+# the Rust, scripts and front-end jobs only run if their files changed.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      # Only checks the files changed since this commit, everything by default
+      since:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -31,15 +36,16 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     outputs:
-      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
-      scripts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.scripts == 'true' }}
-      front: ${{ github.event_name != 'pull_request' || steps.filter.outputs.front == 'true' }}
+      rust: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.rust == 'true' }}
+      scripts: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.scripts == 'true' }}
+      front: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.front == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || inputs.since != ''
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         with:
+          base: ${{ inputs.since }}
           filters: |
             rust:
               - "**/*.rs"
@@ -58,8 +64,9 @@ jobs:
               - Cargo.lock
               - .github/workflows/checks.yml
             front:
-              - "app/**"
-              - "!app/src-tauri/**"
+              # A "!app/src-tauri/**" line would match every file outside that folder
+              - "app/*"
+              - "app/!(src-tauri)/**"
               - "locales/**"
               - .github/workflows/checks.yml
 
@@ -83,6 +90,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    env:
+      APT_PACKAGES: libwebkit2gtk-4.1-dev llvm
+      # Debug info makes up more than half of the Rust cache, slow to restore
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -93,11 +104,25 @@ jobs:
         with:
           shared-key: checks
       # The Tauri app only builds on Linux with WebKitGTK; llvm-rc compiles its Windows
-      # resources (icon, manifest) for the Windows cross-check
-      - run: |
+      # resources (icon, manifest) for the Windows cross-check. Cached because Ubuntu's mirror
+      # can take minutes, per runner image because its installed packages decide what is missing
+      - id: runner
+        run: echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - id: apt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/apt-packages
+          key: apt-${{ steps.runner.outputs.image }}-${{ env.APT_PACKAGES }}
+      - name: Download the Linux packages
+        if: steps.apt.outputs.cache-hit != 'true'
+        run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends \
-            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev llvm
+          sudo apt-get install -yq --no-install-recommends --download-only $APT_PACKAGES
+          mkdir -p ~/apt-packages
+          cp /var/cache/apt/archives/*.deb ~/apt-packages/
+      - name: Install the Linux packages
+        # dpkg, because apt-get prefers the mirror to a local file of the same version
+        run: sudo dpkg --install ~/apt-packages/*.deb
       # Tauri's generate_context! needs the built front-end folder
       - run: mkdir -p app/dist
       - run: cargo fmt --all --check

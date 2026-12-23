@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSAutoresizingMaskOptions, NSCursor, NSEvent, NSFont, NSFontWeight, NSFontWeightMedium, NSFontWeightRegular,
@@ -21,11 +21,11 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CFRetained, CFType, CGAffineTransform, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGColor, CGMutablePath, CGPath};
-use objc2_foundation::{NSArray, NSNumber, NSObject, NSRect, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSNull, NSNumber, NSObject, NSRect, NSString};
 use objc2_quartz_core::{
-    CABasicAnimation, CAGradientLayer, CALayer, CAMediaTiming, CAMediaTimingFunction, CAShapeLayer, CATextLayer,
-    CATransaction, kCAAlignmentCenter, kCAAlignmentLeft, kCALineCapRound, kCAMediaTimingFunctionEaseInEaseOut,
-    kCATruncationEnd,
+    CAAction, CABasicAnimation, CAGradientLayer, CALayer, CAMediaTiming, CAMediaTimingFunction, CAShapeLayer,
+    CATextLayer, CATransaction, kCAAlignmentCenter, kCAAlignmentLeft, kCALineCapRound,
+    kCAMediaTimingFunctionEaseInEaseOut, kCATruncationEnd,
 };
 
 use super::main_thread::OnMain;
@@ -191,6 +191,8 @@ impl Button {
         let weight = if style == ButtonStyle::Primary { weight_semibold() } else { weight_medium() };
         let label = text_layer(&NSFont::systemFontOfSize_weight(BUTTON_SIZE, weight), text_color, true);
         view.ivars().background.addSublayer(&label);
+        stay_still(&view.ivars().background);
+        stay_still(&label);
         let this = Self { view, label };
         this.set_text(text);
         this
@@ -746,6 +748,16 @@ impl Drop for Loader {
         }
         self.view.removeFromSuperview();
     }
+}
+
+/// AppKit gives a view's own layer its place and size when it likes, outside [`without_animation`]: Core
+/// Animation would then animate them, the button growing or shrinking as it appears.
+fn stay_still(layer: &CALayer) {
+    let keys = ["bounds", "position", "contents", "contentsScale", "hidden", "onOrderIn"].map(NSString::from_str);
+    let none = NSNull::null();
+    let none: &ProtocolObject<dyn CAAction> = ProtocolObject::from_ref(&*none);
+    let keys = keys.each_ref().map(|key| &**key);
+    layer.setActions(Some(&NSDictionary::from_slices(&keys, &[none; 6])));
 }
 
 fn without_animation(change: impl FnOnce()) {

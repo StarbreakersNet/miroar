@@ -52,6 +52,8 @@ jobs:
               - .github/workflows/checks.yml
             scripts:
               - "scripts/**/*.mjs"
+              - "CHANGELOG*.md"
+              - "locales/**"
               - Cargo.toml
               - Cargo.lock
               - .github/workflows/checks.yml
@@ -115,6 +117,7 @@ jobs:
         with:
           node-version: lts/*
       - run: node --test scripts/*.test.mjs
+      - run: node scripts/check-changelog.mjs
 
   front:
     name: Front

@@ -2,7 +2,7 @@ name: release
 
 # Publishes a Release with the Windows app (host) and the macOS app (client), by hand only
 # (Actions tab → release → Run workflow): the number comes from the tags, the channel and the
-# type, the notes from CHANGELOG.md (scripts/release.mjs, README > Releases).
+# type, the notes from the two changelogs (scripts/release.mjs, README > Releases).
 on:
   workflow_dispatch:
     inputs:
@@ -108,7 +108,7 @@ jobs:
           export GIT_AUTHOR_DATE GIT_COMMITTER_DATE
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(release): version $VERSION" -- Cargo.toml Cargo.lock CHANGELOG.md
+          git commit -m "chore(release): version $VERSION" -- Cargo.toml Cargo.lock CHANGELOG.md CHANGELOG.fr.md
           if [ "$BRANCH" = main ]; then
             head="chore/release-$VERSION"
             git push --force origin "HEAD:refs/heads/$head"

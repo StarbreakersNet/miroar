@@ -6,11 +6,27 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { changelogErrors, sectionTitles } from "./check-changelog.mjs";
 
 const MAIN = "main";
 const UNRELEASED = "## [Unreleased]";
 const TAG = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?$/;
 const CHANNEL_ORDER = { alpha: 0, beta: 1, stable: 2 };
+const CHANGELOGS = { en: "CHANGELOG.md", fr: "CHANGELOG.fr.md" };
+const TEXTS = {
+  en: {
+    newSince: version => `New since ${version}`,
+    everythingSince: version => `Everything since ${version}`,
+    noNewLine: link => `No new changelog line: see [the commits](${link})`,
+    noLineYet: branch => `No changelog line yet: a try of the \`${branch}\` branch`,
+  },
+  fr: {
+    newSince: version => `Nouveau depuis la ${version}`,
+    everythingSince: version => `Tout ce qui change depuis la ${version}`,
+    noNewLine: link => `Pas de nouvelle ligne dans le changelog : voir [les commits](${link})`,
+    noLineYet: branch => `Pas encore de ligne dans le changelog : un essai de la branche \`${branch}\``,
+  },
+};
 
 export function parseTag(tag) {
   const match = TAG.exec(tag);
@@ -136,22 +152,32 @@ function items(section) {
   return found;
 }
 
-export function writeNotes({ version, tags, current, previous, branch, repoUrl }) {
-  const next = parseTag(version);
-  if (next.channel === "stable") {
+/** Positions of the lines that the previous release did not have. */
+export function addedLines(current, previous) {
+  const known = new Set(items(previous));
+  return [...items(current).entries()].filter(([, item]) => !known.has(item)).map(([index]) => index);
+}
+
+export function writeNotes({ version, tags, current, added, branch, repoUrl, language }) {
+  if (parseTag(version).channel === "stable") {
     return current;
   }
+  const texts = TEXTS[language];
   const from = previousTag(version, tags);
   const stable = latestStable(tags).tag;
-  const everything = current || `- No changelog line yet: a try of the \`${branch}\` branch`;
+  const everything = current || `- ${texts.noLineYet(branch)}`;
   const link = `${repoUrl}/compare/${from}...${version}`;
   if (from === stable) {
-    return `### Everything since [${stable}](${link})\n\n${everything}`;
+    return `### ${texts.everythingSince(`[${stable}](${link})`)}\n\n${everything}`;
   }
-  const known = new Set(items(previous));
-  const added = items(current).filter(item => !known.has(item));
-  const news = added.length > 0 ? added.join("\n") : `- No new changelog line: see [the commits](${link})`;
-  return `### New since [${from}](${link})\n\n${news}\n\n### Everything since ${stable}\n\n${everything}`;
+  const lines = items(current);
+  const news = added.map(index => lines[index]).join("\n") || `- ${texts.noNewLine(link)}`;
+  return `### ${texts.newSince(`[${from}](${link})`)}\n\n${news}\n\n### ${texts.everythingSince(stable)}\n\n${everything}`;
+}
+
+/** The app looks for this French block in the release's body (app/src/utils/changelog.ts). */
+export function releaseBody({ en, fr }) {
+  return `${en}\n\n<details>\n<summary>Français</summary>\n\n${fr}\n\n</details>\n`;
 }
 
 /** A stable takes the "Unreleased" section; a beta or an alpha gets its own, in the built app only. */
@@ -228,10 +254,15 @@ function plan(folder) {
   const tags = git("tag", "--list").split("\n").filter(Boolean);
   const version = nextVersion({ channel, type, branch, tags });
   const stable = latestStable(tags).tag;
-  const changelog = readFileSync("CHANGELOG.md", "utf8");
+  const changelog = readFileSync(CHANGELOGS.en, "utf8");
   checkHistory(branch, changelog, stable);
   if (channel === "stable" && branch !== MAIN) {
     checkFixBranch(stable);
+  }
+  const french = readFileSync(CHANGELOGS.fr, "utf8");
+  const errors = changelogErrors(changelog, french, sectionTitles());
+  if (errors.length > 0) {
+    throw new Error(errors.join("; "));
   }
   const current = unreleased(changelog);
   if (!current && channel !== "alpha") {
@@ -239,12 +270,16 @@ function plan(folder) {
   }
   const from = previousTag(version, tags);
   const previous = from === stable ? "" : unreleased(git("show", `${from}:CHANGELOG.md`));
-  const notes = writeNotes({ version, tags, current, previous, branch, repoUrl });
+  const release = { version, tags, added: addedLines(current, previous), branch, repoUrl };
+  const notes = {
+    en: writeNotes({ ...release, current, language: "en" }),
+    fr: writeNotes({ ...release, current: unreleased(french), language: "fr" }),
+  };
   const date = new Date().toISOString();
 
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "plan.json"), JSON.stringify({ version, channel, notes, date }, null, 2));
-  writeFileSync(join(folder, "notes.md"), `${notes}\n`);
+  writeFileSync(join(folder, "notes.md"), releaseBody(notes));
 
   // What still has to be tried before a stable: everything merged since the latest beta
   const tried = channel === "stable" ? latestBeta(tags, stable) : from;
@@ -255,7 +290,7 @@ function plan(folder) {
     `## Merged since ${tried}`,
     merged.join("\n") || "Nothing",
     "## Notes",
-    notes,
+    releaseBody(notes),
   ].join("\n\n");
   process.stdout.write(`${summary}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -276,7 +311,10 @@ function apply(folder) {
   const { current, manifest } = versionedManifest(readFileSync("Cargo.toml", "utf8"), release.version);
   writeFileSync("Cargo.toml", manifest);
   writeFileSync("Cargo.lock", versionedLock(readFileSync("Cargo.lock", "utf8"), current, release.version));
-  writeFileSync("CHANGELOG.md", versionedChangelog(readFileSync("CHANGELOG.md", "utf8"), release));
+  for (const [language, file] of Object.entries(CHANGELOGS)) {
+    const changelog = readFileSync(file, "utf8");
+    writeFileSync(file, versionedChangelog(changelog, { ...release, notes: release.notes[language] }));
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

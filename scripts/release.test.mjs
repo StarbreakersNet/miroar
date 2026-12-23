@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  addedLines,
   checkBranch,
   nextVersion,
   previousTag,
@@ -91,42 +92,31 @@ test("the notes of a beta compare with the previous beta, across numbers", () =>
   assert.equal(previousTag("0.11.1-beta.1", ["0.11.0", "0.11.0-beta.4"]), "0.11.0");
 });
 
-test("the notes of a beta start with what is new", () => {
-  const notes = writeNotes({
-    version: "0.12.0-beta.2",
-    tags: ["0.11.0", "0.12.0-beta.1"],
-    current: "### Added\n\n- First\n- Second, on\n  two lines\n\n### Fixed\n\n- Third",
-    previous: "### Added\n\n- First\n- Dropped",
-    branch: "main",
-    repoUrl: REPO_URL,
-  });
+const BETA = { version: "0.12.0-beta.2", tags: ["0.11.0", "0.12.0-beta.1"], branch: "main", repoUrl: REPO_URL };
+const CURRENT = {
+  en: "### Added\n\n- First\n- Second, on\n  two lines\n\n### Fixed\n\n- Third",
+  fr: "### Nouveautés\n\n- Un\n- Deux\n\n### Corrections\n\n- Trois",
+};
+
+test("the notes of a beta start with what is new, the same lines in both languages", () => {
+  const added = addedLines(CURRENT.en, "### Added\n\n- First\n- Dropped");
+  const link = `${REPO_URL}/compare/0.12.0-beta.1...0.12.0-beta.2`;
   assert.equal(
-    notes,
-    `### New since [0.12.0-beta.1](${REPO_URL}/compare/0.12.0-beta.1...0.12.0-beta.2)
-
-- Second, on
-  two lines
-- Third
-
-### Everything since 0.11.0
-
-### Added
-
-- First
-- Second, on
-  two lines
-
-### Fixed
-
-- Third`,
+    writeNotes({ ...BETA, added, current: CURRENT.en, language: "en" }),
+    `### New since [0.12.0-beta.1](${link})\n\n- Second, on\n  two lines\n- Third\n\n### Everything since 0.11.0\n\n${CURRENT.en}`,
+  );
+  assert.equal(
+    writeNotes({ ...BETA, added, current: CURRENT.fr, language: "fr" }),
+    `### Nouveau depuis la [0.12.0-beta.1](${link})\n\n- Deux\n- Trois\n\n### Tout ce qui change depuis la 0.11.0\n\n${CURRENT.fr}`,
   );
 });
 
 test("a beta with no new line links to its commits, an alpha names its branch", () => {
-  const release = { tags: ["0.11.0", "0.12.0-beta.1"], current: "- First", previous: "- First", repoUrl: REPO_URL };
-  assert.match(writeNotes({ ...release, version: "0.12.0-beta.2", branch: "main" }), /No new changelog line/);
-  const alpha = writeNotes({ ...release, version: "0.13.0-alpha.1", current: "", branch: "feat/idea" });
-  assert.match(alpha, /^### Everything since \[0\.11\.0\].*\n\n- .*`feat\/idea`/);
+  const beta = { ...BETA, added: addedLines(CURRENT.en, CURRENT.en), current: CURRENT.en, language: "en" };
+  assert.match(writeNotes(beta), /No new changelog line/);
+  const alpha = { ...BETA, version: "0.13.0-alpha.1", current: "", added: [], branch: "feat/idea" };
+  assert.match(writeNotes({ ...alpha, language: "en" }), /^### Everything since \[0\.11\.0\].*\n\n- .*`feat\/idea`/);
+  assert.match(writeNotes({ ...alpha, language: "fr" }), /^### Tout ce qui change .*\n\n- .*`feat\/idea`/);
 });
 
 const CHANGELOG = "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- First\n\n## [0.11.0] - 2026-12-24\n\n- Old\n";

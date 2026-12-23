@@ -320,7 +320,7 @@ The **General** section also holds the installed version, the updates and the **
 
 Both sides look for a new version 30 seconds after they start, then every six hours, among the [releases](https://github.com/StarbreakersNet/miroar/releases) of this repository. A new version is downloaded in the background and checked before it is installed.
 
-- **Client**: when a version is ready, a button appears under the menu, and the **Miroar on this client** card (**Settings** > **General**) says so; its sun rises during the download. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed: the notes of the coming version, otherwise those of the installed one. **Check now** looks for a version right away.
+- **Client**: when a version is ready, a button appears under the menu, and the **Miroar on this client** card (**Settings** > **General**) says so; its sun rises during the download. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed, in the app's language: the notes of the coming version, otherwise those of the installed one. Notes older than the French translation stay in English. **Check now** looks for a version right away.
 - **Host**: the update installs as soon as no client is watching, and Miroar restarts in the notification area. Your settings and paired clients are kept. Turn off **Install updates automatically** to install by hand instead, with **Restart to install** on the **Miroar on this host** card (refused while a client is watching).
 
 ### Update the host from the client

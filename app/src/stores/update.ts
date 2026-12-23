@@ -4,7 +4,8 @@ import { useAppMessage } from "@/composables/useAppMessage";
 import { clientCore, isCommandError } from "@/utils/clientCore";
 import { releaseNotes as selectReleaseNotes } from "@/utils/changelog";
 import { i18n } from "@/utils/locale";
-import changelog from "@root/CHANGELOG.md?raw";
+import french from "@root/CHANGELOG.fr.md?raw";
+import english from "@root/CHANGELOG.md?raw";
 import type { UpdateInfo } from "@/types/Update";
 
 // The Rust core looks for updates on its own (at startup, then every six hours)
@@ -16,7 +17,9 @@ export const useUpdateStore = defineStore("update", () => {
     info.value?.state === "ready" ? info.value.version : undefined
   );
   const releaseNotes = computed(() =>
-    info.value ? selectReleaseNotes(info.value, changelog) : undefined
+    info.value
+      ? selectReleaseNotes(info.value, { en: english, fr: french }, i18n.global.locale.value)
+      : undefined
   );
 
   async function listen() {

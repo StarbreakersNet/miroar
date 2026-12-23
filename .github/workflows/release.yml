@@ -21,7 +21,7 @@ jobs:
     outputs:
       tag: ${{ steps.notes.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: notes
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -40,7 +40,7 @@ jobs:
           fi
           cat release-notes.md
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-notes
           path: release-notes.md
@@ -68,12 +68,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
       - run: |
-          tag="${{ needs.notes.outputs.tag }}"
           files=(
             artifacts/Miroar-Windows/Miroar-Windows.zip
             artifacts/Miroar-macOS/Miroar-macOS.zip
@@ -91,3 +90,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          tag: ${{ needs.notes.outputs.tag }}

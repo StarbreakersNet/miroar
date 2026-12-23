@@ -1,0 +1,15 @@
+# The workflows name each action by its commit: a tag can be moved to other code. One grouped PR a
+# month proposes the new versions.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

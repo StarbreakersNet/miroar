@@ -34,10 +34,10 @@ jobs:
       rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
       front: ${{ github.event_name != 'pull_request' || steps.filter.outputs.front == 'true' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         with:
           filters: |
             rust:
@@ -60,7 +60,7 @@ jobs:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       # Title passed through the environment: it comes from the PR author
@@ -76,17 +76,17 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy, rustfmt
           targets: x86_64-pc-windows-msvc, aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: checks
       # The Tauri app only builds on Linux with WebKitGTK; llvm-rc compiles its Windows
       # resources (icon, manifest) for the Windows cross-check
-      - uses: awalsh128/cache-apt-pkgs-action@v2
+      - uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2
         with:
           packages: libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev llvm
           version: 1
@@ -107,12 +107,12 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: lts/*
       # Node 25 and later no longer ship Corepack, which provides the project's Yarn version
-      - run: npm install --global corepack && corepack enable
+      - run: npm install --global corepack@0.37.0 && corepack enable
       - run: yarn install --immutable
       # Checks without fixing, unlike yarn lint
       - name: Format (Prettier)

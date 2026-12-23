@@ -7,6 +7,7 @@
 
 mod fetch;
 mod install;
+mod notes;
 mod release;
 mod version;
 
@@ -96,6 +97,8 @@ pub struct Info {
     #[serde(flatten)]
     pub state: State,
     pub current: &'static str,
+    /// Published notes of the running version, from the last check that could read them.
+    pub current_notes: Option<String>,
     /// Last check, in milliseconds since 1970.
     pub checked_at: Option<u64>,
     pub can_install: bool,
@@ -115,6 +118,7 @@ struct Shared {
     channel_changed_at: Option<Instant>,
     go_back: Option<release::Release>,
     checked_at: Option<u64>,
+    current_notes: Option<String>,
     archive: Option<PathBuf>,
     is_busy: bool,
 }
@@ -139,6 +143,7 @@ impl Updater {
                 channel_changed_at: None,
                 go_back: None,
                 checked_at: None,
+                current_notes: notes::load(&notes::dir(), current),
                 archive: None,
                 is_busy: false,
             }),
@@ -156,6 +161,7 @@ impl Updater {
         Info {
             state: shared.state.clone(),
             current: self.current,
+            current_notes: shared.current_notes.clone(),
             checked_at: shared.checked_at,
             can_install: self.can_install(),
             channel: shared.channel,
@@ -264,6 +270,7 @@ impl Updater {
             let _ = std::fs::remove_file(install::old_path(&exe));
         }
         let _ = std::fs::remove_dir_all(self.work_dir());
+        notes::remove_others(&notes::dir(), self.current);
     }
 
     fn shared(&self) -> MutexGuard<'_, Shared> {
@@ -342,11 +349,19 @@ impl Updater {
             return;
         };
         self.notify();
-        let found = self.find_release(channel);
-        if !self.advance(round, |shared| shared.checked_at = Some(now_ms())) {
+        let answer = self.find_release(channel);
+        let current_notes = answer.as_ref().ok().and_then(|answer| answer.current_notes.clone());
+        if let Some(notes) = &current_notes {
+            notes::save(&notes::dir(), self.current, notes);
+        }
+        let is_current = self.advance(round, |shared| {
+            shared.checked_at = Some(now_ms());
+            shared.current_notes = current_notes.or(shared.current_notes.take());
+        });
+        if !is_current {
             return;
         }
-        match found {
+        match answer.map(|answer| answer.found) {
             Ok(release::Found::Newer(release)) => {
                 self.set_go_back(round, None);
                 self.fetch_release(round, release);
@@ -371,7 +386,7 @@ impl Updater {
         format!("Miroar/{}", self.current)
     }
 
-    fn find_release(&self, channel: Channel) -> Result<release::Found, Error> {
+    fn find_release(&self, channel: Channel) -> Result<release::Answer, Error> {
         let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
         let json = fetch::text(&url, &self.user_agent())?;
         release::parse(&json, self.current, channel, self.program.asset())
@@ -390,6 +405,8 @@ impl Updater {
         match self.download(round, &release, &archive) {
             Ok(path) => {
                 log::info!("Version {:?} downloaded and verified, ready to install", release.version);
+                // Its first start shows them at once, even offline
+                notes::save(&notes::dir(), &release.version, &release.notes);
                 self.set_ready(round, path, release);
             }
             Err(error) => {

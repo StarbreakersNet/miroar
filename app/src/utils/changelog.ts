@@ -40,9 +40,10 @@ export function changelogEntry(changelog: string, version: string) {
   return undefined;
 }
 
-// The coming update's notes (GitHub Release body), otherwise those of the running version,
-// read from the changelogs built into the app; a build of an unreleased version shows
-// the "Unreleased" section. Notes that are not translated are shown in English
+// The coming update's notes, otherwise those of the running version, both as published (GitHub
+// Release body): they may have been edited after the build. The changelogs built into the app
+// stand in for them before a first check; a build of an unreleased version shows the "Unreleased"
+// section. Notes that are not translated are shown in English
 export function releaseNotes(
   info: UpdateInfo,
   changelogs: Record<Locale, string>,
@@ -51,6 +52,7 @@ export function releaseNotes(
   const locales = [...new Set<Locale>([locale, "en"])];
   const candidates: ReleaseNotes[] = [
     ...locales.flatMap(language => pendingNotes(info, language)),
+    ...locales.map(language => publishedNotes(info, language)),
     ...locales.flatMap(language => sectionNotes(changelogs[language], info.current, "current")),
     ...locales.flatMap(language => sectionNotes(changelogs[language], UNRELEASED, "unreleased")),
   ];
@@ -63,6 +65,11 @@ function pendingNotes(info: UpdateInfo, locale: Locale): ReleaseNotes[] {
     return [{ kind: "pending", version: info.version, sections: parseNotes(notes) }];
   }
   return [];
+}
+
+function publishedNotes({ current, currentNotes }: UpdateInfo, locale: Locale): ReleaseNotes {
+  const notes = localizedBody(currentNotes ?? "", locale);
+  return { kind: "current", version: current, sections: parseNotes(notes) };
 }
 
 function localizedBody(body: string, locale: Locale) {

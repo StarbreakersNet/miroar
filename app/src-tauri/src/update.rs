@@ -193,6 +193,7 @@ mod tests {
             checked_at: None,
             can_install: true,
             channel: Channel::Stable,
+            current_notes: None,
             go_back_version: None,
             releases_url: String::new(),
         }

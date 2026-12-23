@@ -86,6 +86,7 @@ describe("release notes", () => {
     current: "0.1.0",
     checkedAt: null,
     canInstall: true,
+    currentNotes: null,
     channel: "stable" as const,
     goBackVersion: null,
     releasesUrl: "",
@@ -130,6 +131,16 @@ describe("release notes", () => {
     expect(releaseNotes(info, CHANGELOGS, "fr")?.sections).toEqual([
       { title: "Nouveautés", isGroup: false, items: ["Écran virtuel"] },
     ]);
+  });
+
+  it("are the published ones for the running version, rather than those of the build", () => {
+    const info = { ...base, current: "0.2.0", currentNotes: body, state: "upToDate" as const };
+    expect(releaseNotes(info, CHANGELOGS, "fr")).toEqual({
+      kind: "current",
+      version: "0.2.0",
+      sections: [{ title: "", isGroup: false, items: ["Nouveau"] }],
+    });
+    expect(releaseNotes(info, CHANGELOGS, "en")?.sections[0].items).toEqual(["New"]);
   });
 
   it("are in English when they are not translated", () => {

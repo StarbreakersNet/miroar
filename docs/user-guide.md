@@ -132,7 +132,7 @@ The host then shows **Watch** on the client, and the client is listed under **Pa
 
 Each added host is drawn with its displays, in their real proportions. The sun tells how it is doing: on the horizon, the host is **Ready**; it rises during the connection and stays up during the stream. A host without a sun was not seen on the local network: it may be off, or reachable through a VPN. To remove a host, open its **…** menu.
 
-Click **Watch** on a paired host. The stream window opens at once, where you left it, and the app's window steps aside. Until the host's picture and sound arrive, the stream window shows the connection's steps: **Host connection**, **Pairing**, **Video stream** and **Audio**. **Cancel**, at the bottom right, stops the connection. If it fails, the stream window says why: **Try again** connects again, **Close** goes back to the app.
+Click **Watch** on a paired host. The stream window opens at once, where you left it, and the app's window steps aside. Until the host's picture and sound arrive, the stream window shows the connection's steps: **Host connection**, **Pairing**, **Video stream** and **Audio**. Each one shows for a moment, even when it is instant; once they are all done, the sun is fully up and the title says **The stream is ready**, just before the picture shows. **Cancel**, at the bottom right, stops the connection. If it fails, the stream window says why: **Try again** connects again, **Close** goes back to the app.
 
 - **Stop** in the app or in the stream window's menu, or closing the stream window, ends the stream. The app's window then comes back, as it does when the host stops the stream.
 - When the stream window is in the Dock, click Miroar's icon there to bring it back, even if macOS minimizes windows into the app's icon.
@@ -155,6 +155,7 @@ Move the pointer near the top center of the stream: a bar appears over the pictu
 - **Control**, when a command to take control is set, runs it like a click on the picture (see [Take control of the host](#control)).
 - **Reconnect** connects to the host again. **Stop** ends the stream, like closing the window.
 - **More options** (**…**): **Take control of the host** (⌘ ↩), when a command is set, **Presentation** (**Window**, **No title bar**, **Full screen**, switched without leaving the stream), **Always on top**, which keeps the stream above the other windows, **Automatic crop**, **Reset window position**, which puts the window back where it opened, and **Detailed statistics**, which switches the statistics panel between its main figures and every measure (and shows it).
+- **Settings…** (⌘ ,), at the bottom of the same menu, opens the app's settings without stopping the stream. Closing the app's window does not stop it either.
 - **Showing frames (experimental)**, in the same menu and outside full screen, chooses when frames leave for the display, without leaving the stream: **Synced with the display** (default), **As early as possible** or **As early as possible, with the window**. The last two may lower the latency, or make the motion less even: compare **To screen** and **Evenness** in the detailed statistics. The choice is kept for the next streams.
 
 The presentation, the statistics and their detail, the volume, **Always on top**, **Automatic crop** and the hidden desktop chosen here are kept for the next streams, like the settings. The green light does not change the presentation kept. In full screen, macOS's menu bar stays hidden so that it does not cover the bar. In a narrow window, the volume slider leaves the bar; **Mute** stays.
@@ -244,7 +245,7 @@ At the top of the page, a drawing of this client's screen shows where the window
 | **Hide the host's desktop** | Off by default. Only the host's windows, taskbar, menus and notifications show, over what is behind the stream (see [The host's windows without its desktop](#the-hosts-windows-without-its-desktop)). |
 | **Advanced settings of the hidden desktop** | Folded by default. How the host's windows, menus and panels are cut out, applied at once to the running stream; **Defaults** brings the original ones back. |
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
-| **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
+| **Pause once the stream is ready** | 1 s by default. Once all its steps are done, the connection animation stays this long before the stream shows. Set 0 to see the stream right after the last step. |
 
 ### Control
 

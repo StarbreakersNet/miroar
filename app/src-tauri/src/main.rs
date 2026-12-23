@@ -50,7 +50,7 @@ fn main() {
                 AppMode::Host => host::setup(app)?,
                 AppMode::Client => {
                     app.manage(commands::Store::open());
-                    app.manage(session::ActiveSession::default());
+                    app.manage(session::ActiveSession::open());
                     app.manage(actions::StreamActions::default());
                     app.manage(discovery::LocalNetwork::start(app.handle()));
                     local_api::start(app.handle());
@@ -136,9 +136,10 @@ pub fn quit_if_idle(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         local_api::wait_replies(&app);
-        let is_window_shown = app
-            .get_webview_window("main")
-            .is_some_and(|window| window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false));
+        let is_window_shown = app.get_webview_window("main").is_some_and(|window| {
+            let _ = window.set_always_on_top(false);
+            window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false)
+        });
         if !is_window_shown && session::is_idle(&app) {
             log::info!("Nothing watched and no window left: quitting");
             app.exit(0);
@@ -157,7 +158,12 @@ pub fn is_main_window_shown(app: &AppHandle) -> bool {
 }
 
 pub fn show_main_window(app: &AppHandle) {
+    raise_main_window(app, false);
+}
+
+pub fn raise_main_window(app: &AppHandle, is_always_on_top: bool) {
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_always_on_top(is_always_on_top);
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();

@@ -106,8 +106,8 @@
       },
       "hasOutline": "Contour de la fenêtre",
       "hasOutlineHelp": "Sans barre de titre, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près.",
-      "minLoader": "Durée minimale de l'animation de connexion",
-      "minLoaderHelp": "L'animation reste au moins ce temps, même si le flux est prêt avant (2,5 s par défaut, 0 pour la retirer dès que possible).",
+      "readyPause": "Pause une fois le flux prêt",
+      "readyPauseHelp": "Une fois toutes ses étapes terminées, l'animation de connexion reste ce temps avant de laisser place au flux (1 s par défaut, 0 pour l'afficher aussitôt).",
       "audio": "Son de l'hôte",
       "fpsValue": "{fps} i/s",
       "interfaceTitle": "Interface",
@@ -356,6 +356,7 @@
     },
     "streamWindow": {
       "title": "Connexion à \"{name}\"",
+      "ready": "Le flux est prêt",
       "failed": "Impossible de regarder \"{name}\"",
       "steps": {
         "host": "Connexion à l'hôte",
@@ -380,6 +381,7 @@
         "alwaysOnTop": "Toujours au premier plan",
         "resetPosition": "Replacer la fenêtre",
         "detailedStats": "Statistiques détaillées",
+        "settings": "Réglages…",
         "presentTiming": "Affichage des images (expérimental)",
         "presentSynced": "Synchronisé avec l'écran",
         "presentImmediate": "Au plus tôt",

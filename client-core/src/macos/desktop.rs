@@ -31,7 +31,7 @@ pub struct Desktop {
     stage: Rc<Stage>,
     menu: Rc<Menu>,
     notice: Rc<Notice>,
-    no_window: String,
+    no_window: RefCell<String>,
     on_action: ViewHandler,
     /// Whether the host tells where its windows are, once known.
     is_allowed: Cell<Option<bool>>,
@@ -59,7 +59,7 @@ impl Desktop {
             stage: stage.clone(),
             menu: menu.clone(),
             notice: notice.clone(),
-            no_window: no_window.to_owned(),
+            no_window: RefCell::new(no_window.to_owned()),
             on_action,
             is_allowed: Cell::new(None),
             is_hidden: Cell::new(options.hides_desktop && options.can_hide_desktop()),
@@ -98,11 +98,15 @@ impl Desktop {
         self.follow_pointer(is_hidden && self.stage.is_uncovered());
     }
 
+    pub fn show_texts(&self, no_window: &str) {
+        self.no_window.replace(no_window.to_owned());
+    }
+
     pub fn show_windows(&self, windows: Option<Vec<HostWindow>>) {
         let is_empty = windows.as_ref().is_some_and(Vec::is_empty);
         self.windows.replace(windows);
         if is_empty && self.stage.is_uncovered() {
-            self.notice.show_information(&self.no_window);
+            self.notice.show_information(&self.no_window.borrow());
         }
     }
 

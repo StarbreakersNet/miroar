@@ -7,10 +7,13 @@
 use std::cell::{Cell, RefCell};
 use std::f64::consts::PI;
 use std::ptr;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSAutoresizingMaskOptions, NSCursor, NSEvent, NSFont, NSFontWeight, NSFontWeightMedium, NSFontWeightRegular,
@@ -18,14 +21,16 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CFRetained, CFType, CGAffineTransform, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGColor, CGMutablePath, CGPath};
-use objc2_foundation::{NSArray, NSNumber, NSObject, NSRect, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSNull, NSNumber, NSObject, NSRect, NSString};
 use objc2_quartz_core::{
-    CABasicAnimation, CAGradientLayer, CALayer, CAMediaTiming, CAMediaTimingFunction, CAShapeLayer, CATextLayer,
-    CATransaction, kCAAlignmentCenter, kCAAlignmentLeft, kCALineCapRound, kCAMediaTimingFunctionEaseInEaseOut,
-    kCATruncationEnd,
+    CAAction, CABasicAnimation, CAGradientLayer, CALayer, CAMediaTiming, CAMediaTimingFunction, CAShapeLayer,
+    CATextLayer, CATransaction, kCAAlignmentCenter, kCAAlignmentLeft, kCALineCapRound,
+    kCAMediaTimingFunctionEaseInEaseOut, kCATruncationEnd,
 };
 
-use crate::platform::{ConnectStep, LoaderInfo, ViewAction, ViewHandler};
+use super::main_thread::OnMain;
+use crate::pace::{Advance, Pace, STEP_TIME, Stage};
+use crate::platform::{ConnectStep, LoaderInfo, LoaderTexts, ViewAction, ViewHandler};
 
 const SKY_WIDTH: CGFloat = 720.0;
 const SKY_HEIGHT: CGFloat = 200.0;
@@ -33,6 +38,7 @@ const SUN: CGFloat = 120.0;
 const HORIZON_HEIGHT: CGFloat = 3.0;
 const BAR_WIDTHS: [CGFloat; 3] = [110.0, 74.0, 40.0];
 const BAR_OPACITIES: [f32; 3] = [0.7, 0.45, 0.25];
+const BAR_OPACITIES_READY: [f32; 3] = [1.0, 0.8, 0.55];
 const BAR_HEIGHT: CGFloat = 4.0;
 const BAR_GAP: CGFloat = 7.0;
 /// From the top of the sky to the bottom of the last bar.
@@ -52,9 +58,12 @@ const BUTTON_PADDING: CGFloat = 16.0;
 const BUTTON_GAP: CGFloat = 10.0;
 const BUTTON_SIZE: CGFloat = 13.0;
 const CORNER_MARGIN: CGFloat = 18.0;
+const GLOW_OPACITY: f32 = 0.45;
+const GLOW_OPACITY_READY: f32 = 1.0;
 const MIN_SCALE: CGFloat = 0.4;
-/// How far the sun has risen above the horizon, at each step and after a failure.
+/// How far the sun has risen above the horizon, at each step, once ready and after a failure.
 const RISE: [CGFloat; 4] = [0.3, 0.45, 0.6, 0.8];
+const RISE_READY: CGFloat = 1.0;
 const RISE_FAILED: CGFloat = 0.12;
 
 /// Miroar's "Aube" palette, dark theme.
@@ -181,15 +190,20 @@ impl Button {
         let text_color = if style == ButtonStyle::Primary { ON_PRIMARY } else { TEXT };
         let weight = if style == ButtonStyle::Primary { weight_semibold() } else { weight_medium() };
         let label = text_layer(&NSFont::systemFontOfSize_weight(BUTTON_SIZE, weight), text_color, true);
-        set_text(&label, text);
         view.ivars().background.addSublayer(&label);
+        stay_still(&view.ivars().background);
+        stay_still(&label);
         let this = Self { view, label };
-        let size = this.size();
-        this.label.setFrame(CGRect::new(
-            CGPoint::new(BUTTON_PADDING, (BUTTON_HEIGHT - LABEL_HEIGHT) / 2.0 - 1.0),
-            CGSize::new(size.width - 2.0 * BUTTON_PADDING, LABEL_HEIGHT),
-        ));
+        this.set_text(text);
         this
+    }
+
+    fn set_text(&self, text: &str) {
+        set_text(&self.label, text);
+        self.label.setFrame(CGRect::new(
+            CGPoint::new(BUTTON_PADDING, (BUTTON_HEIGHT - LABEL_HEIGHT) / 2.0 - 1.0),
+            CGSize::new(self.size().width - 2.0 * BUTTON_PADDING, LABEL_HEIGHT),
+        ));
     }
 
     fn size(&self) -> CGSize {
@@ -221,11 +235,11 @@ impl StepRow {
     fn new(text: &str) -> Self {
         let icon = CALayer::new();
         icon.setBounds(CGRect::new(CGPoint::ZERO, CGSize::new(ICON, ICON)));
-        let circle = circle_path(ICON / 2.0 - 1.5);
+        let circle = circle_path(ICON, ICON / 2.0 - 1.5);
         let ring = shape(&circle, None, Some(BORDER), 3.0);
         let arc = shape(&circle, None, Some(DAWN_LIGHT), 3.0);
         arc.setStrokeEnd(0.25);
-        let disc = shape(&circle_path(ICON / 2.0), Some(DAWN_LIGHT), None, 0.0);
+        let disc = shape(&circle_path(ICON, ICON / 2.0), Some(DAWN_LIGHT), None, 0.0);
         let check = shape(&polyline(&[(6.0, 9.6), (8.6, 7.0), (14.0, 12.4)]), None, Some(ON_PRIMARY), 2.0);
         let cross = shape(&cross_path(), None, Some(ON_PRIMARY), 2.0);
         for layer in [&ring, &arc, &disc, &check, &cross] {
@@ -270,8 +284,21 @@ impl StepRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     Progress(ConnectStep),
+    /// Every step is done: the stream is about to show.
+    Ready,
     Failed(ConnectStep),
     Hidden,
+}
+
+impl State {
+    fn mark(self, step: ConnectStep) -> Mark {
+        match self {
+            Self::Progress(current) if step == current => Mark::Active,
+            Self::Failed(current) if step == current => Mark::Failed,
+            Self::Progress(current) | Self::Failed(current) if step > current => Mark::Pending,
+            _ => Mark::Done,
+        }
+    }
 }
 
 pub struct Loader {
@@ -293,14 +320,25 @@ pub struct Loader {
     close: Button,
     retry: Button,
     state: Cell<State>,
+    pace: Cell<Pace>,
+    /// Called once the progress leaves for the stream.
+    on_over: RefCell<Option<Box<dyn FnOnce()>>>,
     size: Cell<CGSize>,
-    title_text: RefCell<String>,
+    texts: RefCell<LoaderTexts>,
+    host_name: String,
+    failure_title: RefCell<String>,
     is_motion_reduced: bool,
 }
 
 impl Loader {
     /// Adds itself above everything in `content`, showing the first step.
-    pub fn new(mtm: MainThreadMarker, content: &NSView, info: &LoaderInfo, on_action: &ViewHandler) -> Self {
+    pub fn new(
+        mtm: MainThreadMarker,
+        content: &NSView,
+        info: &LoaderInfo,
+        ready_pause: Duration,
+        on_action: &ViewHandler,
+    ) -> Self {
         let root = CALayer::new();
         root.setBackgroundColor(Some(&color(BACKGROUND)));
         let view = NSView::initWithFrame(mtm.alloc(), content.bounds());
@@ -325,8 +363,8 @@ impl Loader {
         glow.setShadowColor(Some(&color(DAWN_LIGHT)));
         glow.setShadowOffset(CGSize::ZERO);
         glow.setShadowRadius(30.0);
-        glow.setShadowOpacity(0.45);
-        glow.setShadowPath(Some(&circle_path(SUN / 2.0)));
+        glow.setShadowOpacity(GLOW_OPACITY);
+        glow.setShadowPath(Some(&circle_path(SUN, SUN / 2.0)));
         let face = CAGradientLayer::new();
         face.setFrame(CGRect::new(CGPoint::ZERO, CGSize::new(SUN, SUN)));
         face.setCornerRadius(SUN / 2.0);
@@ -403,48 +441,103 @@ impl Loader {
             close,
             retry,
             state: Cell::new(State::Progress(ConnectStep::Host)),
+            pace: Cell::new(Pace::new(Instant::now(), ready_pause)),
+            on_over: RefCell::new(None),
             size: Cell::new(content.bounds().size),
-            title_text: RefCell::new(info.texts.title(&info.host_name)),
+            texts: RefCell::new(info.texts.clone()),
+            host_name: info.host_name.clone(),
+            failure_title: RefCell::new(String::new()),
             is_motion_reduced: NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion(),
         };
-        CATransaction::begin();
-        CATransaction::setDisableActions(true);
-        this.render();
-        CATransaction::commit();
+        without_animation(|| this.render());
         this
     }
 
-    /// Steps before `step` are done. Ignored once failed or hidden.
-    pub fn show_step(&self, step: ConnectStep) {
-        if let State::Progress(current) = self.state.get()
-            && step > current
-        {
-            self.state.set(State::Progress(step));
-            self.animate(|| self.render());
+    /// Steps before `step` are done. It shows once they have been seen, unless failed or hidden by then.
+    pub fn show_step(self: &Rc<Self>, step: ConnectStep) {
+        self.change_pace(|pace| pace.reach(step));
+        self.advance();
+    }
+
+    /// The stream plays: the steps left show, then the progress fades out and `on_over` is called.
+    pub fn finish(self: &Rc<Self>, on_over: impl FnOnce() + 'static) {
+        *self.on_over.borrow_mut() = Some(Box::new(on_over));
+        self.change_pace(Pace::finish);
+        self.advance();
+    }
+
+    fn change_pace<T>(&self, change: impl FnOnce(&mut Pace) -> T) -> T {
+        let mut pace = self.pace.get();
+        let result = change(&mut pace);
+        self.pace.set(pace);
+        result
+    }
+
+    fn advance(self: &Rc<Self>) {
+        while matches!(self.state.get(), State::Progress(_) | State::Ready) {
+            match self.change_pace(|pace| pace.advance(Instant::now())) {
+                Advance::Show(Stage::Step(step)) => self.show(State::Progress(step)),
+                Advance::Show(Stage::Ready) => self.show(State::Ready),
+                Advance::Show(Stage::Over) => self.leave(),
+                Advance::Wait(left) => return self.advance_after(left),
+                Advance::Idle => return,
+            }
         }
     }
 
-    /// The step that was running fails.
-    pub fn show_failure(&self, title: &str, detail: &str) {
-        let step = match self.state.get() {
-            State::Progress(step) | State::Failed(step) => step,
-            State::Hidden => return,
-        };
-        self.state.set(State::Failed(step));
-        *self.title_text.borrow_mut() = title.to_owned();
-        set_text(&self.detail, detail);
+    fn advance_after(self: &Rc<Self>, delay: Duration) {
+        let loader = Arc::new(OnMain::new(Rc::downgrade(self), self.view.mtm()));
+        OnMain::run_after(&loader, delay, |loader| {
+            if let Some(loader) = loader.upgrade() {
+                loader.advance();
+            }
+        });
+    }
+
+    fn show(&self, state: State) {
+        self.state.set(state);
         self.animate(|| self.render());
     }
 
-    pub fn is_in_progress(&self) -> bool {
-        matches!(self.state.get(), State::Progress(_))
+    fn leave(&self) {
+        self.hide();
+        let on_over = self.on_over.borrow_mut().take();
+        if let Some(on_over) = on_over {
+            on_over();
+        }
     }
 
-    /// Fades out over the stream once it plays.
-    pub fn hide(&self) {
-        if self.state.get() == State::Hidden {
-            return;
-        }
+    /// The step that was running fails, at once.
+    pub fn show_failure(&self, title: &str, detail: &str) {
+        let step = match self.state.get() {
+            State::Progress(_) | State::Ready => self.pace.get().current_step(),
+            State::Failed(step) => step,
+            State::Hidden => return,
+        };
+        self.on_over.borrow_mut().take();
+        *self.failure_title.borrow_mut() = title.to_owned();
+        set_text(&self.detail, detail);
+        self.show(State::Failed(step));
+    }
+
+    /// A failure keeps its own texts.
+    pub fn show_texts(&self, texts: &LoaderTexts) {
+        self.texts.replace(texts.clone());
+        without_animation(|| {
+            for (row, text) in self.steps.iter().zip(&texts.steps) {
+                set_text(&row.label, text);
+            }
+            for (button, text) in
+                [(&self.cancel, &texts.cancel), (&self.close, &texts.close), (&self.retry, &texts.retry)]
+            {
+                button.set_text(text);
+            }
+            self.render();
+        });
+    }
+
+    /// Fades out over the stream.
+    fn hide(&self) {
         self.state.set(State::Hidden);
         for button in [&self.cancel, &self.close, &self.retry] {
             button.set_shown(false);
@@ -472,10 +565,7 @@ impl Loader {
 
     pub fn layout(&self, size: CGSize) {
         self.size.set(size);
-        CATransaction::begin();
-        CATransaction::setDisableActions(true);
-        self.place();
-        CATransaction::commit();
+        without_animation(|| self.place());
     }
 
     /// Sharp text and shapes on the window's display.
@@ -485,26 +575,28 @@ impl Loader {
         for button in [&self.cancel, &self.close, &self.retry] {
             layers.push(&button.label);
         }
-        for layer in layers {
-            layer.setContentsScale(scale);
-        }
+        without_animation(|| {
+            for layer in layers {
+                layer.setContentsScale(scale);
+            }
+        });
     }
 
     fn animate(&self, change: impl FnOnce()) {
         CATransaction::begin();
-        CATransaction::setAnimationDuration(0.6);
+        CATransaction::setAnimationDuration(STEP_TIME.as_secs_f64());
         CATransaction::setAnimationTimingFunction(Some(&ease_in_out()));
         change();
         CATransaction::commit();
     }
 
     fn render(&self) {
-        let (step, is_failed) = match self.state.get() {
-            State::Progress(step) => (step, false),
-            State::Failed(step) => (step, true),
-            State::Hidden => return,
-        };
-        set_text(&self.title, &self.title_text.borrow());
+        let state = self.state.get();
+        if state == State::Hidden {
+            return;
+        }
+        let is_failed = matches!(state, State::Failed(_));
+        set_text(&self.title, &self.title_text());
         self.detail.setHidden(!is_failed);
         if is_failed {
             set_colors(&self.face, &[color(SET_SUN), color(SET_SUN)]);
@@ -522,22 +614,21 @@ impl Loader {
             for bar in &self.bar_layers {
                 bar.setBackgroundColor(Some(&color(DAWN_LIGHT)));
             }
-            if !self.is_motion_reduced {
+            if state == State::Ready {
+                self.glow.setShadowOpacity(GLOW_OPACITY_READY);
+                for (bar, opacity) in self.bar_layers.iter().zip(BAR_OPACITIES_READY) {
+                    bar.setOpacity(opacity);
+                }
+            } else if !self.is_motion_reduced {
                 pulse(&self.glow, "shadowOpacity", 0.3, 0.6, 1.3);
                 pulse(&self.bars, "opacity", 1.0, 0.45, 0.9);
             }
         }
         for (index, row) in self.steps.iter().enumerate() {
-            let current = ConnectStep::ALL[index];
-            row.mark(match current.cmp(&step) {
-                std::cmp::Ordering::Less => Mark::Done,
-                std::cmp::Ordering::Equal if is_failed => Mark::Failed,
-                std::cmp::Ordering::Equal => Mark::Active,
-                std::cmp::Ordering::Greater => Mark::Pending,
-            });
+            row.mark(state.mark(ConnectStep::ALL[index]));
         }
         for (index, connector) in self.connectors.iter().enumerate() {
-            let is_done = ConnectStep::ALL[index] < step;
+            let is_done = state.mark(ConnectStep::ALL[index]) == Mark::Done;
             connector.setBackgroundColor(Some(&color(if is_done { DAWN_LIGHT } else { BORDER })));
         }
         self.cancel.set_shown(!is_failed);
@@ -546,9 +637,20 @@ impl Loader {
         self.place();
     }
 
+    fn title_text(&self) -> String {
+        match self.state.get() {
+            State::Ready => self.texts.borrow().ready.clone(),
+            State::Failed(_) => self.failure_title.borrow().clone(),
+            State::Progress(_) | State::Hidden => self.texts.borrow().title(&self.host_name),
+        }
+    }
+
     fn place(&self) {
-        let (State::Progress(step) | State::Failed(step)) = self.state.get() else {
-            return;
+        let rise = match self.state.get() {
+            State::Progress(step) => RISE[step as usize],
+            State::Ready => RISE_READY,
+            State::Failed(_) => RISE_FAILED,
+            State::Hidden => return,
         };
         let is_failed = matches!(self.state.get(), State::Failed(_));
         let size = self.size.get();
@@ -573,7 +675,6 @@ impl Loader {
             CGPoint::new(center_x - SKY_WIDTH / 2.0, at(0.0, SKY_HEIGHT)),
             CGSize::new(SKY_WIDTH, SKY_HEIGHT),
         ));
-        let rise = if is_failed { RISE_FAILED } else { RISE[step as usize] };
         self.sun.setPosition(CGPoint::new(SKY_WIDTH / 2.0, SUN * rise - SUN / 2.0));
         let mut top = SKY_HEIGHT;
         self.horizon.setFrame(CGRect::new(
@@ -626,15 +727,17 @@ impl Loader {
 
         let corner_width = (size.width / 2.0 - 2.0 * CORNER_MARGIN).max(0.0);
         self.corner.setFrame(CGRect::new(CGPoint::new(24.0, CORNER_MARGIN), CGSize::new(corner_width, LABEL_HEIGHT)));
-        let cancel = self.cancel.size();
-        self.cancel.place(CGPoint::new(size.width - CORNER_MARGIN - cancel.width, 12.0));
         // The buttons under the steps, where the scaled group puts them.
         let (close, retry) = (self.close.size(), self.retry.size());
         let buttons_width = close.width + BUTTON_GAP + retry.width;
         let buttons_y = size.height / 2.0 + (at(top, BUTTON_HEIGHT) - height / 2.0) * scale;
         let left = size.width / 2.0 - buttons_width / 2.0;
-        self.close.place(CGPoint::new(left, buttons_y));
-        self.retry.place(CGPoint::new(left + close.width + BUTTON_GAP, buttons_y));
+        // They appear in place: only the picture above them moves.
+        without_animation(|| {
+            self.cancel.place(CGPoint::new(size.width - CORNER_MARGIN - self.cancel.size().width, 12.0));
+            self.close.place(CGPoint::new(left, buttons_y));
+            self.retry.place(CGPoint::new(left + close.width + BUTTON_GAP, buttons_y));
+        });
     }
 }
 
@@ -645,6 +748,23 @@ impl Drop for Loader {
         }
         self.view.removeFromSuperview();
     }
+}
+
+/// AppKit gives a view's own layer its place and size when it likes, outside [`without_animation`]: Core
+/// Animation would then animate them, the button growing or shrinking as it appears.
+fn stay_still(layer: &CALayer) {
+    let keys = ["bounds", "position", "contents", "contentsScale", "hidden", "onOrderIn"].map(NSString::from_str);
+    let none = NSNull::null();
+    let none: &ProtocolObject<dyn CAAction> = ProtocolObject::from_ref(&*none);
+    let keys = keys.each_ref().map(|key| &**key);
+    layer.setActions(Some(&NSDictionary::from_slices(&keys, &[none; 6])));
+}
+
+fn without_animation(change: impl FnOnce()) {
+    CATransaction::begin();
+    CATransaction::setDisableActions(true);
+    change();
+    CATransaction::commit();
 }
 
 fn contains(rect: NSRect, point: CGPoint) -> bool {
@@ -730,9 +850,9 @@ fn ease_in_out() -> Retained<CAMediaTimingFunction> {
     CAMediaTimingFunction::functionWithName(unsafe { kCAMediaTimingFunctionEaseInEaseOut })
 }
 
-/// A circle centered in the 20 × 20 icon.
-fn circle_path(radius: CGFloat) -> CFRetained<CGPath> {
-    let center = ICON / 2.0;
+/// A circle centered in a square layer of side `size`.
+fn circle_path(size: CGFloat, radius: CGFloat) -> CFRetained<CGPath> {
+    let center = size / 2.0;
     let rect = CGRect::new(CGPoint::new(center - radius, center - radius), CGSize::new(2.0 * radius, 2.0 * radius));
     // SAFETY: a null transform is allowed.
     unsafe { CGPath::with_ellipse_in_rect(rect, ptr::null()) }

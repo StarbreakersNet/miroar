@@ -16,4 +16,4 @@ export const BITRATE_MAX_MBPS = 1000;
 export const HDR_PEAK_MIN_NITS = 100;
 export const HDR_PEAK_MAX_NITS = 10000;
 
-export const MIN_LOADER_MAX_SECONDS = 10;
+export const READY_PAUSE_MAX_SECONDS = 10;

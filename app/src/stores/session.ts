@@ -34,6 +34,8 @@ export const useSessionStore = defineStore("session", () => {
   // Only from a host that can update from the client
   const hostUpdate = ref<HostUpdate>();
   const reconnecting = ref<Reconnecting>();
+  /** When the stream window last asked for the settings */
+  const settingsAskedAt = ref<number>();
 
   const isBusy = computed(
     () => connectingAddress.value !== undefined || connected.value !== undefined
@@ -62,6 +64,9 @@ export const useSessionStore = defineStore("session", () => {
       }),
       clientCore.listenReconnecting(next => {
         reconnecting.value = next ?? undefined;
+      }),
+      clientCore.listenSettingsAsked(() => {
+        settingsAskedAt.value = Date.now();
       }),
     ]);
     restore(await clientCore.sessionState());
@@ -94,6 +99,7 @@ export const useSessionStore = defineStore("session", () => {
     );
     return {
       title: t("streamWindow.title", { name: "{name}" }),
+      ready: t("streamWindow.ready"),
       failed: t("streamWindow.failed", { name: "{name}" }),
       steps: [
         t("streamWindow.steps.host"),
@@ -123,6 +129,7 @@ export const useSessionStore = defineStore("session", () => {
         alwaysOnTop: t("streamWindow.menu.alwaysOnTop"),
         resetPosition: t("streamWindow.menu.resetPosition"),
         detailedStats: t("streamWindow.menu.detailedStats"),
+        settings: t("streamWindow.menu.settings"),
         presentTiming: t("streamWindow.menu.presentTiming"),
         presentSynced: t("streamWindow.menu.presentSynced"),
         presentImmediate: t("streamWindow.menu.presentImmediate"),
@@ -258,6 +265,7 @@ export const useSessionStore = defineStore("session", () => {
     pinRequest,
     hostUpdate,
     reconnecting,
+    settingsAskedAt,
     isBusy,
     listen,
     connect,

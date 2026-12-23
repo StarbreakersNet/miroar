@@ -12,7 +12,6 @@ use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use miroar_protocol::crop::{self, Crop, CropRequest};
@@ -37,8 +36,7 @@ use objc2_quartz_core::CAMetalLayer;
 use super::audio;
 use super::desktop::Desktop;
 use super::loader::Loader;
-use super::main_thread::OnMain;
-use super::menu::{Menu, MenuCommand};
+use super::menu::{Menu, MenuCommand, SETTINGS_KEY};
 use super::notice::Notice;
 use super::render::{Device, Output, configure_layer};
 use super::stage::Stage;
@@ -47,8 +45,8 @@ use super::surface::{ClickHandler, StreamSurface};
 use crate::actions::{self, ActionTrigger, Point, TakeTrigger};
 use crate::placement::{self, Rect, Screen};
 use crate::platform::{
-    ConnectStep, LoaderInfo, OutputError, Scaling, ScreenPoint, ViewAction, ViewHandler, WindowMode, WindowOptions,
-    WindowPlacement,
+    ConnectStep, LoaderInfo, LoaderTexts, OutputError, Scaling, ScreenPoint, ViewAction, ViewHandler, WindowMode,
+    WindowOptions, WindowPlacement,
 };
 use crate::stats::{Quality, StreamFormat, StreamStats};
 
@@ -64,6 +62,8 @@ pub struct NativeIvars {
     cursor_timer: RefCell<Option<Retained<NSTimer>>>,
     /// ⌘↩, when the window offers to take control of the host.
     on_take_shortcut: RefCell<Option<Rc<dyn Fn()>>>,
+    /// ⌘, opens the app's settings.
+    on_settings_shortcut: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 define_class!(
@@ -90,14 +90,18 @@ define_class!(
             self.close();
         }
 
-        /// Viewing only: keys are not sent to the host. ⌘↩ takes control.
+        /// Viewing only: keys are not sent to the host. ⌘↩ takes control, ⌘, opens the settings.
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
-            if is_take_shortcut(event) {
-                let take = self.ivars().on_take_shortcut.borrow().clone();
-                if let Some(take) = take {
-                    take();
-                }
+            let shortcut = if is_take_shortcut(event) {
+                self.ivars().on_take_shortcut.borrow().clone()
+            } else if is_settings_shortcut(event) {
+                self.ivars().on_settings_shortcut.borrow().clone()
+            } else {
+                None
+            };
+            if let Some(shortcut) = shortcut {
+                shortcut();
             }
         }
 
@@ -163,8 +167,6 @@ pub struct StreamWindow {
     /// Closed by the app rather than the user: no [`ViewAction::Closed`].
     is_closing: Rc<Cell<bool>>,
     observers: Vec<Observer>,
-    /// The progress stays until then at least.
-    loader_until: Instant,
     /// Maximum refresh rate of the display at opening.
     pub display_hz: Option<u32>,
 }
@@ -198,7 +200,7 @@ impl StreamWindow {
         );
         view.addSubview(&video);
         let stats = StatsView::new(mtm, &view, &info.texts, options);
-        let loader = Rc::new(Loader::new(mtm, &view, info, &on_action));
+        let loader = Rc::new(Loader::new(mtm, &view, info, options.ready_pause(), &on_action));
         loader.set_scale(window.backingScaleFactor());
         window.setContentView(Some(&view));
 
@@ -229,6 +231,8 @@ impl StreamWindow {
                 }
             }));
         }
+        let settings = on_action.clone();
+        *window.ivars().on_settings_shortcut.borrow_mut() = Some(Rc::new(move || settings(ViewAction::OpenSettings)));
         let is_closing = Rc::new(Cell::new(false));
         let mut observers = vec![closed_observer(&window, &stage, is_closed, is_closing.clone(), on_action)];
         // SAFETY: AppKit constants, valid for the whole run.
@@ -263,7 +267,6 @@ impl StreamWindow {
             loader,
             is_closing,
             observers,
-            loader_until: Instant::now() + options.min_loader(),
             display_hz,
         })
     }
@@ -294,21 +297,16 @@ impl StreamWindow {
         self.loader.show_failure(title, detail);
     }
 
-    /// The stream plays: the progress fades out over it, once it has been shown long enough.
+    /// The stream plays: the progress fades out over it, once it has shown its last steps.
     pub fn hide_loader(&self) {
         self.controls.is_playing.set(true);
-        let remaining = self.loader_until.saturating_duration_since(Instant::now());
-        if remaining == Duration::ZERO {
-            self.loader.hide();
-            return self.controls.uncover();
-        }
-        let covered = Arc::new(OnMain::new((self.loader.clone(), self.controls.clone()), self.window.mtm()));
-        OnMain::run_after(&covered, remaining, |(loader, controls)| {
-            if loader.is_in_progress() {
-                loader.hide();
-                controls.uncover();
-            }
-        });
+        let controls = self.controls.clone();
+        self.loader.finish(move || controls.uncover());
+    }
+
+    pub fn show_texts(&self, texts: &LoaderTexts) {
+        self.loader.show_texts(texts);
+        self.controls.show_texts(texts);
     }
 
     pub fn show_notice(&self, text: &str) {
@@ -734,6 +732,7 @@ impl Controls {
                 self.change(options, true);
             }
             MenuCommand::ResetPosition => self.reset_position(),
+            MenuCommand::OpenSettings => (self.on_action)(ViewAction::OpenSettings),
             MenuCommand::Reconnect => (self.on_action)(ViewAction::Reconnect),
             MenuCommand::More => self.menu.pop_more(&options),
             MenuCommand::TakeControl => self.take_control(ActionTrigger::Button, None),
@@ -756,9 +755,22 @@ impl Controls {
 
     fn show_crop(&self, crop: Crop) {
         self.crop.set(crop);
-        self.menu.show_crop(crop.side > 0, crop.side > 0 || self.next_side() > 0);
+        self.show_crop_button();
         self.stage.want_side(crop.side);
         self.follow_crop();
+    }
+
+    fn show_crop_button(&self) {
+        let is_cropped = self.crop.get().side > 0;
+        self.menu.show_crop(is_cropped, is_cropped || self.next_side() > 0);
+    }
+
+    fn show_texts(&self, texts: &LoaderTexts) {
+        self.menu.show_texts(&texts.menu);
+        self.stats.show_texts(texts);
+        self.desktop.show_texts(&texts.menu.no_host_window);
+        self.show_crop_button();
+        self.follow_desktop();
     }
 
     fn uncover(&self) {
@@ -881,8 +893,17 @@ fn take_on_click(trigger: TakeTrigger, controls: &Rc<Controls>) -> ClickHandler 
 
 /// ⌘↩, with no other modifier.
 fn is_take_shortcut(event: &NSEvent) -> bool {
-    let flags = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
-    RETURN_KEYS.contains(&event.keyCode()) && flags == NSEventModifierFlags::Command
+    RETURN_KEYS.contains(&event.keyCode()) && flags(event) == NSEventModifierFlags::Command
+}
+
+/// ⌘ and the comma, by its character: its key changes with the keyboard's layout.
+fn is_settings_shortcut(event: &NSEvent) -> bool {
+    flags(event) == NSEventModifierFlags::Command
+        && event.charactersIgnoringModifiers().is_some_and(|characters| characters.to_string() == SETTINGS_KEY)
+}
+
+fn flags(event: &NSEvent) -> NSEventModifierFlags {
+    event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask
 }
 
 fn observe(window: &NativeWindow, name: &NSNotificationName, action: impl Fn(&NSWindow) + 'static) -> Observer {

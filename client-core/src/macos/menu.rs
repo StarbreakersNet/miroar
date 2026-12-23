@@ -25,6 +25,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSInteger, NSObject, NSPoint, NSRect, NSString, NSTimer};
+use objc2_quartz_core::CATransaction;
 
 use crate::placement;
 use crate::platform::{MenuTexts, PresentTiming, WindowMode, WindowOptions};
@@ -54,6 +55,8 @@ const DAWN_LIGHT: u32 = 0xF9A8D4;
 const TAKE_SYMBOL: &str = "cursorarrow.rays";
 const CROP_SYMBOL: &str = "rectangle.arrowtriangle.2.inward";
 const DESKTOP_SYMBOL: &str = "square.on.square.dashed";
+/// With ⌘, as in every macOS app.
+pub(super) const SETTINGS_KEY: &str = ",";
 const TOGGLED_ALPHA: CGFloat = 0.22;
 
 /// What a control of the menu asks for: its tag.
@@ -78,11 +81,12 @@ pub enum MenuCommand {
     ToggleCrop,
     ToggleAutoCrop,
     ToggleDesktop,
+    OpenSettings,
     Timing(PresentTiming),
 }
 
 impl MenuCommand {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 23] = [
         Self::Close,
         Self::Minimize,
         Self::ToggleFullscreen,
@@ -102,6 +106,7 @@ impl MenuCommand {
         Self::ToggleCrop,
         Self::ToggleAutoCrop,
         Self::ToggleDesktop,
+        Self::OpenSettings,
         Self::Timing(PresentTiming::Synced),
         Self::Timing(PresentTiming::Immediate),
         Self::Timing(PresentTiming::WithWindow),
@@ -244,7 +249,12 @@ impl MenuZone {
         self.cancel_hide();
         let bar = &self.ivars().bar;
         if !self.ivars().is_shown.replace(true) {
+            // Hidden, its controls may not have their final size yet: they would take it during the fade.
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
             bar.setHidden(false);
+            bar.layoutSubtreeIfNeeded();
+            CATransaction::commit();
             fade(bar, 1.0, None);
         }
     }
@@ -390,6 +400,8 @@ impl MenuLights {
     }
 }
 
+type Tip = fn(&MenuTexts) -> &str;
+
 /// The bar and its controls, whose look follows the window's options.
 pub struct Menu {
     zone: Retained<MenuZone>,
@@ -410,8 +422,12 @@ pub struct Menu {
     more: Retained<NSButton>,
     dot: Retained<NSImageView>,
     quality: Retained<NSTextField>,
+    take: Retained<NSButton>,
+    stop: Retained<NSButton>,
+    /// The tooltips that never change but with the language.
+    tips: Vec<(Retained<NSView>, Tip)>,
     target: Retained<MenuTarget>,
-    texts: MenuTexts,
+    texts: RefCell<MenuTexts>,
     /// The bar and the "…" menu offer to take control of the host.
     can_take_control: bool,
     content_size: Cell<CGSize>,
@@ -474,6 +490,17 @@ impl Menu {
         row.setCustomSpacing_afterView(LIGHTS_SPACING, &lights);
         row.setCustomSpacing_afterView(VOLUME_SPACING, &slider);
 
+        let mut tips: Vec<(Retained<NSView>, Tip)> = vec![
+            (view(&handle), |texts| &texts.move_hint),
+            (view(&stats), |texts| &texts.stats),
+            (view(&slider), |texts| &texts.volume),
+            (view(&take), |texts| &texts.take_control_long),
+            (view(&reconnect), |texts| &texts.reconnect),
+            (view(&more), |texts| &texts.more),
+        ];
+        let light_tips: [Tip; 3] = [|texts| &texts.close, |texts| &texts.minimize, |texts| &texts.fullscreen];
+        tips.extend(lights.arrangedSubviews().iter().zip(light_tips));
+
         let material = material(mtm, &row, BAR_RADIUS);
         let bar = NSView::new(mtm);
         bar.setWantsLayer(true);
@@ -505,8 +532,11 @@ impl Menu {
             more,
             dot,
             quality,
+            take,
+            stop,
+            tips,
             target,
-            texts: texts.clone(),
+            texts: RefCell::new(texts.clone()),
             can_take_control,
             content_size: Cell::new(content.bounds().size),
         };
@@ -537,16 +567,24 @@ impl Menu {
         self.bar.setFrameOrigin(origin);
     }
 
+    /// [`Self::show_options`], [`Self::show_crop`] and [`Self::show_desktop`] follow, for their buttons.
+    pub fn show_texts(&self, texts: &MenuTexts) {
+        for (view, tip) in &self.tips {
+            view.setToolTip(Some(&NSString::from_str(tip(texts))));
+        }
+        self.take.setTitle(&NSString::from_str(&texts.take_control));
+        self.stop.setTitle(&NSString::from_str(&texts.stop));
+        self.texts.replace(texts.clone());
+    }
+
     pub fn show_options(&self, options: &WindowOptions) {
+        let texts = self.texts.borrow();
         let has_lights = options.mode != WindowMode::Windowed || self.is_desktop_hidden.get();
         self.lights.setHidden(!has_lights);
         self.lights_divider.setHidden(!has_lights);
         set_toggled(&self.stats, options.show_stats);
-        let (symbol, tip) = if options.is_muted {
-            ("speaker.slash.fill", &self.texts.unmute)
-        } else {
-            ("speaker.wave.2.fill", &self.texts.mute)
-        };
+        let (symbol, tip) =
+            if options.is_muted { ("speaker.slash.fill", &texts.unmute) } else { ("speaker.wave.2.fill", &texts.mute) };
         self.mute.setImage(symbol_image(symbol, tip).as_deref());
         self.mute.setToolTip(Some(&NSString::from_str(tip)));
         set_toggled(&self.mute, options.is_muted);
@@ -558,7 +596,8 @@ impl Menu {
 
     /// `can_crop`: the button has bars to hide, or hides some.
     pub fn show_crop(&self, is_cropped: bool, can_crop: bool) {
-        let tip = if is_cropped { &self.texts.uncrop } else { &self.texts.crop };
+        let texts = self.texts.borrow();
+        let tip = if is_cropped { &texts.uncrop } else { &texts.crop };
         self.crop.setToolTip(Some(&NSString::from_str(tip)));
         self.crop.setEnabled(can_crop);
         set_toggled(&self.crop, is_cropped);
@@ -567,10 +606,11 @@ impl Menu {
     /// [`Self::show_options`] follows, for the window's lights.
     pub fn show_desktop(&self, button: DesktopButton) {
         let is_hidden = button == DesktopButton::On { is_hidden: true };
+        let texts = self.texts.borrow();
         let tip = match button {
-            DesktopButton::NeedsUpdate => &self.texts.hide_desktop_needs_update,
-            _ if is_hidden => &self.texts.show_desktop,
-            _ => &self.texts.hide_desktop,
+            DesktopButton::NeedsUpdate => &texts.hide_desktop_needs_update,
+            _ if is_hidden => &texts.show_desktop,
+            _ => &texts.hide_desktop,
         };
         self.is_desktop_hidden.set(is_hidden);
         self.desktop.setToolTip(Some(&NSString::from_str(tip)));
@@ -600,7 +640,9 @@ impl Menu {
         };
         self.dot.setContentTintColor(Some(&color));
         let text = match (quality, latency_ms) {
-            (Some(quality), Some(latency)) => format!("{} · {latency:.0} ms", self.texts.quality[quality.index()]),
+            (Some(quality), Some(latency)) => {
+                format!("{} · {latency:.0} ms", self.texts.borrow().quality[quality.index()])
+            }
             _ => String::new(),
         };
         self.quality.setStringValue(&NSString::from_str(&text));
@@ -614,51 +656,57 @@ impl Menu {
     /// The rarer choices, in a native menu under "…", checked as `options` has them.
     pub fn pop_more(&self, options: &WindowOptions) {
         let mtm = self.zone.mtm();
+        // Not borrowed: the texts may change while the menu is open.
+        let texts = self.texts.borrow().clone();
         let menu = NSMenu::new(mtm);
         if self.can_take_control {
-            let take = self.item(&self.texts.take_control_long, TAKE_SYMBOL, MenuCommand::TakeControl, false);
+            let take = self.item(&texts.take_control_long, TAKE_SYMBOL, MenuCommand::TakeControl, false);
             take.setKeyEquivalent(&NSString::from_str("\r"));
             menu.addItem(&take);
             menu.addItem(&NSMenuItem::separatorItem(mtm));
         }
-        let header = NSMenuItem::sectionHeaderWithTitle(&NSString::from_str(&self.texts.display), mtm);
+        let header = NSMenuItem::sectionHeaderWithTitle(&NSString::from_str(&texts.display), mtm);
         menu.addItem(&header);
         let modes = [
-            (WindowMode::Windowed, "macwindow", &self.texts.windowed),
-            (WindowMode::Borderless, "rectangle", &self.texts.borderless),
-            (WindowMode::Fullscreen, "arrow.up.left.and.arrow.down.right", &self.texts.fullscreen),
+            (WindowMode::Windowed, "macwindow", &texts.windowed),
+            (WindowMode::Borderless, "rectangle", &texts.borderless),
+            (WindowMode::Fullscreen, "arrow.up.left.and.arrow.down.right", &texts.fullscreen),
         ];
         for (mode, symbol, title) in modes {
             menu.addItem(&self.item(title, symbol, MenuCommand::Mode(mode), options.mode == mode));
         }
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        let on_top = &self.texts.always_on_top;
+        let on_top = &texts.always_on_top;
         menu.addItem(&self.item(on_top, "pin", MenuCommand::ToggleAlwaysOnTop, options.is_always_on_top));
-        let auto_crop = &self.texts.auto_crop;
+        let auto_crop = &texts.auto_crop;
         menu.addItem(&self.item(auto_crop, CROP_SYMBOL, MenuCommand::ToggleAutoCrop, options.has_auto_crop));
-        menu.addItem(&self.item(&self.texts.reset_position, "scope", MenuCommand::ResetPosition, false));
+        menu.addItem(&self.item(&texts.reset_position, "scope", MenuCommand::ResetPosition, false));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        let detailed = &self.texts.detailed_stats;
+        let detailed = &texts.detailed_stats;
         let is_detailed = options.show_stats && options.show_detailed_stats;
         menu.addItem(&self.item(detailed, "list.bullet.rectangle", MenuCommand::ToggleDetailedStats, is_detailed));
         if options.mode != WindowMode::Fullscreen {
-            self.add_timings(&menu, options.present_timing);
+            self.add_timings(&menu, &texts, options.present_timing);
         }
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let settings = self.item(&texts.settings, "gearshape", MenuCommand::OpenSettings, false);
+        settings.setKeyEquivalent(&NSString::from_str(SETTINGS_KEY));
+        menu.addItem(&settings);
         let below = if self.more.isFlipped() { self.more.bounds().size.height + 4.0 } else { -4.0 };
         set_toggled(&self.more, true);
         menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(0.0, below), Some(&self.more));
         set_toggled(&self.more, false);
     }
 
-    fn add_timings(&self, menu: &NSMenu, current: PresentTiming) {
+    fn add_timings(&self, menu: &NSMenu, texts: &MenuTexts, current: PresentTiming) {
         let mtm = self.zone.mtm();
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        let title = NSString::from_str(&self.texts.present_timing);
+        let title = NSString::from_str(&texts.present_timing);
         menu.addItem(&NSMenuItem::sectionHeaderWithTitle(&title, mtm));
         let timings = [
-            (PresentTiming::Synced, "display", &self.texts.present_synced),
-            (PresentTiming::Immediate, "bolt", &self.texts.present_immediate),
-            (PresentTiming::WithWindow, "bolt.square", &self.texts.present_with_window),
+            (PresentTiming::Synced, "display", &texts.present_synced),
+            (PresentTiming::Immediate, "bolt", &texts.present_immediate),
+            (PresentTiming::WithWindow, "bolt.square", &texts.present_with_window),
         ];
         for (timing, symbol, title) in timings {
             menu.addItem(&self.item(title, symbol, MenuCommand::Timing(timing), current == timing));
@@ -715,6 +763,10 @@ impl Drop for Menu {
         self.zone.cancel_hide();
         self.zone.removeFromSuperview();
     }
+}
+
+fn view(control: &NSView) -> Retained<NSView> {
+    control.retain()
 }
 
 /// Liquid Glass where the system has it (macOS 26), a blurred backdrop before, around `row`.

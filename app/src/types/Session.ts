@@ -117,6 +117,7 @@ export interface SessionFailure {
 
 export interface StreamTexts {
   title: string;
+  ready: string;
   failed: string;
   steps: [string, string, string, string];
   cancel: string;
@@ -145,6 +146,7 @@ export interface StreamMenuTexts {
   alwaysOnTop: string;
   resetPosition: string;
   detailedStats: string;
+  settings: string;
   presentTiming: string;
   presentSynced: string;
   presentImmediate: string;

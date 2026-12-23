@@ -19,8 +19,10 @@ function sectionTitle(title: string) {
   <h-flex vertical :size="8">
     <h-text strong>{{ t(`update.notes.${notes.kind}`, { version: notes.version }) }}</h-text>
     <div v-for="section in notes.sections" :key="section.title">
-      <h-text v-if="section.title" depth="2">{{ sectionTitle(section.title) }}</h-text>
-      <ul class="release-notes-list">
+      <h-text v-if="section.title" :depth="section.isGroup ? 1 : 2" :strong="section.isGroup">
+        {{ sectionTitle(section.title) }}
+      </h-text>
+      <ul v-if="section.items.length > 0" class="release-notes-list">
         <li v-for="item in section.items" :key="item">{{ item }}</li>
       </ul>
     </div>

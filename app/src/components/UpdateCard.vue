@@ -8,10 +8,12 @@ import HCollapseItem from "@/components/c/hCollapseItem.vue";
 import HText from "@/components/c/hText.vue";
 import ReleaseNotes from "@/components/ReleaseNotes.vue";
 import SceneTile from "@/components/scene/SceneTile.vue";
+import UpdateChannelRow from "@/components/UpdateChannelRow.vue";
 import { useLoader } from "@/composables/useLoader";
 import { useAppStore } from "@/stores/app";
 import { useSessionStore } from "@/stores/session";
 import { useUpdateStore } from "@/stores/update";
+import { hostOffer, versionNumber, versionTag } from "@/utils/channel";
 import { hostUpdateStatus, isUpdateBusy, updateStatus } from "@/utils/updateStatus";
 import type { SceneState } from "@/types/Scene";
 import type { HostUpdateState, UpdateState } from "@/types/Update";
@@ -45,12 +47,33 @@ const note = computed(() => {
 });
 
 const host = computed(() => (appStore.isHost ? undefined : sessionStore.hostUpdate));
-const hostStatus = computed(() => (host.value ? hostUpdateStatus(host.value) : undefined));
+const offer = computed(() =>
+  host.value && updateStore.info ? hostOffer(host.value, updateStore.info) : undefined
+);
+const hostStatus = computed(() => {
+  if (offer.value) {
+    const { version } = offer.value;
+    return { key: "update.hostChannel.offer", params: { version }, type: "success" as const };
+  }
+  return host.value ? hostUpdateStatus(host.value) : undefined;
+});
+const hostChannelNote = computed(() => {
+  const hostChannel = host.value?.channel;
+  const clientChannel = updateStore.info?.channel;
+  return hostChannel && clientChannel && hostChannel !== clientChannel
+    ? t(offer.value ? "update.hostChannel.follows" : "update.hostChannel.ahead", {
+        host: t(`update.channel.names.${hostChannel}`).toLowerCase(),
+        client: t(`update.channel.names.${clientChannel}`).toLowerCase(),
+      })
+    : undefined;
+});
 const hostProgress = computed(() =>
   host.value?.state.state === "downloading" ? risen(host.value.state.percent / 100) : undefined
 );
-const isHostReady = computed(() => host.value?.state.state === "ready");
-const canUpdateBoth = computed(() => isHostReady.value && updateStore.readyVersion !== undefined);
+const canUpdateHost = computed(
+  () => offer.value !== undefined || host.value?.state.state === "ready"
+);
+const canUpdateBoth = computed(() => canUpdateHost.value && updateStore.readyVersion !== undefined);
 
 function risen(share: number) {
   return FIRST_LIGHT + (1 - FIRST_LIGHT) * share;
@@ -68,7 +91,7 @@ async function install() {
 }
 
 async function updateHost(withClient: boolean) {
-  await updatingHost.run(() => sessionStore.updateHost(withClient));
+  await updatingHost.run(() => sessionStore.updateHost(withClient, offer.value?.channel));
 }
 </script>
 
@@ -82,7 +105,8 @@ async function updateHost(withClient: boolean) {
       :label="t(appStore.isHost ? 'update.thisHost' : 'update.thisClient')"
       :progress="progress"
       :state="sceneState(updateStore.info.state)"
-      :title="updateStore.info.current">
+      :tag="versionTag(updateStore.info.current)"
+      :title="versionNumber(updateStore.info.current)">
       <h-text class="update-card-line" tag="p" :type="status.type">
         {{ t(status.key, status.params) }}
       </h-text>
@@ -109,15 +133,19 @@ async function updateHost(withClient: boolean) {
         class="update-card-host"
         :label="t('update.host.title', { name: sessionStore.connected?.serverName ?? '' })"
         :progress="hostProgress"
-        :state="sceneState(host.state.state)"
-        :title="host.current">
+        :state="offer ? 'live' : sceneState(host.state.state)"
+        :tag="versionTag(host.current)"
+        :title="versionNumber(host.current)">
         <h-text class="update-card-line" tag="p" :type="hostStatus.type">
           {{ t(hostStatus.key, hostStatus.params) }}
         </h-text>
-        <h-text v-if="isHostReady" class="update-card-line update-card-note" depth="3" tag="p">
+        <h-text v-if="hostChannelNote" class="update-card-line" tag="p">
+          {{ hostChannelNote }}
+        </h-text>
+        <h-text v-if="canUpdateHost" class="update-card-line update-card-note" depth="3" tag="p">
           {{ t(canUpdateBoth ? "update.host.bothHelp" : "update.host.help") }}
         </h-text>
-        <template v-if="isHostReady" #actions>
+        <template v-if="canUpdateHost" #actions>
           <h-button
             :disabled="updatingHost.loading"
             :secondary="canUpdateBoth"
@@ -136,7 +164,10 @@ async function updateHost(withClient: boolean) {
       </scene-tile>
     </transition>
     <div class="update-card-rest">
-      <slot />
+      <div>
+        <update-channel-row />
+        <slot />
+      </div>
       <h-collapse v-if="updateStore.releaseNotes">
         <h-collapse-item
           name="notes"

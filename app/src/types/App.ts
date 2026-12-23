@@ -30,6 +30,8 @@ export type CommandErrorKind =
   | "busy"
   | "authFailed"
   | "versionMismatch"
+  | "hostTooOld"
+  | "clientTooOld"
   | "captureFailed"
   | "encoderFailed"
   | "streamEnded"

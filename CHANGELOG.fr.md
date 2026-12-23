@@ -6,7 +6,14 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ### Nouveautés
 
+- Canal de mise à jour, dans les réglages généraux du client et de l'hôte : stable, beta (les nouveautés en avance) ou alpha (des essais)
+- "Revenir à la … maintenant", après avoir quitté le canal beta ou alpha : la dernière version du canal choisi s'installe tout de suite, réglages et appairages gardés
+- "Mettre à jour l'hôte" et "Tout mettre à jour" font aussi passer l'hôte sur le canal du client quand celui-ci a une version que l'hôte ne peut pas recevoir autrement
 - Les notes de version suivent la langue de l'app : elles sont maintenant aussi écrites en français, les plus anciennes restent en anglais
+
+### Changements
+
+- Quand le client et l'hôte ne se comprennent pas, le message dit lequel des deux est trop ancien
 
 ### Corrections
 

@@ -6,7 +6,7 @@ import { releaseNotes as selectReleaseNotes } from "@/utils/changelog";
 import { i18n } from "@/utils/locale";
 import french from "@root/CHANGELOG.fr.md?raw";
 import english from "@root/CHANGELOG.md?raw";
-import type { UpdateInfo } from "@/types/Update";
+import type { UpdateChannel, UpdateInfo } from "@/types/Update";
 
 // The Rust core looks for updates on its own (at startup, then every six hours)
 export const useUpdateStore = defineStore("update", () => {
@@ -33,15 +33,35 @@ export const useUpdateStore = defineStore("update", () => {
     info.value = await clientCore.checkUpdate();
   }
 
+  async function setChannel(channel: UpdateChannel) {
+    try {
+      info.value = await clientCore.setUpdateChannel(channel);
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  async function goBack() {
+    try {
+      await clientCore.goBack();
+    } catch (error) {
+      showError(error);
+    }
+  }
+
   async function install() {
     try {
       await clientCore.installUpdate();
     } catch (error) {
-      const detail = isCommandError(error) ? error.message : String(error);
-      const key = isCommandError(error) && error.kind === "hostBusy" ? "hostBusy" : "updateFailed";
-      message.error(i18n.global.t(`errors.${key}`, { detail }));
+      showError(error);
     }
   }
 
-  return { info, readyVersion, releaseNotes, listen, check, install };
+  function showError(error: unknown) {
+    const detail = isCommandError(error) ? error.message : String(error);
+    const isExpected = isCommandError(error) && ["hostBusy", "saveFailed"].includes(error.kind);
+    message.error(i18n.global.t(`errors.${isExpected ? error.kind : "updateFailed"}`, { detail }));
+  }
+
+  return { info, readyVersion, releaseNotes, listen, check, setChannel, goBack, install };
 });

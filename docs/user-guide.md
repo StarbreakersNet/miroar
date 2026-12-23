@@ -280,7 +280,7 @@ For Baskul, for example, the command is already filled in: click **Copy** under 
 
 **Reset all** puts the stream and window settings back to their original values; the added hosts, the commands and the language are kept.
 
-At the top of the page, the installed version and the updates: see [Updates](#updates).
+At the top of the page, the installed version, the updates and the **Update channel**: see [Updates](#updates).
 
 ## Host settings
 
@@ -314,7 +314,7 @@ At the top of the page, what clients see: the host's name, whether they find it 
 | **The host answers from** | At sign-in | **At sign-in**: starts Miroar, hidden in the notification area, when you sign in to Windows. **With Windows**: the host runs from the sign-in screen on, as a service (see [Start with Windows, before sign-in](#start-with-windows-before-sign-in)). **By hand**: Miroar only runs when you start it. |
 | **Install updates automatically** | on | Installs new versions on their own (see [Updates](#updates)). |
 
-The **General** section also holds the installed version, the updates and the **Language**. The display to watch is chosen on the client.
+The **General** section also holds the installed version, the updates with their **Update channel** (applied at once, without **Save**), and the **Language**. The display to watch is chosen on the client.
 
 ## Updates
 
@@ -323,6 +323,22 @@ Both sides look for a new version 30 seconds after they start, then every six ho
 - **Client**: when a version is ready, a button appears under the menu, and the **Miroar on this client** card (**Settings** > **General**) says so; its sun rises during the download. Click **Restart to install**, or the update installs when you quit Miroar. The card also shows what changed, in the app's language: the notes of the coming version, otherwise those of the installed one. Notes older than the French translation stay in English. **Check now** looks for a version right away.
 - **Host**: the update installs as soon as no client is watching, and Miroar restarts in the notification area. Your settings and paired clients are kept. Turn off **Install updates automatically** to install by hand instead, with **Restart to install** on the **Miroar on this host** card (refused while a client is watching).
 
+### Update channel
+
+**Settings** > **General** > **Update channel**, on the client and on the host, says which versions Miroar installs:
+
+| Channel | What you get |
+|---|---|
+| **Stable** | Versions already tried in beta. The one to keep if you don't want surprises. |
+| **Beta** | New features early, with some bugs possible, and the stable versions too. |
+| **Alpha** | Experiments that may not work at all, and everything the other channels get. An alpha may stop the app from starting: you would then reinstall the stable version by hand. Miroar asks for a confirmation. |
+
+A beta or an alpha shows its name beside its number, for example **0.12.0** `beta 2`. Changing the channel looks for a version right away; a version found on the previous channel and not installed yet is dropped, so picking **Beta** then **Stable** again installs nothing.
+
+When you leave **Beta** or **Alpha**, you keep the installed version until your channel has a newer one. To leave it now, click **Go back to … now**: Miroar downloads that version, installs it and restarts, with your settings and pairings kept. On the host, this is refused while a client is watching. Miroar never goes back below 0.11.0.
+
+If a version no longer starts, download the latest stable from the [releases page](https://github.com/StarbreakersNet/miroar/releases/latest) and put it in place of the installed one, as for a first install.
+
 ### Update the host from the client
 
 While you watch a host, you don't need to stop to update it. When a new version is ready on the host, the stream's card on the **Hosts** page says so (the button under the menu leads there too), and so does the **General** section of the client's settings:
@@ -330,9 +346,11 @@ While you watch a host, you don't need to stop to update it. When a new version 
 - **Update the host** installs it on the host. The stream stops while the host restarts, the client shows "… is updating", then watches the host again on its own, on the same display and in the same window mode. This takes a few seconds, up to a minute for a host started with Windows. **Stop waiting** gives up.
 - **Update both**, when the client has the same version ready: the host installs first, then the client, and the new client watches the host again once it is back.
 
+When the client is on a more adventurous channel than the host and has a version the host cannot get, the host's card in the client's settings offers it: the same buttons then move the host to the client's channel, and install that version. The host never changes channel without this click.
+
 When the client finds a new version first, it asks the watched host to look for it too. A host or a client older than 0.4.0 does not offer this: update it once by hand, or let it update when nobody watches.
 
-The client and the host should run the same version. If one updated before the other, the app says the server runs a different version: wait for the host to update (it does so as soon as nobody watches), or update it by hand from the releases page.
+The client and the host may run different versions, on different channels, as long as they understand each other. When they don't, the app says which of the two is too old: update that one. The host does it on its own as soon as nobody watches, otherwise update it by hand from the releases page.
 
 ## Logs
 
@@ -389,7 +407,7 @@ Changing the host display's **resolution**, or turning **HDR** on or off in Wind
 - "Authentication … failed": the host and this client no longer have the same pairing, or another device answers at the host's address. Check the address shown on the host's Status page. If it is the right one, on the client, **Remove** the host from the list, add it again and type the new code.
 - "… is not accepting pairing right now": too many wrong codes, or another pairing in progress. Wait a few minutes.
 - "… is already streaming to another client": stop the other client first. A client that vanished without stopping (network cut, Mac asleep) frees the host after 15 seconds.
-- A host found on the local network shows "Version … is not compatible": update the host or the client so that both run the same version.
+- A host found on the local network shows "Version … is not compatible": update the older of the two.
 
 ### Reporting a problem
 

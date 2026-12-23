@@ -165,7 +165,7 @@ export function writeNotes({ version, tags, current, added, branch, repoUrl, lan
   const texts = TEXTS[language];
   const from = previousTag(version, tags);
   const stable = latestStable(tags).tag;
-  const everything = current || `- ${texts.noLineYet(branch)}`;
+  const everything = current.replace(/^### /gm, "#### ") || `- ${texts.noLineYet(branch)}`;
   const link = `${repoUrl}/compare/${from}...${version}`;
   if (from === stable) {
     return `### ${texts.everythingSince(`[${stable}](${link})`)}\n\n${everything}`;

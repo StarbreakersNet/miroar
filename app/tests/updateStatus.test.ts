@@ -9,7 +9,15 @@ import {
 import type { UpdateInfo, UpdateState } from "@/types/Update";
 
 function info(state: UpdateState): UpdateInfo {
-  return { ...state, current: "0.1.0", checkedAt: null, canInstall: true, releasesUrl: "" };
+  return {
+    ...state,
+    current: "0.1.0",
+    checkedAt: null,
+    canInstall: true,
+    channel: "stable",
+    goBackVersion: null,
+    releasesUrl: "",
+  };
 }
 
 describe("update status", () => {

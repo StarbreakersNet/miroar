@@ -3,7 +3,16 @@ import type { Locale } from "@/utils/locale";
 
 export interface NotesSection {
   title: string;
+  /** Above other sections: "Everything since 0.11.0" above "Added" */
+  isGroup: boolean;
   items: string[];
+}
+
+interface ParsedSection {
+  title: string;
+  items: string[];
+  /** Of its heading, 0 without one */
+  level: number;
 }
 
 export type ReleaseNotesKind = "pending" | "current" | "unreleased";
@@ -68,19 +77,31 @@ function sectionNotes(changelog: string, version: string, kind: ReleaseNotesKind
 // Release notes are shown as text, never as HTML: only the "### Title" and "- item"
 // structure of Keep a Changelog is kept, the inline Markdown is stripped
 export function parseNotes(markdown: string): NotesSection[] {
-  const sections: NotesSection[] = [];
+  const sections: ParsedSection[] = [];
   for (const line of markdown.split(/\r?\n/)) {
     addLine(sections, line);
   }
-  return sections.filter(section => section.items.length > 0);
+  const filled = sections.filter(section => section.items.length > 0);
+  const deepest = Math.max(...filled.map(section => section.level));
+  return sections
+    .filter((section, index) => section.items.length > 0 || hasContent(sections, index))
+    .map(({ title, items, level }) => ({ title, items, isGroup: level > 0 && level < deepest }));
 }
 
-function addLine(sections: NotesSection[], line: string) {
-  const heading = /^#{1,6}\s+(.*)$/.exec(line.trim());
+// A title with no item of its own stays when a deeper section has some
+function hasContent(sections: ParsedSection[], index: number) {
+  const { level } = sections[index];
+  const rest = sections.slice(index + 1);
+  const end = rest.findIndex(section => section.level <= level);
+  return (end === -1 ? rest : rest.slice(0, end)).some(section => section.items.length > 0);
+}
+
+function addLine(sections: ParsedSection[], line: string) {
+  const heading = /^(#{1,6})\s+(.*)$/.exec(line.trim());
   const item = /^\s*[-*+]\s+(.*)$/.exec(line);
   const text = line.trim();
   if (heading) {
-    sections.push({ title: plainText(heading[1]), items: [] });
+    sections.push({ title: plainText(heading[2]), items: [], level: heading[1].length });
   } else if (item) {
     lastSection(sections).items.push(plainText(item[1]));
   } else if (text) {
@@ -88,14 +109,14 @@ function addLine(sections: NotesSection[], line: string) {
   }
 }
 
-function lastSection(sections: NotesSection[]) {
+function lastSection(sections: ParsedSection[]) {
   if (sections.length === 0) {
-    sections.push({ title: "", items: [] });
+    sections.push({ title: "", items: [], level: 0 });
   }
   return sections[sections.length - 1];
 }
 
-function appendToLastItem(section: NotesSection, text: string) {
+function appendToLastItem(section: ParsedSection, text: string) {
   const last = section.items.length - 1;
   if (last >= 0) {
     section.items[last] = `${section.items[last]} ${text}`;

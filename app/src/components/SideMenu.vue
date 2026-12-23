@@ -276,6 +276,15 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
   margin: variables.$panel-gap 16px 0;
 }
 
+// The number of a beta takes two lines
+.side-menu:not(.side-menu--collapsed) .side-menu-update {
+  height: auto;
+  min-height: 28px;
+  padding-block: 5px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
 .side-menu-mini {
   margin-top: auto;
   padding: variables.$panel-gap 8px 10px;

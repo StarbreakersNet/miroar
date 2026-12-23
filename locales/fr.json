@@ -257,7 +257,9 @@
       "notPaired": "Ce client n'est plus appairé avec \"{address}\" : relancez pour l'appairer à nouveau",
       "busy": "\"{address}\" diffuse déjà vers un autre client",
       "authFailed": "Échec de l'authentification avec \"{address}\" : ce n'est peut-être plus le même hôte. Si c'est bien le vôtre, retirez-le de la liste puis ajoutez-le pour l'appairer à nouveau",
-      "versionMismatch": "Le serveur de \"{address}\" n'a pas la même version que l'app",
+      "versionMismatch": "\"{address}\" et ce client n'ont pas des versions compatibles : mettez à jour le plus ancien des deux",
+      "hostTooOld": "La version de Miroar sur \"{address}\" est trop ancienne pour ce client : mettez à jour Miroar sur l'hôte",
+      "clientTooOld": "\"{address}\" a une version de Miroar plus récente que ce client : mettez à jour ce client dans Réglages > Général",
       "captureFailed": "\"{address}\" n'arrive pas à capturer l'écran",
       "encoderFailed": "\"{address}\" n'arrive pas à encoder la vidéo",
       "streamEnded": "\"{address}\" a arrêté le flux",
@@ -498,7 +500,41 @@
         "title": "Miroar sur l'hôte \"{name}\""
       },
       "thisHost": "Miroar sur cet hôte",
-      "thisClient": "Miroar sur ce client"
+      "thisClient": "Miroar sur ce client",
+      "channel": {
+        "label": "Canal de mise à jour",
+        "names": {
+          "stable": "Stable",
+          "beta": "Beta",
+          "alpha": "Alpha"
+        },
+        "help": {
+          "stable": "Les versions déjà essayées en beta.",
+          "beta": "Les nouveautés en avance. Des défauts sont possibles.",
+          "alpha": "Des essais qui peuvent ne pas fonctionner du tout."
+        },
+        "cancel": "Annuler",
+        "alphaConfirm": {
+          "title": "Passer au canal alpha ?",
+          "text": "Une alpha peut empêcher l'app de démarrer. Il faudrait alors réinstaller la version stable à la main, depuis GitHub.",
+          "confirm": "Passer en alpha"
+        },
+        "keep": {
+          "stable": "Vous gardez la {version} jusqu'à la prochaine version stable.",
+          "beta": "Vous gardez la {version} jusqu'à la prochaine beta plus récente."
+        },
+        "goBack": "Revenir à la {version} maintenant",
+        "goBackConfirm": {
+          "title": "Revenir à la {version} ?",
+          "text": "Miroar télécharge cette version, l'installe et redémarre. Vos réglages et vos appairages sont gardés.",
+          "confirm": "Revenir à la {version}"
+        }
+      },
+      "hostChannel": {
+        "follows": "L'hôte est en {host}. Il passera en {client} avec ce client.",
+        "offer": "La version {version} est disponible pour l'hôte.",
+        "ahead": "L'hôte est en {host}, ce client en {client}. Ils fonctionnent ensemble."
+      }
     },
     "common": {
       "copied": "Copié",

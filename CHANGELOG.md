@@ -9,7 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Update channel, in the general settings of the client and the host: stable, beta (new features early) or alpha (experiments)
+- "Go back to … now", after leaving the beta or alpha channel: the latest version of the chosen channel is installed at once, settings and pairings kept
+- "Update the host" and "Update both" also move the host to the client's channel when the client has a version the host cannot get otherwise
 - The release notes follow the app's language: they are now written in French too, older ones stay in English
+
+### Changed
+
+- When the client and the host do not understand each other, the message says which of the two is too old
 
 ### Fixed
 

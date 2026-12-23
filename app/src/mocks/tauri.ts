@@ -14,7 +14,7 @@ import type { CheckReport, HostSettings, HostStatus } from "@/types/Hosting";
 import type { LogEntry, LogPage, LogQuery, LogSide } from "@/types/Log";
 import type { NetworkInterface } from "@/types/Network";
 import type { ConnectedInfo, PinRequest, Reconnecting, SessionEvent } from "@/types/Session";
-import type { HostUpdate, UpdateInfo, UpdateState } from "@/types/Update";
+import type { HostUpdate, UpdateChannel, UpdateInfo, UpdateState } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
 
 const DEFAULT_PORT = 47300;
@@ -185,6 +185,8 @@ let update: UpdateInfo = {
   current: APP_INFO.version,
   checkedAt: Date.now(),
   canInstall: true,
+  channel: "stable",
+  goBackVersion: null,
   releasesUrl: "https://github.com/StarbreakersNet/miroar/releases",
 };
 
@@ -246,14 +248,19 @@ function setReconnecting(next: Reconnecting | null) {
 }
 
 // The host leaves, then comes back with the new version and is watched again
-function updateHost() {
+function updateHost(channel?: UpdateChannel) {
   const watched = connected;
-  if (!watched || hostUpdate?.state.state !== "ready") {
+  const ready = hostUpdate?.state.state === "ready" ? hostUpdate.state.version : undefined;
+  const version = channel ? MOCK_VERSIONS[channel] : ready;
+  if (!watched || !hostUpdate || !version) {
     const error: CommandError = { kind: "hostUpdateUnavailable", message: "nothing ready" };
     throw error;
   }
-  const version = hostUpdate.state.version;
-  setHostUpdate({ ...hostUpdate, state: { state: "installing", version } });
+  setHostUpdate({
+    ...hostUpdate,
+    channel: channel ?? hostUpdate.channel,
+    state: { state: "installing", version },
+  });
   setTimeout(() => {
     clearInterval(statsTimer);
     statsTimer = undefined;
@@ -292,7 +299,7 @@ async function connect(address: string, hostVersion = "0.1.0") {
       hostVersion === "0.1.0"
         ? { state: "ready" as const, version: "0.2.0" }
         : { state: "upToDate" as const };
-    setHostUpdate({ current: hostVersion, state });
+    setHostUpdate({ current: hostVersion, state, channel: "stable" });
   } catch (error) {
     void emit("session-failed", { address, error });
   } finally {
@@ -431,11 +438,18 @@ function setUpdate(state: UpdateState) {
   void emit("update-state", update);
 }
 
-// Simulated check: version 0.2.0 downloads in two seconds, then is ready
+const MOCK_VERSIONS: Record<UpdateChannel, string> = {
+  stable: "0.2.0",
+  beta: "0.3.0-beta.1",
+  alpha: "0.4.0-alpha.1",
+};
+
+// Simulated check: the channel's version downloads in two seconds, then is ready
 function checkUpdate() {
   const notes =
     "### Added\n\n- Virtual display matching the client\n\n### Fixed\n\n- Smoother sound after a network loss";
-  const release = { version: "0.2.0", notes, url: `${update.releasesUrl}/tag/0.2.0` };
+  const version = MOCK_VERSIONS[update.channel];
+  const release = { version, notes, url: `${update.releasesUrl}/tag/${version}` };
   setUpdate({ state: "checking" });
   const total = 48_000_000;
   let done = 0;
@@ -648,13 +662,17 @@ function handle(command: string, args: InvokeArgs | undefined) {
       stopSession();
       return null;
     case "update_host":
-      return updateHost();
+      return updateHost((args as { channel?: UpdateChannel }).channel);
     case "read_logs":
       return readLogs(args as { side: LogSide; query: LogQuery });
     case "update_info":
       return update;
     case "update_check":
       return checkUpdate();
+    case "update_set_channel":
+      update = { ...update, channel: (args as { channel: UpdateChannel }).channel };
+      return checkUpdate();
+    case "update_go_back":
     case "update_install":
       return null;
     default:

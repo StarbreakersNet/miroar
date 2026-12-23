@@ -6,7 +6,7 @@ import { useSite } from "@/composables/useSite";
 const MAX_DELAY = 400;
 
 const { text } = useSite();
-const { delay } = useLandscape();
+const { delay, sliderOpacity } = useLandscape();
 const sectionRef = useTemplateRef("sectionRef");
 useLandscapeMark("lake", sectionRef);
 </script>
@@ -14,9 +14,11 @@ useLandscapeMark("lake", sectionRef);
 <template>
   <section ref="sectionRef" class="lag-lake">
     <div class="lag-lake__pin">
-      <h2>{{ text.lake.title }}</h2>
-      <p class="lag-lake__text">{{ text.lake.text }}</p>
-      <div class="lag-lake__slider">
+      <div class="lag-lake__words">
+        <h2>{{ text.lake.title }}</h2>
+        <p class="lag-lake__text">{{ text.lake.text }}</p>
+      </div>
+      <div class="lag-lake__slider" :style="{ opacity: sliderOpacity }">
         <label for="lag-lake-delay">{{ text.lake.delay }}</label>
         <output class="lag-lake__value" for="lag-lake-delay">
           {{ delay }} {{ text.lake.unit }}
@@ -35,6 +37,7 @@ useLandscapeMark("lake", sectionRef);
 </template>
 
 <style lang="scss" scoped>
+@use "@/assets/mixins";
 @use "@/assets/variables";
 
 .lag-lake {
@@ -54,11 +57,17 @@ useLandscapeMark("lake", sectionRef);
   }
 }
 
+.lag-lake__words {
+  @include mixins.shade;
+}
+
 .lag-lake__text {
   margin-top: 16px;
 }
 
 .lag-lake__slider {
+  @include mixins.shade;
+
   position: absolute;
   inset: auto 0 5vh;
   display: grid;

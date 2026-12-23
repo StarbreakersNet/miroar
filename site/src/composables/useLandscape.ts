@@ -7,6 +7,8 @@ interface LandscapeControls {
   sections: Map<Mark, HTMLElement>;
   /** Connection steps already done, 0 to 4 */
   stepsDone: Ref<number>;
+  stepsOpacity: Ref<number>;
+  sliderOpacity: Ref<number>;
   /** Delay of the boat's reflection, in milliseconds */
   delay: Ref<number>;
 }
@@ -19,6 +21,8 @@ export function provideLandscape() {
   const controls: LandscapeControls = {
     sections: new Map(),
     stepsDone: ref(0),
+    stepsOpacity: ref(1),
+    sliderOpacity: ref(1),
     delay: ref(DEFAULT_DELAY),
   };
   provide(LANDSCAPE, controls);

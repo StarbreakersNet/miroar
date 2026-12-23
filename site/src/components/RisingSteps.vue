@@ -4,7 +4,7 @@ import { useLandscape, useLandscapeMark } from "@/composables/useLandscape";
 import { useSite } from "@/composables/useSite";
 
 const { text } = useSite();
-const { stepsDone } = useLandscape();
+const { stepsDone, stepsOpacity } = useLandscape();
 const sectionRef = useTemplateRef("sectionRef");
 useLandscapeMark("rise", sectionRef);
 
@@ -15,7 +15,7 @@ const current = computed(() => Math.min(stepsDone.value, steps.length - 1));
 
 <template>
   <section ref="sectionRef" class="rising-steps">
-    <div class="rising-steps__pin">
+    <div class="rising-steps__pin" :style="{ opacity: stepsOpacity }">
       <transition name="fade" mode="out-in">
         <h2 :key="String(isReady)" class="rising-steps__title">
           {{ isReady ? text.rise.ready : text.rise.title }}
@@ -39,6 +39,7 @@ const current = computed(() => Math.min(stepsDone.value, steps.length - 1));
 </template>
 
 <style lang="scss" scoped>
+@use "@/assets/mixins";
 @use "@/assets/variables";
 
 .rising-steps {
@@ -55,6 +56,8 @@ const current = computed(() => Math.min(stepsDone.value, steps.length - 1));
 }
 
 .rising-steps__title {
+  @include mixins.shade;
+
   position: absolute;
   top: clamp(80px, 13vh, 130px);
   left: 0;
@@ -71,7 +74,9 @@ const current = computed(() => Math.min(stepsDone.value, steps.length - 1));
 }
 
 .rising-steps__step {
-  opacity: 0.55;
+  @include mixins.shade(66%, 56px);
+
+  opacity: 0.74;
   transition: opacity 0.4s;
 
   // The sun's reflection stays free in the middle column

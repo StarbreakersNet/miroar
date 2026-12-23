@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, useTemplateRef, watch } from "vue";
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import RaceGame from "@/components/RaceGame.vue";
 import { useLandscape } from "@/composables/useLandscape";
 import { useReducedMotion } from "@/composables/useReducedMotion";
@@ -17,11 +17,13 @@ const POINTER_IDLE_MS = 2600;
 const BOAT_INERTIA_MS = 95;
 const SETTLING_MS = 1500;
 
-const { sections, stepsDone, delay } = useLandscape();
+const { sections, stepsDone, stepsOpacity, sliderOpacity, delay } = useLandscape();
 const isReduced = useReducedMotion();
 const canvasRef = useTemplateRef("canvasRef");
 const pictureRef = useTemplateRef("pictureRef");
 const mirrorRef = useTemplateRef("mirrorRef");
+const mistRef = useTemplateRef("mistRef");
+const hasPicture = ref(false);
 
 let renderer: LandscapeRenderer | null = null;
 let request = 0;
@@ -103,6 +105,10 @@ function draw(now: number) {
     { width, height: innerHeight, canvasHeight: height }
   );
   stepsDone.value = Math.floor(landscape.steps);
+  stepsOpacity.value = landscape.stepsOpacity;
+  sliderOpacity.value = landscape.sliderOpacity;
+  hasPicture.value = landscape.pictureAlpha > 0;
+  mistRef.value!.style.opacity = String(landscape.mist);
   if (landscape.boatAlpha > 0) {
     moveBoat(now);
   }
@@ -169,8 +175,13 @@ onUnmounted(() => {
 <template>
   <div class="sky-scene" aria-hidden="true">
     <canvas ref="canvasRef" class="sky-scene__canvas"></canvas>
-    <div ref="pictureRef" class="sky-scene__picture"><race-game /></div>
-    <div ref="mirrorRef" class="sky-scene__picture sky-scene__picture--mirror"><race-game /></div>
+    <div ref="pictureRef" class="sky-scene__picture">
+      <race-game :is-hidden="!hasPicture" />
+    </div>
+    <div ref="mirrorRef" class="sky-scene__picture sky-scene__picture--mirror">
+      <race-game :is-hidden="!hasPicture" />
+    </div>
+    <div ref="mistRef" class="sky-scene__mist"></div>
   </div>
 </template>
 
@@ -201,9 +212,7 @@ onUnmounted(() => {
   border-radius: 10px 10px 0 0;
   opacity: 0;
 
-  :deep(svg) {
-    display: block;
-    width: 100%;
+  :deep(canvas) {
     height: var(--picture-height);
   }
 }
@@ -212,8 +221,15 @@ onUnmounted(() => {
   border-radius: 0;
   mask: repeating-linear-gradient(rgb(0 0 0 / 60%) 0 5px, transparent 5px 11px);
 
-  :deep(svg) {
+  :deep(canvas) {
     transform: scaleY(-1);
   }
+}
+
+.sky-scene__mist {
+  position: absolute;
+  inset: 64% 0 0;
+  background: linear-gradient(transparent, rgb(255 241 248 / 74%) 40%);
+  opacity: 0;
 }
 </style>

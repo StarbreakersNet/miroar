@@ -18,6 +18,7 @@ const { text } = useSite();
 </template>
 
 <style lang="scss" scoped>
+@use "@/assets/mixins";
 @use "@/assets/variables";
 
 .hero-section {
@@ -32,6 +33,8 @@ const { text } = useSite();
 }
 
 .hero-section__lead {
+  @include mixins.shade(42%);
+
   margin: 22px 0 28px;
   color: variables.$pale-soft;
   font-size: clamp(18px, 1.5vw, 22px);

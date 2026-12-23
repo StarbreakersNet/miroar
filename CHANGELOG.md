@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
 ### Added
 
 - Update channel, in the general settings of the client and the host: stable, beta (new features early) or alpha (experiments)

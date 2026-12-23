@@ -4,6 +4,8 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
 ### Nouveautés
 
 - Canal de mise à jour, dans les réglages généraux du client et de l'hôte : stable, beta (les nouveautés en avance) ou alpha (des essais)
@@ -19,3 +21,4 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 - Les appairages et les réglages ne sont plus perdus quand leur fichier est illisible, par exemple après un retour à une version plus ancienne : le fichier est gardé à côté au lieu d'être remplacé, et le client garde ses hôtes et ses appairages même si ses réglages sont illisibles
 - L'hôte ignore un réglage qu'il ne connaît pas, au lieu de reprendre ses réglages par défaut
+

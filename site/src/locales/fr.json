@@ -1,0 +1,192 @@
+{
+  "meta": {
+    "title": "Miroar, l'écran de votre PC sur votre Mac",
+    "description": "Miroar montre en direct l'écran d'un ordinateur Windows sur un Mac, par votre réseau local : texte net, jusqu'à 4K et 165 images par seconde. Gratuit et open source."
+  },
+  "nav": {
+    "label": "Principale",
+    "uses": "Usages",
+    "picture": "L'image",
+    "baskul": "Baskul",
+    "code": "GitHub",
+    "download": "Télécharger",
+    "language": "English"
+  },
+  "hero": {
+    "title": "L'écran de votre PC se lève sur votre Mac",
+    "lead": "Miroar montre en direct l'écran d'un ordinateur Windows, l'hôte, sur un Mac, le client. Par votre réseau local, avec un texte net et une faible latence.",
+    "download": "Télécharger",
+    "code": "Voir le code"
+  },
+  "rise": {
+    "title": "Le flux arrive, et le jour se lève",
+    "ready": "Le flux est là",
+    "steps": [
+      {
+        "title": "Se trouver",
+        "text": "Le client trouve l'hôte tout seul sur le réseau local. Pas d'adresse à chercher."
+      },
+      {
+        "title": "Se reconnaître",
+        "text": "Un code à 6 chiffres, une seule fois. Ensuite, tout ce qui passe entre les deux est chiffré."
+      },
+      {
+        "title": "Voir",
+        "text": "La carte graphique de l'hôte allège l'image, et la puce du client la décode."
+      },
+      {
+        "title": "Entendre",
+        "text": "Le son de l'hôte suit, en stéréo et sans compression."
+      }
+    ]
+  },
+  "lake": {
+    "title": "Un reflet en retard, ça se voit",
+    "text": "Déplacez la barque. En haut, l'hôte. Dans l'eau, ce que vous en voyez. Moins il y a de retard, plus on oublie que l'ordinateur est ailleurs. Miroar mesure ce retard en direct, d'un écran à l'autre, et vous le montre.",
+    "delay": "Retard du reflet",
+    "unit": "ms"
+  },
+  "uses": {
+    "title": "À quoi ça sert, chez soi",
+    "items": [
+      {
+        "title": "Le PC de jeu reste dans son coin",
+        "text": "Son bruit et sa chaleur aussi. L'image et le son arrivent là où vous êtes déjà."
+      },
+      {
+        "title": "Deux ordinateurs, un seul écran",
+        "text": "Le client en haut, l'hôte en bas, ou l'inverse. Aucun câble vidéo à changer de prise."
+      },
+      {
+        "title": "Partager le jeu, sans ses bandes noires",
+        "text": "Partagée dans Discord, la fenêtre de Miroar peut ne montrer que le jeu."
+      }
+    ]
+  },
+  "windows": {
+    "title": "L'hôte se pose où vous voulez",
+    "place": {
+      "title": "Sans cadre, à sa place",
+      "text": "En fenêtre, sans barre de titre ou en plein écran. Un bureau 32:9 tient sur la moitié basse d'un grand écran, et vos fenêtres restent au-dessus."
+    },
+    "bars": {
+      "title": "Les bandes noires se referment",
+      "text": "Un jeu en 16:9 sur un écran plus large ? La fenêtre se resserre autour de lui, comme un rideau. Un message s'affiche dans une bande cachée ? L'image entière revient.",
+      "close": "Fermer le rideau",
+      "open": "Ouvrir le rideau",
+      "message": "Envoyer un message"
+    },
+    "desk": {
+      "title": "Les fenêtres, sans le bureau",
+      "text": "Retirez le fond d'écran de l'hôte : ses fenêtres semblent posées sur votre propre bureau. Un clic entre elles va à ce qui est derrière. C'est encore expérimental.",
+      "hide": "Retirer le fond",
+      "show": "Remettre le fond"
+    }
+  },
+  "pixels": {
+    "title": "Au pixel près",
+    "text": "La plupart des vidéos gardent une seule couleur pour quatre pixels. Dans un film, personne ne le voit. Sur du texte, tout bave. Miroar garde la couleur de chaque pixel, c'est ce qu'on appelle le 4:4:4.",
+    "hint": "Promenez la loupe sur le texte pour comparer.",
+    "sharp": "4:4:4",
+    "blurred": "4:2:0",
+    "alt": "Une loupe sur un texte coloré : net en 4:4:4 à gauche, baveux en 4:2:0 à droite",
+    "sample": "Ce texte est minuscule, et ses couleurs sont choisies pour faire souffrir une vidéo ordinaire. Du rouge sur du bleu nuit, du rose à côté du cyan, des traits d'un seul pixel. Avec une couleur pour quatre pixels, chaque lettre déteint sur sa voisine. Avec une couleur par pixel, on lit une feuille de calcul, du code ou une discussion comme si l'ordinateur était juste là."
+  },
+  "packets": {
+    "title": "Une image part en morceaux, et arrive entière",
+    "text": "À 500 Mbit/s et 165 images par seconde, chaque image voyage en 280 paquets environ, plus 28 paquets de secours. S'il en manque, les secours les recalculent, sans rien redemander à l'hôte.",
+    "lose": "Perdre 10 paquets",
+    "next": "Image suivante",
+    "whole": "Tous les paquets sont arrivés.",
+    "repaired": "{count} paquets perdus, tous recalculés par les secours.",
+    "broken": "{count} paquets perdus, c'est trop pour les secours. Plutôt que d'attendre, l'hôte repart d'une image saine pour la suivante.",
+    "alt": "Un lever de soleil découpé en 280 carreaux, qui disparaissent et se réparent"
+  },
+  "figures": [
+    {
+      "value": "4K",
+      "text": "jusqu'à 3840 × 2160, à la définition de l'écran de l'hôte, 32:9 compris"
+    },
+    { "value": "165 i/s", "text": "au plus, si l'écran de l'hôte et celui du client suivent" },
+    {
+      "value": "10 bits",
+      "text": "pour des dégradés doux, et le HDR quand l'écran de l'hôte est en HDR"
+    },
+    {
+      "value": "80 fois",
+      "text": "plus léger que l'image brute en 4K à 165 i/s, pour tenir dans 500 Mbit/s"
+    },
+    { "value": "48 kHz", "text": "le son de l'hôte, en stéréo, sans compression" },
+    {
+      "value": "Chiffré",
+      "text": "l'image, le son et tous les échanges entre les deux ordinateurs"
+    }
+  ],
+  "baskul": {
+    "title": "Eh, regardez ça. On le dirait fait pour Miroar.",
+    "text": "Miroar montre l'hôte, et rien d'autre : ni clavier ni souris ne partent du client. Baskul, lui, fait passer votre clavier, votre souris et votre presse-papiers d'un ordinateur à l'autre.",
+    "together": "Mettez les deux : un clic dans l'image, et votre curseur arrive sur l'hôte, à cet endroit précis. Au retour, il retrouve sa place. Ça tombe bien, ils sortent du même atelier.",
+    "link": "Découvrir Baskul",
+    "client": "Client",
+    "host": "Hôte",
+    "alt": "Un curseur passe d'un écran à l'autre"
+  },
+  "download": {
+    "title": "Une app de chaque côté",
+    "lead": "Gratuite et open source, sous licence MIT.",
+    "host": {
+      "title": "L'hôte, celui qu'on regarde",
+      "text": "Windows 11 et une carte NVIDIA GTX 16, RTX 20 ou plus récente. Les cartes AMD et Intel sont prises en charge à titre expérimental.",
+      "button": "Miroar pour Windows"
+    },
+    "client": {
+      "title": "Le client, celui où on regarde",
+      "text": "Un Mac à puce Apple, M1 ou plus récent, sous macOS 13 ou plus récent. En Ethernet de préférence, des deux côtés.",
+      "button": "Miroar pour macOS"
+    },
+    "trust": {
+      "title": "Windows et macOS vont vous avertir, une fois",
+      "text": "Miroar est un projet open source, fait sur du temps libre. Le faire certifier par Microsoft et par Apple demande de payer des licences, et ce n'est pas prévu dans l'immédiat. Les deux systèmes ne le reconnaissent donc pas au premier lancement.",
+      "proof": "Le code est public, et chaque version est fabriquée par GitHub à partir de ce code, puis publiée avec ses empreintes SHA-256. Les mises à jour s'installent ensuite sans avertissement.",
+      "windows": {
+        "title": "Sur Windows",
+        "steps": ["Cliquez sur Informations complémentaires", "Puis sur Exécuter quand même"]
+      },
+      "macos": {
+        "title": "Sur macOS",
+        "steps": [
+          "Fermez le message, puis ouvrez Réglages Système",
+          "Dans Confidentialité et sécurité, cliquez sur Ouvrir quand même"
+        ]
+      },
+      "guide": "Le guide détaille l'installation"
+    }
+  },
+  "questions": {
+    "title": "Avant de vous lancer",
+    "items": [
+      {
+        "question": "Est-ce que ça marche hors de chez moi ?",
+        "answer": "Oui, si un VPN comme WireGuard ou Tailscale relie les deux ordinateurs. Miroar ne traverse pas les box tout seul."
+      },
+      {
+        "question": "Et en Wi-Fi ?",
+        "answer": "C'est possible en baissant le débit, vers 100 à 150 Mbit/s pour commencer. Par défaut, le flux vise 500 Mbit/s et préfère un câble."
+      },
+      {
+        "question": "Pourquoi ma série s'affiche en noir ?",
+        "answer": "Windows masque les vidéos protégées par DRM dès que l'écran est capturé. Miroar ne contourne pas cette protection."
+      },
+      {
+        "question": "Et un client sous Windows ?",
+        "answer": "Il est prévu après la version 1.0. Linux est envisagé ensuite."
+      }
+    ]
+  },
+  "footer": {
+    "guide": "Guide",
+    "releases": "Versions",
+    "code": "GitHub",
+    "language": "English"
+  }
+}

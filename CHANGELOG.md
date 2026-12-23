@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The release notes of the installed version are those of its GitHub page, kept for offline reading: a correction made there shows in the app too
 
+### Removed
+
+- "Showing frames (experimental)", in the stream window's "…" menu: frames are always synced with the display again. Leaving early gained nothing in games, and some frames never showed
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

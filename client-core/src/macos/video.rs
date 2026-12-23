@@ -177,7 +177,7 @@ impl VideoOutput for MacVideo {
         self.follow_progress(false);
         let (decoded, decode_ms) = self.counts.take();
         let handed = self.presented.swap(0, Ordering::Relaxed);
-        let (screen, is_display_uncertain) = self.screen_times.take();
+        let screen = self.screen_times.take();
         Some(OutputCounts {
             decoded,
             decode_ms,
@@ -185,7 +185,6 @@ impl VideoOutput for MacVideo {
             total_latency_ms: screen.total_latency_ms,
             presented: if screen.shown > 0 { u64::from(screen.shown) } else { handed },
             unevenness_ms: screen.unevenness_ms,
-            is_display_uncertain,
             display_hz: self.display_hz,
         })
     }

@@ -16,6 +16,10 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 - "Affichage des images (expérimental)", dans le menu "…" de la fenêtre du flux : les images sont de nouveau toujours synchronisées avec l'écran. Partir au plus tôt ne faisait rien gagner en jeu, et des images ne s'affichaient jamais
 
+### Corrections
+
+- Sous macOS 26, survoler les boutons rouge, jaune et vert de la barre du flux affiche leurs trois symboles à la fois
+
 ## [0.11.0] - 2026-12-23
 
 ### Nouveautés

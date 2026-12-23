@@ -391,8 +391,10 @@ impl MenuLights {
 
     fn set_hovered(&self, is_hovered: bool) {
         self.ivars().set(is_hovered);
-        for button in self.subviews() {
-            button.setNeedsDisplay(true);
+        for light in self.subviews() {
+            // From macOS 26, a light only asks again whether it is hovered at its next layout.
+            light.setNeedsLayout(true);
+            light.setNeedsDisplay(true);
         }
     }
 }

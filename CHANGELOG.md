@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - "Showing frames (experimental)", in the stream window's "…" menu: frames are always synced with the display again. Leaving early gained nothing in games, and some frames never showed
 
+### Fixed
+
+- On macOS 26, hovering the red, yellow and green buttons of the stream's bar shows their three symbols at once
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

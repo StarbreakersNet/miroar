@@ -57,6 +57,19 @@ pub enum Scaling {
     Native,
 }
 
+/// When the window's frames leave for the screen, outside fullscreen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PresentTiming {
+    /// The system lines them up with the refreshes.
+    #[default]
+    Synced,
+    /// As soon as they are drawn: the system still puts the window together once per refresh.
+    Immediate,
+    /// The same, handed over as a change of the window itself.
+    WithWindow,
+}
+
 /// Peak announced to the client system for an HDR stream: the HDR10 default.
 pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
 pub const HDR_PEAK_RANGE_NITS: (u16, u16) = (100, 10000);
@@ -101,11 +114,18 @@ pub struct WindowOptions {
     pub hides_desktop: bool,
     #[serde(default)]
     pub desktop_tuning: DesktopTuning,
+    #[serde(default)]
+    pub present_timing: PresentTiming,
 }
 
 impl WindowOptions {
     pub fn can_hide_desktop(&self) -> bool {
         self.mode != WindowMode::Fullscreen
+    }
+
+    /// Nothing composes a fullscreen stream: a frame out of sync would tear there.
+    pub fn present_timing(&self) -> PresentTiming {
+        if self.mode == WindowMode::Fullscreen { PresentTiming::Synced } else { self.present_timing }
     }
 
     pub fn hdr_peak_nits(&self) -> u16 {
@@ -132,6 +152,7 @@ impl WindowOptions {
             is_muted: menu.is_muted,
             has_auto_crop: menu.has_auto_crop,
             hides_desktop: menu.hides_desktop,
+            present_timing: menu.present_timing,
             ..self
         }
     }
@@ -154,6 +175,7 @@ impl Default for WindowOptions {
             has_auto_crop: true,
             hides_desktop: false,
             desktop_tuning: DesktopTuning::default(),
+            present_timing: PresentTiming::default(),
         }
     }
 }
@@ -216,7 +238,12 @@ pub struct OutputCounts {
     pub display_ms: Option<f64>,
     /// Average time from the image shown on the host to the same image on the client's screen.
     pub total_latency_ms: Option<f64>,
+    /// Frames the screen showed, or handed to the system if it does not tell.
     pub presented: u64,
+    /// See [`StreamStats::unevenness_ms`].
+    pub unevenness_ms: Option<f64>,
+    /// See [`StreamStats::is_display_uncertain`].
+    pub is_display_uncertain: bool,
     /// Maximum refresh rate of the display showing the stream.
     pub display_hz: Option<u32>,
 }
@@ -312,6 +339,11 @@ pub struct MenuTexts {
     pub always_on_top: String,
     pub reset_position: String,
     pub detailed_stats: String,
+    /// Title of the three choices of [`PresentTiming`].
+    pub present_timing: String,
+    pub present_synced: String,
+    pub present_immediate: String,
+    pub present_with_window: String,
     /// The bar's button that hides the picture's side bars, and shows them again.
     pub crop: String,
     pub uncrop: String,
@@ -355,6 +387,10 @@ impl Default for MenuTexts {
             always_on_top: "Always on top".to_owned(),
             reset_position: "Reset window position".to_owned(),
             detailed_stats: "Detailed statistics".to_owned(),
+            present_timing: "Showing frames (experimental)".to_owned(),
+            present_synced: "Synced with the display".to_owned(),
+            present_immediate: "As early as possible".to_owned(),
+            present_with_window: "As early as possible, with the window".to_owned(),
             crop: "Crop".to_owned(),
             uncrop: "Back to the whole picture".to_owned(),
             auto_crop: "Automatic crop".to_owned(),
@@ -402,6 +438,10 @@ pub struct StatsTexts {
     pub decoding: String,
     /// From the frame decoded to the frame on screen.
     pub displaying: String,
+    /// After a time that may not be the screen's.
+    pub uncertain: String,
+    /// How far the time between two frames is from what it was on the host.
+    pub evenness: String,
     pub buffer: String,
     pub drift: String,
     pub underruns: String,
@@ -447,6 +487,8 @@ impl Default for StatsTexts {
             shown: "Shown".to_owned(),
             decoding: "Decoding".to_owned(),
             displaying: "To screen".to_owned(),
+            uncertain: "uncertain".to_owned(),
+            evenness: "Evenness".to_owned(),
             buffer: "Buffer".to_owned(),
             drift: "Drift".to_owned(),
             underruns: "Dropouts".to_owned(),
@@ -710,6 +752,7 @@ mod tests {
         assert_eq!(older.min_loader_ms, DEFAULT_MIN_LOADER_MS);
         assert!(older.has_auto_crop && !older.hides_desktop);
         assert_eq!(older.desktop_tuning, DesktopTuning::default());
+        assert_eq!(older.present_timing, PresentTiming::Synced);
     }
 
     #[test]
@@ -724,6 +767,7 @@ mod tests {
             is_muted: true,
             has_auto_crop: false,
             hides_desktop: true,
+            present_timing: PresentTiming::Immediate,
             scaling: Scaling::Native,
             ..WindowOptions::default()
         };
@@ -731,6 +775,7 @@ mod tests {
         assert_eq!((kept.mode, kept.show_stats, kept.is_always_on_top), (WindowMode::Fullscreen, true, true));
         assert!(kept.show_detailed_stats && !kept.has_auto_crop && kept.hides_desktop);
         assert_eq!((kept.volume, kept.is_muted), (30, true));
+        assert_eq!((kept.present_timing, kept.present_timing()), (PresentTiming::Immediate, PresentTiming::Synced));
         assert_eq!((kept.scaling, kept.hdr_peak_nits), (Scaling::Fit, 600));
     }
 

@@ -130,7 +130,14 @@ impl Stage {
         }
         self.curtain.addSublayer(layer);
         *self.picture.borrow_mut() = Some(Picture { layer: layer.clone(), output });
+        self.follow_timing();
         self.layout();
+    }
+
+    pub fn follow_timing(&self) {
+        if let Some(picture) = self.picture.borrow().as_ref() {
+            render::set_timing(&picture.layer, self.options.get().present_timing());
+        }
     }
 
     /// Follows the window's content and its display's scale.

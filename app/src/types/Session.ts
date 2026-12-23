@@ -14,6 +14,10 @@ export interface StreamStats {
   transferMs: number | null;
   decodeMs: number | null;
   displayMs: number | null;
+  /** The system's times may not be the screen's */
+  isDisplayUncertain: boolean;
+  /** How far the time between two frames is from what it was on the host */
+  unevennessMs: number | null;
   totalLatencyMs: number | null;
   rttMs: number | null;
   host: HostStats | null;
@@ -141,6 +145,10 @@ export interface StreamMenuTexts {
   alwaysOnTop: string;
   resetPosition: string;
   detailedStats: string;
+  presentTiming: string;
+  presentSynced: string;
+  presentImmediate: string;
+  presentWithWindow: string;
   crop: string;
   uncrop: string;
   autoCrop: string;
@@ -183,6 +191,8 @@ export interface StreamStatsTexts {
   shown: string;
   decoding: string;
   displaying: string;
+  uncertain: string;
+  evenness: string;
   buffer: string;
   drift: string;
   underruns: string;

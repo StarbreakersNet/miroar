@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-23
+
+### Added
+
+- "Showing frames (experimental)" in the stream window's "…" menu, outside full screen: frames can leave for the display as early as possible, alone or with the window, instead of synced with it. It applies at once to the running stream, to compare the latency and the smoothness of each. The default does not change
+- "Evenness" in the detailed statistics: how closely the pace of the frames on the client follows the host's
+
+### Changed
+
+- The frames shown, in the statistics, no longer count those replaced before the display showed them
+- "To screen" is marked as uncertain when the system's times do not fall on the display's refreshes
+
 ## [0.10.4] - 2026-12-23
 
 ### Added

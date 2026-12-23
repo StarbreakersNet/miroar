@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
 ### Added
 
 - The client's logs follow the latency of the stream: a line a minute gives the time of each step, from the host's screen to the client's, on average and in the worst second

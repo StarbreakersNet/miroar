@@ -86,10 +86,10 @@ jobs:
           shared-key: checks
       # The Tauri app only builds on Linux with WebKitGTK; llvm-rc compiles its Windows
       # resources (icon, manifest) for the Windows cross-check
-      - uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2
-        with:
-          packages: libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev llvm
-          version: 1
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev llvm
       # Tauri's generate_context! needs the built front-end folder
       - run: mkdir -p app/dist
       - run: cargo fmt --all --check

@@ -1,8 +1,8 @@
 name: release
 
 # Publishes a Release with the Windows app (host) and the macOS app (client). Run by hand (Actions
-# tab → release → Run workflow), it publishes a beta or an alpha at once, but only opens the version
-# PR of a stable: merging this PR publishes it. The number comes from the tags, the channel and the
+# tab → release → Run workflow), it builds the apps, then publishes a beta or an alpha at once, but
+# only opens the version PR of a stable: merging this PR publishes the files already built. The number comes from the tags, the channel and the
 # type, the notes from the two changelogs (scripts/release.mjs, README > Releases).
 on:
   push:
@@ -37,6 +37,7 @@ jobs:
     name: Number and notes
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
@@ -44,6 +45,9 @@ jobs:
       commit: ${{ steps.merged.outputs.commit || github.sha }}
       # publish, prepare (the version PR), or nothing
       action: ${{ steps.plan.outputs.action || steps.merged.outputs.action }}
+      # The run that built a stable before its PR was opened, nothing if it has to be built again
+      build_run: ${{ steps.merged.outputs.build_run }}
+      build_name: ${{ steps.merged.outputs.build_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -83,8 +87,7 @@ jobs:
       pull-requests: read
 
   build:
-    needs: [plan, checks]
-    if: needs.plan.outputs.action == 'publish'
+    needs: checks
     uses: ./.github/workflows/build.yml
     with:
       platforms: all
@@ -93,10 +96,10 @@ jobs:
     # Signing certificate
     secrets: inherit
 
-  # Apart from "build": this one has no checks before it, they ran before the PR was opened
+  # Only when the version PR changed since its build, other than its notes, or when these files have expired
   build-stable:
     needs: plan
-    if: github.event_name == 'push' && needs.plan.outputs.action == 'publish'
+    if: github.event_name == 'push' && needs.plan.outputs.action == 'publish' && needs.plan.outputs.build_run == ''
     uses: ./.github/workflows/build.yml
     with:
       platforms: all
@@ -107,9 +110,12 @@ jobs:
   publish:
     name: Release
     needs: [plan, build, build-stable]
-    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build-stable.result == 'success') }}
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.action == 'publish' && (needs.build.result == 'success'
+      || needs.build-stable.result == 'success' || needs.plan.outputs.build_run != '') }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -119,25 +125,43 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          path: ${{ runner.temp }}/artifacts
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan
+      - if: needs.plan.outputs.build_run == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: Miroar-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/built
+      - if: needs.plan.outputs.build_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.plan.outputs.build_name }}
+          path: ${{ runner.temp }}/built
+          run-id: ${{ needs.plan.outputs.build_run }}
+          github-token: ${{ github.token }}
       - name: Checksums
-        working-directory: ${{ runner.temp }}/artifacts
+        working-directory: ${{ runner.temp }}/built
         run: |
-          sha256sum */Miroar-*.zip | sed 's#  [^/]*/#  #' | tee SHA256SUMS
+          if [ -f SHA256SUMS ]; then
+            sha256sum --check --strict SHA256SUMS
+          else
+            sha256sum Miroar-Windows.zip Miroar-macOS.zip | tee SHA256SUMS
+          fi
       - name: Release
-        working-directory: ${{ runner.temp }}/artifacts
+        working-directory: ${{ runner.temp }}/built
         run: |
           options=()
           if [[ "$VERSION" == *-* ]]; then
             options+=(--prerelease)
           fi
           gh release create "$VERSION" \
-            Miroar-Windows/Miroar-Windows.zip Miroar-macOS/Miroar-macOS.zip SHA256SUMS \
-            --target "$COMMIT" --title "v$VERSION" --notes-file release-plan/notes.md "${options[@]}"
+            Miroar-Windows.zip Miroar-macOS.zip SHA256SUMS \
+            --target "$COMMIT" --title "v$VERSION" --notes-file ../release-plan/notes.md "${options[@]}"
 
   version-pr:
     name: Version PR
-    needs: [plan, checks]
+    needs: [plan, build]
     if: needs.plan.outputs.action == 'prepare'
     runs-on: ubuntu-latest
     permissions:
@@ -160,6 +184,11 @@ jobs:
         with:
           name: release-plan
           path: ${{ runner.temp }}/release-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: Miroar-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/built
       # Empty when a version that failed to build is prepared again without any change
       - name: Version commit
         run: |
@@ -172,7 +201,20 @@ jobs:
             head="chore/release-$VERSION-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           fi
           git push origin "HEAD:refs/heads/$head"
-          echo "HEAD_BRANCH=$head" >> "$GITHUB_ENV"
+          {
+            echo "HEAD_BRANCH=$head"
+            echo "CONTENT=$(node scripts/release.mjs content HEAD)"
+          } >> "$GITHUB_ENV"
+      - name: Checksums
+        working-directory: ${{ runner.temp }}/built
+        run: sha256sum Miroar-Windows.zip Miroar-macOS.zip | tee SHA256SUMS
+      # Named after the content of the version commit: the merge finds it only if nothing but the changelogs changed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-build-${{ env.CONTENT }}
+          path: ${{ runner.temp }}/built
+          if-no-files-found: error
+          overwrite: true
       - name: Pull request
         run: |
           plan="$RUNNER_TEMP/release-plan"
@@ -194,7 +236,7 @@ jobs:
           # Without it, merging the PR publishes nothing
           gh api "repos/$GH_REPO/issues/$pr/labels" -f "labels[]=release" --silent
           gh api "repos/$GH_REPO/statuses/$(git rev-parse HEAD)" --silent -f state=success -f context=release \
-            -f description="Checks passed: merging publishes $VERSION" -f target_url="$RUN_URL"
+            -f description="Checked and built: merging publishes $VERSION" -f target_url="$RUN_URL"
           echo "PR=$pr" >> "$GITHUB_ENV"
           echo "Merging [#$pr]($GITHUB_SERVER_URL/$GH_REPO/pull/$pr) publishes $VERSION, closing it publishes nothing." >> "$GITHUB_STEP_SUMMARY"
       - name: Close the version PR it replaces

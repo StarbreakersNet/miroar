@@ -3,8 +3,10 @@
 // Usage: CHANNEL=beta TYPE=minor BRANCH=main REPO_URL=https://… node scripts/release.mjs plan <folder>
 //        node scripts/release.mjs apply <folder>
 //        node scripts/release.mjs body <folder>
+//        node scripts/release.mjs content <commit>
 //        BEFORE=<sha> GH_REPO=owner/repo node scripts/release.mjs merged <folder>
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -323,14 +325,14 @@ export function versionPrText({ version, branch, commit, tried, merged, repoUrl,
   const isFix = branch !== MAIN;
   const source = `[${commit.slice(0, 7)}](${repoUrl}/commit/${commit})`;
   const content = isFix
-    ? `Elle contient la dernière stable et cette correction, sans le reste de \`${MAIN}\`. Un commit ajouté ici ensuite est publié aussi : relance \`release\` sur \`${branch}\` pour le vérifier.`
+    ? `Elle contient la dernière stable et cette correction, sans le reste de \`${MAIN}\`. Un commit ajouté ici ensuite est publié aussi, reconstruit au merge : relance \`release\` sur \`${branch}\` pour le vérifier avant.`
     : `Elle contient \`${MAIN}\` au commit ${source}. Ce qui est mergé ensuite attend la version suivante ; pour l'inclure, relance \`release\` : une nouvelle PR remplace celle-ci.`;
   return [
-    `**Merger cette PR publie la ${version}.** La construction démarre au merge, puis les apps proposent la mise à jour.`,
+    `**Merger cette PR publie la ${version}.** L'hôte et le client sont déjà construits : ces fichiers sont mis en ligne, puis les apps proposent la mise à jour.`,
     `**La fermer ne publie rien**, et ne change rien dans \`${MAIN}\`.`,
     `- ${content}`,
-    "- Les notes de version sont dans `CHANGELOG.md` et `CHANGELOG.fr.md` : elles peuvent être retouchées dans cette PR avant le merge.",
-    `- Format, lint et tests ont réussi [avant son ouverture](${runUrl}). Si GitHub propose d'approuver un workflow, ce n'est pas nécessaire : il relancerait les mêmes.`,
+    "- Les notes de version sont dans `CHANGELOG.md` et `CHANGELOG.fr.md` : elles peuvent être retouchées dans cette PR avant le merge. Tout autre changement fait reconstruire les apps au merge, avant la publication.",
+    `- Format, lint, tests et construction ont réussi [avant son ouverture](${runUrl}). Si GitHub propose d'approuver un workflow, ce n'est pas nécessaire : il relancerait les mêmes vérifications.`,
     ...(isFix ? [] : [`## Mergé depuis la ${tried}`, merged.join("\n") || "Rien"]),
   ].join("\n\n");
 }
@@ -457,6 +459,49 @@ function releasedCommit(versionCommit, head) {
   return released;
 }
 
+/** From `release` run by hand on this repository: a fork's PR can upload an artifact of any name. */
+export function isReleaseRun(run, repo) {
+  return (
+    run.event === "workflow_dispatch" &&
+    run.path.split("@")[0] === ".github/workflows/release.yml" &&
+    run.head_repository?.full_name.toLowerCase() === repo.toLowerCase()
+  );
+}
+
+/**
+ * Names a commit's files, but not the changelogs: the app reads its notes from the published release,
+ * so these can be edited in the version PR without building again.
+ */
+export function contentId(tree) {
+  const changelogs = Object.values(CHANGELOGS);
+  const files = tree.split("\0").filter(line => line && !changelogs.includes(line.split("\t")[1]));
+  return createHash("sha256").update(files.join("\0")).digest("hex");
+}
+
+function contentOf(commit) {
+  return contentId(git("ls-tree", "-r", "-z", "--full-tree", commit));
+}
+
+function content(commit) {
+  process.stdout.write(`${contentOf(commit)}\n`);
+}
+
+/** The run that built this content before the PR was opened; none if it changed since, or expired. */
+function findBuild(commit, repo) {
+  const api = path => JSON.parse(execFileSync("gh", ["api", `repos/${repo}/actions/${path}`], { encoding: "utf8" }));
+  const name = `release-build-${contentOf(commit)}`;
+  try {
+    const { artifacts } = api(`artifacts?per_page=100&name=${name}`);
+    const build = artifacts
+      .filter(artifact => artifact.name === name && !artifact.expired)
+      .find(artifact => isReleaseRun(api(`runs/${artifact.workflow_run.id}`), repo));
+    return build ? { build_name: name, build_run: build.workflow_run.id } : {};
+  } catch (error) {
+    process.stdout.write(`::warning::cannot look for the files already built, they are built again: ${error.message}\n`);
+    return {};
+  }
+}
+
 function isAncestor(commit, of) {
   try {
     git("merge-base", "--is-ancestor", commit, of);
@@ -506,18 +551,20 @@ function merged(folder) {
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "notes.md"), releaseBody(notes));
   process.stdout.write(`Publishing ${version} from ${released} (#${pull.number})\n`);
-  setOutputs({ version, commit: released, action: "publish" });
+  const build = findBuild(released, repo);
+  process.stdout.write(build.build_run ? `Already built by run ${build.build_run}\n` : "To build: not built yet, or changed since\n");
+  setOutputs({ version, commit: released, action: "publish", ...build });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [command, folder] = process.argv.slice(2);
-  const commands = { plan, apply, body, merged };
-  if (!commands[command] || !folder) {
-    console.error("Usage: node scripts/release.mjs plan|apply|body|merged <folder>");
+  const [command, argument] = process.argv.slice(2);
+  const commands = { plan, apply, body, content, merged };
+  if (!commands[command] || !argument) {
+    console.error("Usage: node scripts/release.mjs plan|apply|body|merged <folder>, or content <commit>");
     process.exit(2);
   }
   try {
-    commands[command](folder);
+    commands[command](argument);
   } catch (error) {
     process.stdout.write(`::error::${error.message}\n`);
     process.exit(1);

@@ -4,6 +4,8 @@ import { test } from "node:test";
 import {
   addedLines,
   checkBranch,
+  contentId,
+  isReleaseRun,
   isVersionPr,
   nextVersion,
   previousTag,
@@ -173,6 +175,27 @@ test("only a merged version PR of this repository publishes", () => {
   assert.equal(isVersionPr({ ...pull, base: { ref: "feat/idea" } }, "owner/repo"), false);
   assert.equal(isVersionPr({ ...pull, head: { repo: { full_name: "someone/repo" } } }, "owner/repo"), false);
   assert.equal(isVersionPr({ ...pull, head: { repo: null } }, "owner/repo"), false);
+});
+
+test("editing the changelogs does not build again, anything else does", () => {
+  const tree = (...files) => files.map(([path, hash]) => `100644 blob ${hash}\t${path}\0`).join("");
+  const built = contentId(tree(["CHANGELOG.fr.md", "a"], ["CHANGELOG.md", "b"], ["Cargo.toml", "c"]));
+  assert.equal(contentId(tree(["CHANGELOG.fr.md", "x"], ["CHANGELOG.md", "y"], ["Cargo.toml", "c"])), built);
+  assert.notEqual(contentId(tree(["CHANGELOG.fr.md", "a"], ["CHANGELOG.md", "b"], ["Cargo.toml", "x"])), built);
+  assert.notEqual(contentId(tree(["CHANGELOG.fr.md", "a"], ["Cargo.toml", "c"], ["docs/CHANGELOG.md", "b"])), built);
+});
+
+test("only what release built on this repository is published without building again", () => {
+  const run = {
+    event: "workflow_dispatch",
+    path: ".github/workflows/release.yml",
+    head_repository: { full_name: "Owner/repo" },
+  };
+  assert.equal(isReleaseRun(run, "owner/repo"), true);
+  assert.equal(isReleaseRun({ ...run, path: ".github/workflows/release.yml@main" }, "owner/repo"), true);
+  assert.equal(isReleaseRun({ ...run, event: "pull_request" }, "owner/repo"), false);
+  assert.equal(isReleaseRun({ ...run, path: ".github/workflows/checks.yml" }, "owner/repo"), false);
+  assert.equal(isReleaseRun({ ...run, head_repository: { full_name: "someone/repo" } }, "owner/repo"), false);
 });
 
 test("the text of the version PR keeps what the author of a fix wrote", () => {

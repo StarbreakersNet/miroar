@@ -86,7 +86,7 @@ En haut, l'écran de l'hôte : son soleil est à l'horizon quand l'hôte est pr�
 - Si l'hôte est **Prêt**. S'il indique **N'écoute pas**, un autre programme utilise le port : fermez-le, ou changez le **Port** dans les réglages (section **Réseau**), puis cliquez sur **Réessayer**.
 - Un avertissement quand Windows considère un des réseaux de l'hôte comme **public** : son pare-feu rejette alors les clients qui arrivent par lui, sauf si Miroar a été autorisée sur les réseaux publics. Passez ce réseau en privé (voir [Premier lancement sous Windows](#premier-lancement-sous-windows)).
 - Pendant la diffusion : qui regarde, et l'essentiel des statistiques côté hôte. **Toutes les mesures** déplie le reste.
-- **Clients appairés** : les clients autorisés à regarder, sous le nom d'appareil de leurs réglages système (mis à jour à chaque connexion). **Oublier** en retire un ; il devra s'appairer à nouveau avec un code.
+- **Clients appairés** : les clients autorisés à regarder, sous le nom d'appareil de leurs réglages système (mis à jour à chaque connexion). **Oublier** en retire un : s'il regarde, son flux s'arrête, et il devra s'appairer à nouveau avec un code.
 - **Vérification du matériel** : avant la première connexion, cliquez sur **Vérifier**. Pendant quelques secondes, Miroar capture l'écran, l'encode et enregistre le son sans client, puis montre ce qui marche : l'encodeur et la carte graphique, le format qu'il peut envoyer (4:4:4 ou 4:2:0, 8 ou 10 bits, et pourquoi il a été abaissé), le HDR et le son. Le détail est aussi dans les journaux.
 
 ## Installer le client
@@ -383,7 +383,8 @@ Changer la **définition** de l'écran de l'hôte, ou activer ou désactiver le 
 
 ### Appairage
 
-- "Ce client n'est plus appairé" ou "Échec de l'authentification" : l'hôte a oublié ce client (ou l'inverse). Cliquez à nouveau sur **Regarder** et tapez le nouveau code.
+- "Ce client n'est plus appairé" : l'hôte a oublié ce client. Cliquez à nouveau sur **Regarder** et tapez le nouveau code.
+- "Échec de l'authentification" : l'hôte et ce client n'ont plus le même appairage, ou un autre appareil répond à l'adresse de l'hôte. Vérifiez l'adresse affichée sur la page État de l'hôte. Si c'est la bonne, sur le client, **Retirez** l'hôte de la liste, ajoutez-le à nouveau et tapez le nouveau code.
 - "… refuse l'appairage pour l'instant" : trop de codes incorrects, ou un autre appairage en cours. Attendez quelques minutes.
 - "… diffuse déjà vers un autre client" : arrêtez d'abord l'autre client. Un client disparu sans s'arrêter (réseau coupé, Mac en veille) libère l'hôte au bout de 15 secondes.
 - Un hôte trouvé sur le réseau local affiche "Version … incompatible" : mettez à jour l'hôte ou le client pour que les deux aient la même version.

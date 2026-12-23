@@ -86,7 +86,7 @@ At the top, the host's screen: its sun is on the horizon when the host is ready,
 - Whether the host is **Ready**. If it says **Not listening**, another program uses the port: close it, or change the **Port** in the settings (**Network** section), then click **Try again**.
 - A warning when Windows treats one of the host's networks as **public**: its firewall then drops the clients that come through it, unless Miroar was allowed on public networks. Set that network to private (see [First launch on Windows](#first-launch-on-windows)).
 - While streaming: who is watching, and the main statistics of the host's side. **All measures** unfolds the rest.
-- **Paired clients**: the clients allowed to watch, under the device name of their system settings (updated at each connection). **Forget** removes one; it will have to pair again with a code.
+- **Paired clients**: the clients allowed to watch, under the device name of their system settings (updated at each connection). **Forget** removes one: if it is watching, its stream stops, and it will have to pair again with a code.
 - **Hardware check**: before the first connection, click **Check**. For a few seconds, Miroar captures the display, encodes it and records the sound without a client, then shows what works: the encoder and graphics card, the format it can send (4:4:4 or 4:2:0, 8 or 10-bit, and why it was lowered), HDR and sound. The details are also in the logs.
 
 ## Install the client
@@ -383,7 +383,8 @@ Changing the host display's **resolution**, or turning **HDR** on or off in Wind
 
 ### Pairing
 
-- "This client is no longer paired" or "Authentication … failed": the host forgot this client (or the reverse). Click **Watch** again and type the new code.
+- "This client is no longer paired": the host forgot this client. Click **Watch** again and type the new code.
+- "Authentication … failed": the host and this client no longer have the same pairing, or another device answers at the host's address. Check the address shown on the host's Status page. If it is the right one, on the client, **Remove** the host from the list, add it again and type the new code.
 - "… is not accepting pairing right now": too many wrong codes, or another pairing in progress. Wait a few minutes.
 - "… is already streaming to another client": stop the other client first. A client that vanished without stopping (network cut, Mac asleep) frees the host after 15 seconds.
 - A host found on the local network shows "Version … is not compatible": update the host or the client so that both run the same version.

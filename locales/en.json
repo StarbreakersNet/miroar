@@ -256,7 +256,7 @@
       "pairingLocked": "\"{address}\" is not accepting pairing right now (too many wrong codes, or another pairing in progress): try again in a few minutes",
       "notPaired": "This client is no longer paired with \"{address}\": try again to pair it",
       "busy": "\"{address}\" is already streaming to another client",
-      "authFailed": "Authentication with \"{address}\" failed: try again to pair it",
+      "authFailed": "Authentication with \"{address}\" failed: it may no longer be the same host. If it is yours, remove it from the list, then add it to pair it again",
       "versionMismatch": "The server on \"{address}\" runs a different version than the app",
       "captureFailed": "\"{address}\" can't capture its screen",
       "encoderFailed": "\"{address}\" can't encode the video",
@@ -553,7 +553,7 @@
       "noClients": "No paired client: click Pair on the client, and a 6-digit code to type there shows here.",
       "publicNetwork": "Windows treats {names} as a public network: its firewall blocks clients there unless Miroar is allowed on it. Make it private: Settings > Network & internet > Ethernet or Wi-Fi > Network profile type > Private.",
       "forget": "Forget",
-      "forgetHelp": "A forgotten client will have to pair again with a code.",
+      "forgetHelp": "A forgotten client can no longer watch, even if it is watching now, and will have to pair again with a code.",
       "copyAddress": "Copy the address",
       "clientAddress": "Client address"
     },

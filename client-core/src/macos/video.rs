@@ -21,10 +21,11 @@ use objc2_quartz_core::CAMetalLayer;
 use super::decoder::{DecodeCounts, Decoder};
 use super::frame::{FrameContext, FrameSlot};
 use super::main_thread::OnMain;
-use super::render::{Device, Look, Output, Renderer, ScreenTimes};
+use super::render::{Device, Look, Output, Renderer};
 use super::stage::is_motion_reduced;
 use super::window::StreamWindow;
 use crate::platform::{self, ConnectStep, FrameTimes, OutputCounts, OutputError, VideoOutput, WindowOptions};
+use crate::screen_times::ScreenTimes;
 use crate::stats::{Quality, StreamFormat, StreamStats};
 
 /// Frames waiting for the decoder (66 ms at 120 fps): beyond that, it is stuck and frames are dropped.
@@ -87,8 +88,8 @@ impl MacVideo {
             })
         };
         let presented = Arc::new(AtomicU64::new(0));
-        let screen_times = Arc::new(ScreenTimes::default());
         let display_hz = attached.display_hz;
+        let screen_times = Arc::new(ScreenTimes::new(display_hz));
         let look = Look { has_shadows: options.has_outline, is_motion_reduced: attached.is_motion_reduced };
         let renderer = Renderer::new(device, attached.layer, output, look, presented.clone(), screen_times.clone())?;
         let slot = Arc::new(FrameSlot::default());
@@ -175,9 +176,18 @@ impl VideoOutput for MacVideo {
     fn take_counts(&mut self) -> Option<OutputCounts> {
         self.follow_progress(false);
         let (decoded, decode_ms) = self.counts.take();
-        let presented = self.presented.swap(0, Ordering::Relaxed);
-        let (display_ms, total_latency_ms) = self.screen_times.take();
-        Some(OutputCounts { decoded, decode_ms, display_ms, total_latency_ms, presented, display_hz: self.display_hz })
+        let handed = self.presented.swap(0, Ordering::Relaxed);
+        let (screen, is_display_uncertain) = self.screen_times.take();
+        Some(OutputCounts {
+            decoded,
+            decode_ms,
+            display_ms: screen.display_ms,
+            total_latency_ms: screen.total_latency_ms,
+            presented: if screen.shown > 0 { u64::from(screen.shown) } else { handed },
+            unevenness_ms: screen.unevenness_ms,
+            is_display_uncertain,
+            display_hz: self.display_hz,
+        })
     }
 
     fn show_stats(&mut self, stats: &StreamStats) {
@@ -204,6 +214,7 @@ impl Drop for MacVideo {
         if let Some(renderer) = self.renderer.take() {
             let _ = renderer.join();
         }
+        self.screen_times.finish();
         OnMain::run_later(&self.window, StreamWindow::close);
     }
 }

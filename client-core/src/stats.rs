@@ -33,6 +33,10 @@ pub struct StreamStats {
     pub decode_ms: Option<f64>,
     /// From the frame decoded to the frame on the client's screen.
     pub display_ms: Option<f64>,
+    /// The system's times do not fall on the screen's refreshes: `display_ms` may leave some of the wait out.
+    pub is_display_uncertain: bool,
+    /// How far, on average, the time between two frames is from what it was on the host.
+    pub unevenness_ms: Option<f64>,
     /// From the image shown on the host to the same image on the client's screen (synced clocks).
     pub total_latency_ms: Option<f64>,
     pub rtt_ms: Option<f64>,
@@ -308,7 +312,11 @@ pub fn stats_panel(stats: &StreamStats, stream: &StreamFormat, texts: &StatsText
         client.push(row(&texts.decoding, ms(decode), false));
     }
     if let Some(display) = stats.display_ms {
-        client.push(row(&texts.displaying, ms(display), false));
+        let doubt = if stats.is_display_uncertain { format!(" · {}", texts.uncertain) } else { String::new() };
+        client.push(row(&texts.displaying, format!("{}{doubt}", ms(display)), stats.is_display_uncertain));
+    }
+    if let Some(unevenness) = stats.unevenness_ms {
+        client.push(row(&texts.evenness, format!("± {}", ms(unevenness)), false));
     }
     sections.push(StatsSection { title: texts.client.clone(), rows: client });
 
@@ -511,6 +519,8 @@ mod tests {
             display_hz: Some(165),
             decode_ms: Some(2.14),
             display_ms: Some(6.38),
+            is_display_uncertain: true,
+            unevenness_ms: Some(1.93),
             total_latency_ms: Some(15.2),
             network_latency_ms: Some(6.9),
             frames_lost: 2,
@@ -541,7 +551,8 @@ mod tests {
                 ("Shown", "119 fps", false),
                 ("Display", "165 Hz", false),
                 ("Decoding", "2,1 ms", false),
-                ("To screen", "6,4 ms", false),
+                ("To screen", "6,4 ms · uncertain", true),
+                ("Evenness", "± 1,9 ms", false),
             ]
         );
     }

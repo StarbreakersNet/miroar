@@ -24,6 +24,7 @@ pub mod placement;
 pub mod platform;
 pub mod receive_drops;
 pub mod recovery;
+pub mod screen_times;
 pub mod session;
 pub mod stats;
 pub mod store;

@@ -27,7 +27,7 @@ use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSInteger, NSObject, NSPoint, NSRect, NSString, NSTimer};
 
 use crate::placement;
-use crate::platform::{MenuTexts, WindowMode, WindowOptions};
+use crate::platform::{MenuTexts, PresentTiming, WindowMode, WindowOptions};
 use crate::stats::Quality;
 
 const BAR_HEIGHT: CGFloat = 44.0;
@@ -78,10 +78,11 @@ pub enum MenuCommand {
     ToggleCrop,
     ToggleAutoCrop,
     ToggleDesktop,
+    Timing(PresentTiming),
 }
 
 impl MenuCommand {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 22] = [
         Self::Close,
         Self::Minimize,
         Self::ToggleFullscreen,
@@ -101,6 +102,9 @@ impl MenuCommand {
         Self::ToggleCrop,
         Self::ToggleAutoCrop,
         Self::ToggleDesktop,
+        Self::Timing(PresentTiming::Synced),
+        Self::Timing(PresentTiming::Immediate),
+        Self::Timing(PresentTiming::WithWindow),
     ];
 
     fn tag(self) -> NSInteger {
@@ -637,10 +641,28 @@ impl Menu {
         let detailed = &self.texts.detailed_stats;
         let is_detailed = options.show_stats && options.show_detailed_stats;
         menu.addItem(&self.item(detailed, "list.bullet.rectangle", MenuCommand::ToggleDetailedStats, is_detailed));
+        if options.mode != WindowMode::Fullscreen {
+            self.add_timings(&menu, options.present_timing);
+        }
         let below = if self.more.isFlipped() { self.more.bounds().size.height + 4.0 } else { -4.0 };
         set_toggled(&self.more, true);
         menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(0.0, below), Some(&self.more));
         set_toggled(&self.more, false);
+    }
+
+    fn add_timings(&self, menu: &NSMenu, current: PresentTiming) {
+        let mtm = self.zone.mtm();
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let title = NSString::from_str(&self.texts.present_timing);
+        menu.addItem(&NSMenuItem::sectionHeaderWithTitle(&title, mtm));
+        let timings = [
+            (PresentTiming::Synced, "display", &self.texts.present_synced),
+            (PresentTiming::Immediate, "bolt", &self.texts.present_immediate),
+            (PresentTiming::WithWindow, "bolt.square", &self.texts.present_with_window),
+        ];
+        for (timing, symbol, title) in timings {
+            menu.addItem(&self.item(title, symbol, MenuCommand::Timing(timing), current == timing));
+        }
     }
 
     fn item(&self, title: &str, symbol: &str, command: MenuCommand, is_checked: bool) -> Retained<NSMenuItem> {

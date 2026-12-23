@@ -4,6 +4,10 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ## [Unreleased]
 
+### Corrections
+
+- Sous macOS 26, survoler les boutons rouge, jaune et vert de la barre du flux affiche leurs trois symboles à la fois
+
 ## [0.11.0] - 2026-12-23
 
 ### Nouveautés

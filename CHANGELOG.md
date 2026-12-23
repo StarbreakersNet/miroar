@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS 26, hovering the red, yellow and green buttons of the stream's bar shows their three symbols at once
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

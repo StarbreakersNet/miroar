@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-23
+
 ### Changed
 
 - "Forget" on the host also ends the stream of a client that is watching. The host needs this version

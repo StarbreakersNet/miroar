@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use miroar_client_core::local_api::WatchRequest;
 use miroar_client_core::protocol::control::{HostUpdate, HostUpdateState};
-use miroar_update::State as UpdateState;
+use miroar_update::{Channel, State as UpdateState, Version};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -28,8 +28,17 @@ const RETRY_EVERY: Duration = Duration::from_secs(2);
 /// A host started with Windows restarts through its service, which waits a little more.
 const GIVE_UP_AFTER: Duration = Duration::from_secs(180);
 /// What waiting longer cannot fix.
-const FINAL_ERRORS: [&str; 7] =
-    ["versionMismatch", "notPaired", "authFailed", "wrongPin", "pairingLocked", "cancelled", "output"];
+const FINAL_ERRORS: [&str; 9] = [
+    "versionMismatch",
+    "hostTooOld",
+    "clientTooOld",
+    "notPaired",
+    "authFailed",
+    "wrongPin",
+    "pairingLocked",
+    "cancelled",
+    "output",
+];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,6 +60,8 @@ pub struct HostUpdates {
     next_id: AtomicU64,
     /// The session whose host restarts first, after which the client installs too.
     with_client: Mutex<Option<u64>>,
+    /// The session whose host moves to the client's channel, whose version it then installs.
+    following: Mutex<Option<(u64, Channel)>>,
     /// The client version the host was asked to look for, and in which session.
     asked_check: Mutex<Option<(u64, String)>>,
     /// The client installs and its new version starts: the app must not quit before.
@@ -77,19 +88,27 @@ fn updates(app: &AppHandle) -> Option<&HostUpdates> {
 }
 
 /// `with_client`: once the host is gone, the client installs its own ready version too.
+/// `channel`: the host moves to it first, to find a version that its own channel does not give.
 #[tauri::command]
-pub async fn update_host(with_client: bool, app: AppHandle) -> Result<(), CommandError> {
-    tauri::async_runtime::spawn_blocking(move || start(&app, with_client))
+pub async fn update_host(with_client: bool, channel: Option<Channel>, app: AppHandle) -> Result<(), CommandError> {
+    tauri::async_runtime::spawn_blocking(move || start(&app, with_client, channel))
         .await
         .map_err(|error| CommandError::new("unknown", error))?
 }
 
-fn start(app: &AppHandle, with_client: bool) -> Result<(), CommandError> {
+fn start(app: &AppHandle, with_client: bool, channel: Option<Channel>) -> Result<(), CommandError> {
     let (id, session) =
         session::current_with_id(app).ok_or_else(|| CommandError::new("notWatching", "no host is watched"))?;
     let updates = updates(app).ok_or_else(|| CommandError::new("notWatching", "not a client"))?;
     let with_client = with_client && is_client_ready(app);
     *lock(&updates.with_client) = with_client.then_some(id);
+    *lock(&updates.following) = channel.map(|channel| (id, channel));
+    if let Some(channel) = channel {
+        log::info!("Asking the host to move to the {channel:?} channel, then to install its version");
+        return session
+            .set_host_channel(channel.name())
+            .map_err(|error| CommandError::new("hostUpdateUnavailable", error));
+    }
     log::info!("Asking the host to install its update{}", if with_client { ", then the client" } else { "" });
     session.install_host_update().map_err(|error| CommandError::new("hostUpdateUnavailable", error))
 }
@@ -101,14 +120,66 @@ fn is_client_ready(app: &AppHandle) -> bool {
 pub fn host_update_changed(app: &AppHandle, session_id: u64, update: &HostUpdate) {
     if let HostUpdateState::Failed { kind } = &update.state {
         log::warn!("The host could not update: {kind}");
-        if let Some(updates) = updates(app) {
-            let mut with_client = lock(&updates.with_client);
-            if *with_client == Some(session_id) {
-                *with_client = None;
+        forget_client_install(app, session_id);
+    }
+    install_once_followed(app, session_id, update);
+    ask_host_to_check(app);
+}
+
+fn forget_client_install(app: &AppHandle, session_id: u64) {
+    if let Some(updates) = updates(app) {
+        lock(&updates.with_client).take_if(|id| *id == session_id);
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Follow {
+    Wait,
+    Install,
+    /// Nothing to install on this channel, or not without the host's user.
+    GiveUp,
+}
+
+fn follow_step(channel: Channel, update: &HostUpdate) -> Follow {
+    if update.channel.as_deref() != Some(channel.name()) {
+        return Follow::Wait;
+    }
+    match update.state {
+        HostUpdateState::Ready { .. } => Follow::Install,
+        HostUpdateState::UpToDate | HostUpdateState::Available { .. } | HostUpdateState::Failed { .. } => {
+            Follow::GiveUp
+        }
+        _ => Follow::Wait,
+    }
+}
+
+/// The host moved to the client's channel because its user clicked: its version installs without another click.
+fn install_once_followed(app: &AppHandle, session_id: u64, update: &HostUpdate) {
+    let Some(updates) = updates(app) else {
+        return;
+    };
+    let step = {
+        let mut following = lock(&updates.following);
+        let step = match *following {
+            Some((id, channel)) if id == session_id => follow_step(channel, update),
+            _ => return,
+        };
+        if step != Follow::Wait {
+            *following = None;
+        }
+        step
+    };
+    match step {
+        Follow::Wait => {}
+        Follow::GiveUp => forget_client_install(app, session_id),
+        Follow::Install => {
+            if let Some((_, session)) = session::current_with_id(app).filter(|(id, _)| *id == session_id)
+                && let Err(error) = session.install_host_update()
+            {
+                log::warn!("Cannot ask the host to install its update: {error}");
             }
         }
     }
-    ask_host_to_check(app);
 }
 
 /// The client found a version the watched host does not know of yet: the host looks for it too,
@@ -129,7 +200,7 @@ pub fn ask_host_to_check(app: &AppHandle) {
     };
     let is_known = host.current == version || host.state.version() == Some(version.as_str());
     let is_busy = matches!(host.state, HostUpdateState::Checking | HostUpdateState::Installing { .. });
-    if is_known || is_busy {
+    if is_known || is_busy || !can_find(&host, &version) {
         return;
     }
     let asked = (id, version);
@@ -139,6 +210,15 @@ pub fn ask_host_to_check(app: &AppHandle) {
     log::info!("Version {:?} is out: asking the host to look for it", asked.1);
     if let Err(error) = session.check_host_update() {
         log::warn!("Cannot ask the host to look for its update: {error}");
+    }
+}
+
+/// A host on a more stable channel never finds the client's beta.
+fn can_find(host: &HostUpdate, version: &str) -> bool {
+    let channel = host.channel.as_deref().and_then(|name| name.parse::<Channel>().ok());
+    match (channel, Version::parse(version)) {
+        (Some(channel), Some(version)) => channel.accepts(version),
+        _ => true,
     }
 }
 
@@ -289,5 +369,34 @@ pub fn cancel_reconnect(app: &AppHandle) {
 fn emit_reconnecting(app: &AppHandle, reconnecting: Option<Reconnecting>) {
     if let Err(error) = app.emit(EVENT_RECONNECTING, reconnecting) {
         log::warn!("Event {EVENT_RECONNECTING:?} not relayed: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host(channel: &str, state: HostUpdateState) -> HostUpdate {
+        HostUpdate { current: "0.11.0".into(), state, channel: Some(channel.into()) }
+    }
+
+    #[test]
+    fn the_host_installs_once_it_has_the_version_of_the_client_channel() {
+        let ready = || HostUpdateState::Ready { version: "0.12.0-beta.1".into() };
+        let downloading = HostUpdateState::Downloading { version: "0.12.0-beta.1".into(), percent: 10 };
+        assert_eq!(follow_step(Channel::Beta, &host("stable", ready())), Follow::Wait);
+        assert_eq!(follow_step(Channel::Beta, &host("stable", HostUpdateState::UpToDate)), Follow::Wait);
+        assert_eq!(follow_step(Channel::Beta, &host("beta", HostUpdateState::Checking)), Follow::Wait);
+        assert_eq!(follow_step(Channel::Beta, &host("beta", downloading)), Follow::Wait);
+        assert_eq!(follow_step(Channel::Beta, &host("beta", ready())), Follow::Install);
+        assert_eq!(follow_step(Channel::Beta, &host("beta", HostUpdateState::UpToDate)), Follow::GiveUp);
+    }
+
+    #[test]
+    fn a_host_is_not_asked_for_what_its_channel_hides() {
+        assert!(!can_find(&host("stable", HostUpdateState::UpToDate), "0.12.0-beta.1"));
+        assert!(can_find(&host("beta", HostUpdateState::UpToDate), "0.12.0"));
+        let old = HostUpdate { channel: None, ..host("", HostUpdateState::UpToDate) };
+        assert!(can_find(&old, "0.12.0-beta.1"));
     }
 }

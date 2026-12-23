@@ -5,7 +5,7 @@ import { useHostsStore } from "@/stores/hosts";
 import { clientCore, isCommandError } from "@/utils/clientCore";
 import { i18n } from "@/utils/locale";
 import type { HostEntry } from "@/types/Host";
-import type { HostUpdate } from "@/types/Update";
+import type { HostUpdate, UpdateChannel } from "@/types/Update";
 import type {
   ConnectedInfo,
   EndReason,
@@ -233,10 +233,11 @@ export const useSessionStore = defineStore("session", () => {
     await clientCore.disconnect();
   }
 
-  // withClient: the client installs its ready version too, once the host has left
-  async function updateHost(withClient: boolean) {
+  // withClient: the client installs its ready version too, once the host has left;
+  // channel: the host moves to it first, for a version that its own does not give
+  async function updateHost(withClient: boolean, channel?: UpdateChannel) {
     try {
-      await clientCore.updateHost(withClient);
+      await clientCore.updateHost(withClient, channel);
     } catch (error) {
       const detail = isCommandError(error) ? error.message : String(error);
       message.error(i18n.global.t("errors.hostUpdateFailed", { detail }));

@@ -62,6 +62,9 @@ pub trait HostUpdates: Send + Sync {
 
     /// Installs the ready version while the client still watches, then restarts the host.
     fn install(&self) -> Result<(), String>;
+
+    /// Moves to the client's update channel and looks for its version, in the background.
+    fn follow_channel(&self, channel: &str) -> Result<(), String>;
 }
 
 /// A closure only shows the pairing code (console server, tests).
@@ -236,7 +239,7 @@ impl Server {
         drop(handshake);
         self.store().update_name(&client);
         if !self.take_slot() {
-            let _ = channel.send(&ServerMessage::Error { kind: ErrorKind::Busy });
+            let _ = channel.send(&ServerMessage::error(ErrorKind::Busy));
             return log::info!("Refused client {:?} from {peer:?}: another client is already watching", client.name);
         }
         log::info!("Client {:?} connected from {peer:?}", client.name);
@@ -364,7 +367,7 @@ impl Server {
                         }
                         Err(error) => {
                             log::error!("Cannot start stream: {error}");
-                            send(&writer, &ServerMessage::Error { kind: error_kind(&error) });
+                            send(&writer, &ServerMessage::error(error_kind(&error)));
                         }
                     }
                 }
@@ -386,6 +389,10 @@ impl Server {
                 }
                 ClientMessage::InstallHostUpdate => {
                     install_for_client(context);
+                    update_relay.relay(context, &writer);
+                }
+                ClientMessage::FollowChannel { channel } => {
+                    follow_channel(context, &channel);
                     update_relay.relay(context, &writer);
                 }
                 ClientMessage::Crop { request } => {
@@ -522,6 +529,15 @@ fn install_for_client(context: &SessionContext) {
     }
 }
 
+fn follow_channel(context: &SessionContext, channel: &str) {
+    log::info!("Client {:?} asked the host to follow the {channel:?} update channel", context.client_name);
+    if let Some(updates) = &context.updates
+        && let Err(error) = updates.follow_channel(channel)
+    {
+        log::error!("Cannot follow the {channel:?} update channel: {error}");
+    }
+}
+
 pub fn log_limits(limits: &[FormatLimit]) {
     for limit in limits {
         log::warn!("Format lowered: {}", limit.describe());
@@ -604,7 +620,7 @@ fn crop_watch(size: Resolution, request: CropRequest, writer: Writer) -> Arc<Cro
 fn error_handler(writer: Writer) -> ErrorHandler {
     Arc::new(move |error: MediaError| {
         log::error!("Stream interrupted: {error}");
-        send(&writer, &ServerMessage::Error { kind: error_kind(&error) });
+        send(&writer, &ServerMessage::error(error_kind(&error)));
     })
 }
 

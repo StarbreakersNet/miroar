@@ -12,7 +12,7 @@ mod start_mode;
 mod tray;
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use miroar_client_core::protocol::control::{HostStats, HostUpdate};
@@ -22,7 +22,7 @@ use miroar_server::control::{HostEvents, HostUpdates};
 use miroar_server::network::{self, NetworkInterface};
 use miroar_server::service::{HostService, HostStatus};
 use miroar_server::store::ServerStore;
-use miroar_update::Updater;
+use miroar_update::{Channel, Updater};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{App, AppHandle, Emitter, Manager, State, UserAttentionType};
@@ -223,7 +223,9 @@ fn start_local(app: &App, events: Arc<WindowEvents>) -> Result<Arc<HostService>,
     let service = HostService::start(config, config_path, store, events)?;
     keep_start_at_login(is_first_run);
     let updater = app.state::<update::AppUpdater>().updater();
-    let updates = LocalUpdates { app: app.handle().clone(), updater: updater.clone() };
+    restore_channel(&service, &updater);
+    let updates =
+        LocalUpdates { app: app.handle().clone(), service: Arc::downgrade(&service), updater: updater.clone() };
     service.server().set_updates(Arc::new(updates));
     start_auto_install(app.handle().clone(), service.clone(), updater);
     Ok(service)
@@ -247,6 +249,35 @@ fn is_start_at_login() -> bool {
         log::warn!("Cannot read the start at sign-in: {error}");
         false
     })
+}
+
+pub(crate) fn restore_channel(service: &Arc<HostService>, updater: &Updater) {
+    let saved = service.settings().update_channel;
+    update::restore_channel(updater, saved.as_deref(), |channel| {
+        if let Err(error) = save_channel(service, channel) {
+            log::warn!("Cannot save the update channel: {error}");
+        }
+    });
+}
+
+fn save_channel(service: &Arc<HostService>, channel: &str) -> Result<(), String> {
+    service.apply_settings(ServerConfig { update_channel: Some(channel.to_owned()), ..service.settings() })
+}
+
+pub fn follow_channel(service: &Arc<HostService>, updater: &Arc<Updater>, channel: Channel) -> Result<(), String> {
+    save_channel(service, channel.name())?;
+    updater.switch_channel(channel);
+    Ok(())
+}
+
+pub(crate) fn follow_channel_named(
+    service: &Weak<HostService>,
+    updater: &Arc<Updater>,
+    channel: &str,
+) -> Result<(), String> {
+    let service = service.upgrade().ok_or("the host is stopping")?;
+    let channel = channel.parse().map_err(|()| format!("unknown channel {channel:?}"))?;
+    follow_channel(&service, updater, channel)
 }
 
 /// A ready version installs as soon as no client is watching, if the settings allow it.
@@ -284,6 +315,8 @@ fn install_and_relaunch(app: &AppHandle, updater: &Updater) -> Result<(), miroar
 /// The update asked by the watching client: its session keeps the host reserved until the restart.
 struct LocalUpdates {
     app: AppHandle,
+    /// Weak: the service owns the server, which owns this.
+    service: Weak<HostService>,
     updater: Arc<Updater>,
 }
 
@@ -298,6 +331,10 @@ impl HostUpdates for LocalUpdates {
 
     fn install(&self) -> Result<(), String> {
         install_and_relaunch(&self.app, &self.updater).map_err(|error| error.to_string())
+    }
+
+    fn follow_channel(&self, channel: &str) -> Result<(), String> {
+        follow_channel_named(&self.service, &self.updater, channel)
     }
 }
 

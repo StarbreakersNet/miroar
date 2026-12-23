@@ -280,7 +280,7 @@ Par exemple, pour Baskul, la commande est déjà remplie : cliquez sur **Copier*
 
 **Tout réinitialiser** remet les réglages du flux et de la fenêtre à leurs valeurs d'origine ; les hôtes ajoutés, les commandes et la langue sont gardés.
 
-En haut de la page, la version installée et les mises à jour : voir [Mises à jour](#mises-à-jour).
+En haut de la page, la version installée, les mises à jour et le **Canal de mise à jour** : voir [Mises à jour](#mises-à-jour).
 
 ## Réglages de l'hôte
 
@@ -314,7 +314,7 @@ En haut de la page, ce que voient les clients : le nom de l'hôte, s'ils le trou
 | **L'hôte répond à partir de** | À l'ouverture de session | **À l'ouverture de session** : lance Miroar, caché dans la zone de notification, à l'ouverture de votre session Windows. **Avec Windows** : l'hôte tourne dès l'écran de connexion, comme service (voir [Démarrer avec Windows, avant l'ouverture de session](#démarrer-avec-windows-avant-louverture-de-session)). **À la main** : Miroar ne tourne que quand vous le lancez. |
 | **Installer les mises à jour automatiquement** | activé | Installe les nouvelles versions toutes seules (voir [Mises à jour](#mises-à-jour)). |
 
-La section **Général** contient aussi la version installée, les mises à jour et la **Langue**. L'écran à regarder se choisit sur le client.
+La section **Général** contient aussi la version installée, les mises à jour avec leur **Canal de mise à jour** (appliqué tout de suite, sans **Enregistrer**), et la **Langue**. L'écran à regarder se choisit sur le client.
 
 ## Mises à jour
 
@@ -323,6 +323,22 @@ Les deux côtés cherchent une nouvelle version 30 secondes après leur démarra
 - **Client** : quand une version est prête, un bouton apparaît sous le menu, et la carte **Miroar sur ce client** (**Réglages** > **Général**) l'indique ; son soleil se lève pendant le téléchargement. Cliquez sur **Redémarrer pour installer**, sinon la mise à jour s'installe quand vous quittez Miroar. La carte montre aussi ce qui change : les nouveautés de la version à venir, sinon celles de la version installée, dans la langue de l'app. Les notes antérieures à la traduction restent en anglais. **Rechercher maintenant** cherche une version tout de suite.
 - **Hôte** : la mise à jour s'installe dès qu'aucun client ne regarde, et Miroar redémarre dans la zone de notification. Vos réglages et vos clients appairés sont conservés. Désactivez **Installer les mises à jour automatiquement** pour installer à la main, avec **Redémarrer pour installer** sur la carte **Miroar sur cet hôte** (refusé pendant qu'un client regarde).
 
+### Canal de mise à jour
+
+**Réglages** > **Général** > **Canal de mise à jour**, sur le client et sur l'hôte, dit quelles versions Miroar installe :
+
+| Canal | Ce que vous recevez |
+|---|---|
+| **Stable** | Les versions déjà essayées en beta. À garder si vous ne voulez pas de surprise. |
+| **Beta** | Les nouveautés en avance, avec des défauts possibles, et aussi les versions stables. |
+| **Alpha** | Des essais qui peuvent ne pas marcher du tout, et tout ce que reçoivent les autres canaux. Une alpha peut empêcher l'app de démarrer : il faudrait alors réinstaller la version stable à la main. Miroar demande une confirmation. |
+
+Une beta ou une alpha affiche son nom à côté de son numéro, par exemple **0.12.0** `beta 2`. Changer de canal lance une recherche tout de suite ; une version trouvée sur le canal précédent et pas encore installée est abandonnée : choisir **Beta** puis de nouveau **Stable** n'installe donc rien.
+
+Quand vous quittez **Beta** ou **Alpha**, vous gardez la version installée jusqu'à ce que votre canal en ait une plus récente. Pour la quitter tout de suite, cliquez sur **Revenir à la … maintenant** : Miroar télécharge cette version, l'installe et redémarre, en gardant vos réglages et vos appairages. Sur l'hôte, c'est refusé pendant qu'un client regarde. Miroar ne revient jamais avant la 0.11.0.
+
+Si une version ne démarre plus, téléchargez la dernière stable depuis la [page des versions publiées](https://github.com/StarbreakersNet/miroar/releases/latest) et mettez-la à la place de celle installée, comme pour une première installation.
+
 ### Mettre à jour l'hôte depuis le client
 
 Pendant que vous regardez un hôte, inutile d'arrêter pour le mettre à jour. Quand une nouvelle version est prête sur l'hôte, la carte du flux de la page **Hôtes** l'indique (le bouton sous le menu y mène aussi), tout comme la section **Général** des réglages du client :
@@ -330,9 +346,11 @@ Pendant que vous regardez un hôte, inutile d'arrêter pour le mettre à jour. Q
 - **Mettre à jour l'hôte** l'installe sur l'hôte. Le flux s'arrête pendant le redémarrage de l'hôte, le client affiche « … se met à jour », puis regarde de nouveau l'hôte tout seul, sur le même écran et dans le même mode de fenêtre. Cela prend quelques secondes, jusqu'à une minute pour un hôte démarré avec Windows. **Ne plus attendre** abandonne.
 - **Tout mettre à jour**, quand le client a la même version prête : l'hôte s'installe d'abord, puis le client, et le nouveau client regarde de nouveau l'hôte dès qu'il revient.
 
+Quand le client est sur un canal plus aventureux que l'hôte et a une version que l'hôte ne peut pas recevoir, la carte de l'hôte dans les réglages du client la propose : les mêmes boutons font alors passer l'hôte sur le canal du client, puis installent cette version. L'hôte ne change jamais de canal sans ce clic.
+
 Quand le client trouve une nouvelle version en premier, il demande à l'hôte regardé de la chercher aussi. Un hôte ou un client antérieur à 0.4.0 ne le propose pas : mettez-le à jour une fois à la main, ou laissez-le se mettre à jour quand personne ne regarde.
 
-Le client et l'hôte doivent avoir la même version. Si l'un s'est mis à jour avant l'autre, l'app indique que le serveur n'a pas la même version : attendez que l'hôte se mette à jour (il le fait dès que personne ne regarde), ou mettez-le à jour à la main depuis la page des versions publiées.
+Le client et l'hôte peuvent avoir des versions différentes, sur des canaux différents, tant qu'ils se comprennent. Quand ce n'est plus le cas, l'app dit lequel des deux est trop ancien : mettez celui-là à jour. L'hôte le fait tout seul dès que personne ne regarde, sinon mettez-le à jour à la main depuis la page des versions publiées.
 
 ## Journaux
 
@@ -389,7 +407,7 @@ Changer la **définition** de l'écran de l'hôte, ou activer ou désactiver le 
 - "Échec de l'authentification" : l'hôte et ce client n'ont plus le même appairage, ou un autre appareil répond à l'adresse de l'hôte. Vérifiez l'adresse affichée sur la page État de l'hôte. Si c'est la bonne, sur le client, **Retirez** l'hôte de la liste, ajoutez-le à nouveau et tapez le nouveau code.
 - "… refuse l'appairage pour l'instant" : trop de codes incorrects, ou un autre appairage en cours. Attendez quelques minutes.
 - "… diffuse déjà vers un autre client" : arrêtez d'abord l'autre client. Un client disparu sans s'arrêter (réseau coupé, Mac en veille) libère l'hôte au bout de 15 secondes.
-- Un hôte trouvé sur le réseau local affiche "Version … incompatible" : mettez à jour l'hôte ou le client pour que les deux aient la même version.
+- Un hôte trouvé sur le réseau local affiche "Version … incompatible" : mettez à jour le plus ancien des deux.
 
 ### Signaler un problème
 

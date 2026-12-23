@@ -15,7 +15,7 @@ import type {
   SessionState,
   StreamTexts,
 } from "@/types/Session";
-import type { HostUpdate, UpdateInfo } from "@/types/Update";
+import type { HostUpdate, UpdateChannel, UpdateInfo } from "@/types/Update";
 import type { StreamSettings } from "@/types/Video";
 
 export const clientCore = {
@@ -59,10 +59,14 @@ export const clientCore = {
     listen<SessionFailure>("session-failed", event => handler(event.payload)),
   updateInfo: () => invoke<UpdateInfo>("update_info"),
   checkUpdate: () => invoke<UpdateInfo>("update_check"),
+  setUpdateChannel: (channel: UpdateChannel) =>
+    invoke<UpdateInfo>("update_set_channel", { channel }),
+  goBack: () => invoke<void>("update_go_back"),
   installUpdate: () => invoke<void>("update_install"),
   listenUpdates: (handler: (info: UpdateInfo) => void) =>
     listen<UpdateInfo>("update-state", event => handler(event.payload)),
-  updateHost: (withClient: boolean) => invoke<void>("update_host", { withClient }),
+  updateHost: (withClient: boolean, channel?: UpdateChannel) =>
+    invoke<void>("update_host", { withClient, channel }),
   listenHostUpdate: (handler: (update: HostUpdate) => void) =>
     listen<HostUpdate>("session-host-update", event => handler(event.payload)),
   listenReconnecting: (handler: (reconnecting: Reconnecting | null) => void) =>

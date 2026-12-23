@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import HTag from "@/components/c/hTag.vue";
 import HostScene from "@/components/scene/HostScene.vue";
 import type { SceneState } from "@/types/Scene";
 
-const { label, title, state, progress } = defineProps<{
+const { label, title, tag, state, progress } = defineProps<{
   label: string;
   title: string;
+  /** Beside the title */
+  tag?: string;
   state: SceneState;
   /** 0 to 1: see `HostScene` */
   progress?: number;
@@ -21,7 +24,12 @@ const SCREENS = [{ id: "one", name: "", ratio: 16 / 9, canStream: true }];
     <div class="scene-tile-body">
       <div class="scene-tile-text">
         <p class="scene-tile-label">{{ label }}</p>
-        <p class="scene-tile-title">{{ title }}</p>
+        <p class="scene-tile-title">
+          {{ title }}
+          <h-tag v-if="tag" :bordered="false" class="scene-tile-tag" size="small" type="primary">
+            {{ tag }}
+          </h-tag>
+        </p>
         <slot />
       </div>
       <div v-if="$slots.actions" class="scene-tile-actions"><slot name="actions" /></div>
@@ -73,6 +81,11 @@ const SCREENS = [{ id: "one", name: "", ratio: 16 / 9, canStream: true }];
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.scene-tile-tag {
+  margin-left: 6px;
+  vertical-align: 4px;
 }
 
 .scene-tile-actions {

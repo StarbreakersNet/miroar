@@ -50,6 +50,7 @@ fn main() {
                 AppMode::Host => host::setup(app)?,
                 AppMode::Client => {
                     app.manage(commands::Store::open());
+                    update::restore_client_channel(app.handle());
                     app.manage(session::ActiveSession::open());
                     app.manage(actions::StreamActions::default());
                     app.manage(discovery::LocalNetwork::start(app.handle()));
@@ -97,6 +98,8 @@ fn main() {
             update::update_info,
             update::update_check,
             update::update_install,
+            update::update_set_channel,
+            update::update_go_back,
             host_update::update_host,
             host::host_status,
             host::host_pin,

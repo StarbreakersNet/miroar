@@ -99,6 +99,9 @@ pub struct Info {
     /// Last check, in milliseconds since 1970.
     pub checked_at: Option<u64>,
     pub can_install: bool,
+    pub channel: Channel,
+    /// What [`Updater::go_back`] installs: the channel's latest version, older than the running one.
+    pub go_back_version: Option<String>,
     pub releases_url: String,
 }
 
@@ -110,6 +113,7 @@ struct Shared {
     /// Goes up when the channel changes: a check started before no longer has any effect.
     round: u64,
     channel_changed_at: Option<Instant>,
+    go_back: Option<release::Release>,
     checked_at: Option<u64>,
     archive: Option<PathBuf>,
     is_busy: bool,
@@ -133,6 +137,7 @@ impl Updater {
                 channel: Channel::of(current),
                 round: 0,
                 channel_changed_at: None,
+                go_back: None,
                 checked_at: None,
                 archive: None,
                 is_busy: false,
@@ -153,6 +158,8 @@ impl Updater {
             current: self.current,
             checked_at: shared.checked_at,
             can_install: self.can_install(),
+            channel: shared.channel,
+            go_back_version: shared.go_back.as_ref().map(|release| release.version.clone()),
             releases_url: format!("https://github.com/{REPO}/releases"),
         }
     }
@@ -182,6 +189,7 @@ impl Updater {
             shared.channel_changed_at = Some(Instant::now());
             shared.state = State::Idle;
             shared.archive = None;
+            shared.go_back = None;
             shared.is_busy = false;
         }
         self.notify();
@@ -207,9 +215,33 @@ impl Updater {
         });
     }
 
+    /// Looks on the new channel right after [`Updater::set_channel`].
+    pub fn switch_channel(self: &Arc<Self>, channel: Channel) -> bool {
+        let is_set = self.set_channel(channel);
+        if is_set {
+            self.check_in_background();
+        }
+        is_set
+    }
+
     pub fn check_in_background(self: &Arc<Self>) {
         let updater = self.clone();
         let _ = std::thread::Builder::new().name("miroar-update-check".into()).spawn(move || updater.check());
+    }
+
+    /// Downloads the older version of [`Info::go_back_version`]: it is then ready, like an update.
+    /// `false`: the channel changed meanwhile, nothing is to be installed anymore.
+    pub fn go_back(&self) -> Result<bool, Error> {
+        let Some((round, release)) = self.begin_go_back()? else {
+            return Ok(true);
+        };
+        self.fetch_release(round, release);
+        let shared = self.shared();
+        match shared.state {
+            _ if shared.round != round => Ok(false),
+            State::Ready { .. } => Ok(true),
+            _ => Err(Error::new(ErrorKind::DownloadFailed, "the older version could not be downloaded")),
+        }
     }
 
     /// Installs the ready version; returns the path to relaunch (executable or `.app` bundle).
@@ -290,6 +322,21 @@ impl Updater {
         Some((shared.round, shared.channel))
     }
 
+    /// `None`: already downloaded.
+    fn begin_go_back(&self) -> Result<Option<(u64, release::Release)>, Error> {
+        let mut shared = self.shared();
+        if matches!(shared.state, State::Ready { .. }) && shared.go_back.is_some() {
+            return Ok(None);
+        }
+        match shared.go_back.clone() {
+            Some(release) if !shared.is_busy => {
+                shared.is_busy = true;
+                Ok(Some((shared.round, release)))
+            }
+            _ => Err(Error::new(ErrorKind::NothingToInstall, "no older version to go back to")),
+        }
+    }
+
     fn check(&self) {
         let Some((round, channel)) = self.begin_check() else {
             return;
@@ -300,8 +347,15 @@ impl Updater {
             return;
         }
         match found {
-            Ok(Some(release)) => self.fetch_release(round, release),
-            Ok(None) => self.finish(round, State::UpToDate),
+            Ok(release::Found::Newer(release)) => {
+                self.set_go_back(round, None);
+                self.fetch_release(round, release);
+            }
+            Ok(release::Found::GoBack(release)) => {
+                self.set_go_back(round, Some(release));
+                self.finish(round, State::UpToDate);
+            }
+            Ok(release::Found::Nothing) => self.finish(round, State::UpToDate),
             Err(error) => {
                 log::warn!("Update check failed: {error}");
                 self.finish(round, State::Failed { error });
@@ -309,18 +363,22 @@ impl Updater {
         }
     }
 
+    fn set_go_back(&self, round: u64, release: Option<release::Release>) {
+        self.advance(round, |shared| shared.go_back = release);
+    }
+
     fn user_agent(&self) -> String {
         format!("Miroar/{}", self.current)
     }
 
-    fn find_release(&self, channel: Channel) -> Result<Option<release::Release>, Error> {
+    fn find_release(&self, channel: Channel) -> Result<release::Found, Error> {
         let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
         let json = fetch::text(&url, &self.user_agent())?;
         release::parse(&json, self.current, channel, self.program.asset())
     }
 
     fn fetch_release(&self, round: u64, release: release::Release) {
-        log::info!("New version available: {:?}", release.version);
+        log::info!("Version {:?} found for the channel", release.version);
         let available = State::Available {
             version: release.version.clone(),
             notes: release.notes.clone(),
@@ -513,6 +571,27 @@ mod tests {
         updater.take_ready().unwrap();
         assert!(!updater.set_channel(Channel::Beta));
         assert_eq!(updater.channel(), Channel::Stable);
+    }
+
+    #[test]
+    fn going_back_waits_for_a_click_and_ends_with_the_channel() {
+        let updater = Updater::new(Program::Manual, "0.12.0-beta.1");
+        updater.set_channel(Channel::Stable);
+        assert_eq!(updater.go_back().unwrap_err().kind, ErrorKind::NothingToInstall);
+        let (round, _) = updater.begin_check().unwrap();
+        let stable = release::Release { version: "0.11.0".into(), ..beta() };
+        updater.set_go_back(round, Some(stable.clone()));
+        updater.finish(round, State::UpToDate);
+        assert_eq!(updater.info().go_back_version.as_deref(), Some("0.11.0"));
+        assert!(!updater.can_auto_install());
+
+        let (round, release) = updater.begin_go_back().unwrap().unwrap();
+        assert_eq!(updater.go_back().unwrap_err().kind, ErrorKind::NothingToInstall, "already downloading");
+        updater.set_ready(round, "stable.zip".into(), release);
+        assert_eq!(updater.go_back(), Ok(true));
+        updater.set_channel(Channel::Beta);
+        assert_eq!(updater.info().go_back_version, None);
+        assert_eq!(updater.install().unwrap_err().kind, ErrorKind::NothingToInstall);
     }
 
     #[test]

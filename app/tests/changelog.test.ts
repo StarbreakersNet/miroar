@@ -55,26 +55,48 @@ describe("changelog", () => {
     expect(parseNotes(changelogEntry(ENGLISH, "0.2.0") ?? "")).toEqual([
       {
         title: "Added",
+        isGroup: false,
         items: ["Virtual display matching the client, see the README on two lines"],
       },
-      { title: "Fixed", items: ["auto_update read again"] },
+      { title: "Fixed", isGroup: false, items: ["auto_update read again"] },
     ]);
   });
 
   it("accepts notes without headings and drops empty sections", () => {
-    expect(parseNotes("Fixes\n\n### Changed\n")).toEqual([{ title: "", items: ["Fixes"] }]);
+    expect(parseNotes("Fixes\n\n### Changed\n")).toEqual([
+      { title: "", isGroup: false, items: ["Fixes"] },
+    ]);
+  });
+});
+
+describe("notes of a beta", () => {
+  it("keep the titles above other sections", () => {
+    const notes =
+      "### New since [0.12.0-beta.1](https://example.com)\n\n- A\n\n### Everything since 0.11.0\n\n#### Added\n\n- A\n- B\n\n#### Fixed\n";
+    expect(parseNotes(notes)).toEqual([
+      { title: "New since 0.12.0-beta.1", isGroup: true, items: ["A"] },
+      { title: "Everything since 0.11.0", isGroup: true, items: [] },
+      { title: "Added", isGroup: false, items: ["A", "B"] },
+    ]);
   });
 });
 
 describe("release notes", () => {
-  const base = { current: "0.1.0", checkedAt: null, canInstall: true, releasesUrl: "" };
+  const base = {
+    current: "0.1.0",
+    checkedAt: null,
+    canInstall: true,
+    channel: "stable" as const,
+    goBackVersion: null,
+    releasesUrl: "",
+  };
 
   it("show the coming update first", () => {
     const info = { ...base, state: "ready" as const, version: "0.2.0", notes: "- New", url: "" };
     expect(releaseNotes(info, CHANGELOGS, "en")).toEqual({
       kind: "pending",
       version: "0.2.0",
-      sections: [{ title: "", items: ["New"] }],
+      sections: [{ title: "", isGroup: false, items: ["New"] }],
     });
   });
 
@@ -95,16 +117,18 @@ describe("release notes", () => {
 
   it("follow the language for the coming update", () => {
     const info = { ...base, state: "ready" as const, version: "0.3.0", notes: body, url: "" };
-    expect(releaseNotes(info, CHANGELOGS, "en")?.sections).toEqual([{ title: "", items: ["New"] }]);
+    expect(releaseNotes(info, CHANGELOGS, "en")?.sections).toEqual([
+      { title: "", isGroup: false, items: ["New"] },
+    ]);
     expect(releaseNotes(info, CHANGELOGS, "fr")?.sections).toEqual([
-      { title: "", items: ["Nouveau"] },
+      { title: "", isGroup: false, items: ["Nouveau"] },
     ]);
   });
 
   it("follow the language for the running version", () => {
     const info = { ...base, current: "0.2.0", state: "upToDate" as const };
     expect(releaseNotes(info, CHANGELOGS, "fr")?.sections).toEqual([
-      { title: "Nouveautés", items: ["Écran virtuel"] },
+      { title: "Nouveautés", isGroup: false, items: ["Écran virtuel"] },
     ]);
   });
 

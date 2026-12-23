@@ -7,6 +7,8 @@ export type UpdateErrorKind =
   | "installFailed"
   | "nothingToInstall";
 
+export type UpdateChannel = "stable" | "beta" | "alpha";
+
 export interface UpdateError {
   kind: UpdateErrorKind;
   message: string;
@@ -43,11 +45,16 @@ export type HostUpdateState =
 export interface HostUpdate {
   current: string;
   state: HostUpdateState;
+  /** Absent for a host without channels: it cannot move to the client's. */
+  channel?: UpdateChannel;
 }
 
 export type UpdateInfo = UpdateState & {
   current: string;
   checkedAt: number | null;
   canInstall: boolean;
+  channel: UpdateChannel;
+  /** The channel's latest version, older than the installed one. */
+  goBackVersion: string | null;
   releasesUrl: string;
 };

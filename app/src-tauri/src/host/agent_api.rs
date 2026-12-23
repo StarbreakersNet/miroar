@@ -17,6 +17,7 @@ use miroar_client_core::protocol::crypto;
 use miroar_client_core::protocol::logs::{LogPage, LogQuery};
 use miroar_server::config::ServerConfig;
 use miroar_server::store::hex;
+use miroar_update::Channel;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -40,6 +41,8 @@ pub enum Request {
     UpdateInfo,
     UpdateCheck,
     UpdateInstall,
+    UpdateSetChannel { channel: Channel },
+    UpdateGoBack,
     ReadLogs { query: LogQuery },
     Subscribe,
 }

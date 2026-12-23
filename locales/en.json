@@ -257,7 +257,9 @@
       "notPaired": "This client is no longer paired with \"{address}\": try again to pair it",
       "busy": "\"{address}\" is already streaming to another client",
       "authFailed": "Authentication with \"{address}\" failed: it may no longer be the same host. If it is yours, remove it from the list, then add it to pair it again",
-      "versionMismatch": "The server on \"{address}\" runs a different version than the app",
+      "versionMismatch": "\"{address}\" and this client do not have compatible versions: update the older one",
+      "hostTooOld": "The version of Miroar on \"{address}\" is too old for this client: update Miroar on the host",
+      "clientTooOld": "\"{address}\" has a newer version of Miroar than this client: update this client in Settings > General",
       "captureFailed": "\"{address}\" can't capture its screen",
       "encoderFailed": "\"{address}\" can't encode the video",
       "streamEnded": "\"{address}\" stopped the stream",
@@ -498,7 +500,41 @@
         "title": "Miroar on the host \"{name}\""
       },
       "thisHost": "Miroar on this host",
-      "thisClient": "Miroar on this client"
+      "thisClient": "Miroar on this client",
+      "channel": {
+        "label": "Update channel",
+        "names": {
+          "stable": "Stable",
+          "beta": "Beta",
+          "alpha": "Alpha"
+        },
+        "help": {
+          "stable": "Versions already tried in beta.",
+          "beta": "New features early. Expect some bugs.",
+          "alpha": "Experiments that may not work at all."
+        },
+        "cancel": "Cancel",
+        "alphaConfirm": {
+          "title": "Switch to the alpha channel?",
+          "text": "An alpha may stop the app from starting. You would then have to reinstall the stable version by hand, from GitHub.",
+          "confirm": "Switch to alpha"
+        },
+        "keep": {
+          "stable": "You keep {version} until the next stable version.",
+          "beta": "You keep {version} until a newer beta."
+        },
+        "goBack": "Go back to {version} now",
+        "goBackConfirm": {
+          "title": "Go back to {version}?",
+          "text": "Miroar downloads this version, installs it and restarts. Your settings and pairings are kept.",
+          "confirm": "Go back to {version}"
+        }
+      },
+      "hostChannel": {
+        "follows": "The host is on {host}. It will switch to {client} with this client.",
+        "offer": "Version {version} is available for the host.",
+        "ahead": "The host is on {host}, this client on {client}. They work together."
+      }
     },
     "common": {
       "copied": "Copied",

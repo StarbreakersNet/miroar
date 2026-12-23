@@ -147,7 +147,11 @@ fn pair_client<S: Read + Write>(
 
 fn refusal(message: ServerMessage) -> HandshakeError {
     match message {
-        ServerMessage::Error { kind } => HandshakeError::Refused(kind),
+        ServerMessage::Error { kind: ErrorKind::VersionMismatch, protocol_version: Some(host) } => {
+            let is_host_behind = host < PROTOCOL_VERSION;
+            HandshakeError::Refused(if is_host_behind { ErrorKind::HostTooOld } else { ErrorKind::ClientTooOld })
+        }
+        ServerMessage::Error { kind, .. } => HandshakeError::Refused(kind),
         _ => HandshakeError::Unexpected,
     }
 }
@@ -256,7 +260,8 @@ fn pair_server<S: Read + Write>(
 }
 
 fn refuse<S: Read + Write>(channel: &mut Channel<S>, kind: ErrorKind) -> HandshakeError {
-    let _ = channel.send(&ServerMessage::Error { kind });
+    let protocol_version = (kind == ErrorKind::VersionMismatch).then_some(PROTOCOL_VERSION);
+    let _ = channel.send(&ServerMessage::Error { kind, protocol_version });
     HandshakeError::Refused(kind)
 }
 
@@ -379,5 +384,15 @@ mod tests {
         let (client, server, _) = run(store, Some([2; 32]), None);
         assert_eq!(client.err().and_then(|e| e.kind()), Some(ErrorKind::AuthFailed));
         assert!(server.is_err());
+    }
+
+    #[test]
+    fn a_version_mismatch_says_which_side_is_behind() {
+        let refused = |protocol_version| {
+            refusal(ServerMessage::Error { kind: ErrorKind::VersionMismatch, protocol_version }).kind()
+        };
+        assert_eq!(refused(Some(PROTOCOL_VERSION - 1)), Some(ErrorKind::HostTooOld));
+        assert_eq!(refused(Some(PROTOCOL_VERSION + 1)), Some(ErrorKind::ClientTooOld));
+        assert_eq!(refused(None), Some(ErrorKind::VersionMismatch), "a host without this field");
     }
 }

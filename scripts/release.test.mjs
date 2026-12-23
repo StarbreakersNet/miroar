@@ -25,6 +25,8 @@ function publish(start, steps) {
   return tags.slice(1);
 }
 
+const nested = notes => notes.replaceAll("### ", "#### ");
+
 test("a cycle goes from beta to stable, urgent fix and next alpha included", () => {
   const steps = [
     ["beta", "minor"],
@@ -103,11 +105,11 @@ test("the notes of a beta start with what is new, the same lines in both languag
   const link = `${REPO_URL}/compare/0.12.0-beta.1...0.12.0-beta.2`;
   assert.equal(
     writeNotes({ ...BETA, added, current: CURRENT.en, language: "en" }),
-    `### New since [0.12.0-beta.1](${link})\n\n- Second, on\n  two lines\n- Third\n\n### Everything since 0.11.0\n\n${CURRENT.en}`,
+    `### New since [0.12.0-beta.1](${link})\n\n- Second, on\n  two lines\n- Third\n\n### Everything since 0.11.0\n\n${nested(CURRENT.en)}`,
   );
   assert.equal(
     writeNotes({ ...BETA, added, current: CURRENT.fr, language: "fr" }),
-    `### Nouveau depuis la [0.12.0-beta.1](${link})\n\n- Deux\n- Trois\n\n### Tout ce qui change depuis la 0.11.0\n\n${CURRENT.fr}`,
+    `### Nouveau depuis la [0.12.0-beta.1](${link})\n\n- Deux\n- Trois\n\n### Tout ce qui change depuis la 0.11.0\n\n${nested(CURRENT.fr)}`,
   );
 });
 

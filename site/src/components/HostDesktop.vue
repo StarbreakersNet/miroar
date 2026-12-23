@@ -124,7 +124,7 @@ const {
   border-radius: 0.6cqw;
   box-shadow: 0 0.5cqw 1.6cqw rgb(0 0 0 / 45%);
 
-  :deep(svg) {
+  svg {
     display: block;
     width: 100%;
     height: 100%;
@@ -181,8 +181,8 @@ const {
   height: 100%;
   background: #000;
 
-  :deep(svg) {
-    height: 100%;
+  :deep(canvas) {
+    width: auto;
     aspect-ratio: 16 / 9;
   }
 }

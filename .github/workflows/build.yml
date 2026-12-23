@@ -7,7 +7,7 @@ name: build
 # or both, lighter optimizations (no LTO). The native tests (VideoToolbox on
 # macOS, server pipeline on Windows) run too.
 #
-# Called by release.yml with the settings of a published version.
+# Called by release.yml and main.yml with the settings of a published version.
 on:
   workflow_dispatch:
     inputs:

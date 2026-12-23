@@ -1,0 +1,103 @@
+name: main
+# "Release" for the merge of a version PR, otherwise the title of the merge
+run-name: "${{ contains(join(github.event.commits.*.message, ' '), 'chore(release): version ') && 'Release' || '' }}"
+
+# Each push on main, usually a merged PR. The merge of a version PR publishes its version, with the
+# files that release.yml built before opening it. Any other push runs the checks: two PRs can pass
+# on their own and break together, and only the caches written on main are shared by every PR.
+#
+# No concurrency group here: a publication must never be cancelled nor replaced by the next push.
+# Only the checks are, by the group of checks.yml.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  arrived:
+    name: What arrived
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    outputs:
+      # publish, or nothing
+      action: ${{ steps.merged.outputs.action }}
+      version: ${{ steps.merged.outputs.version }}
+      commit: ${{ steps.merged.outputs.commit }}
+      # The run that built the version before its PR was opened, nothing if it has to be built again
+      build_run: ${{ steps.merged.outputs.build_run }}
+      build_name: ${{ steps.merged.outputs.build_name }}
+      checked: ${{ steps.checked.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: lts/*
+      - id: merged
+        run: node scripts/release.mjs merged "$RUNNER_TEMP/release-plan"
+        env:
+          BEFORE: ${{ github.event.before }}
+      - if: steps.merged.outputs.version
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan
+      # Not the previous push: its checks may have failed or been cancelled, or it published a version
+      - name: Last commit whose checks passed
+        id: checked
+        if: steps.merged.outputs.action != 'publish'
+        run: |
+          commit=$(gh api "repos/$GH_REPO/actions/workflows/main.yml/runs?branch=main&event=push&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.display_title != "Release")][0].head_sha // empty')
+          if [ -n "$commit" ] && git merge-base --is-ancestor "$commit" HEAD; then
+            echo "commit=$commit" >> "$GITHUB_OUTPUT"
+            echo "Checks what changed since ${commit:0:7}." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Checks everything." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  checks:
+    needs: arrived
+    if: needs.arrived.outputs.action != 'publish'
+    uses: ./.github/workflows/checks.yml
+    with:
+      since: ${{ needs.arrived.outputs.checked }}
+    permissions:
+      contents: read
+      pull-requests: read
+
+  # Only when the version PR changed since its build, other than its notes, or when these files have expired
+  build:
+    needs: arrived
+    if: needs.arrived.outputs.action == 'publish' && needs.arrived.outputs.build_run == ''
+    uses: ./.github/workflows/build.yml
+    with:
+      platforms: all
+      release_profile: true
+      ref: ${{ needs.arrived.outputs.commit }}
+    # Signing certificate
+    secrets: inherit
+
+  publish:
+    needs: [arrived, build]
+    if: >-
+      ${{ !cancelled() && needs.arrived.outputs.action == 'publish'
+      && (needs.arrived.outputs.build_run != '' || needs.build.result == 'success') }}
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ needs.arrived.outputs.version }}
+      commit: ${{ needs.arrived.outputs.commit }}
+      build_run: ${{ needs.arrived.outputs.build_run }}
+      build_name: ${{ needs.arrived.outputs.build_name }}
+    permissions:
+      actions: read
+      contents: write

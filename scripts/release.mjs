@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Number, notes and version files of a release (README.md > Releases), for .github/workflows/release.yml.
+// Number, notes and version files of a release (README.md > Releases), for release.yml and main.yml in .github/workflows/.
 // Usage: CHANNEL=beta TYPE=minor BRANCH=main REPO_URL=https://… node scripts/release.mjs plan <folder>
 //        node scripts/release.mjs apply <folder>
 //        node scripts/release.mjs body <folder>
@@ -393,16 +393,20 @@ function plan(folder) {
     "## Notes",
     releaseBody(notes),
   ].join("\n\n");
-  process.stdout.write(`${summary}\n`);
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
-  }
+  report(summary);
   if (channel === "stable") {
     const commit = git("rev-parse", "HEAD").trim();
     writeFileSync(join(folder, "pr.md"), versionPrText({ version, branch, commit, tried, merged, repoUrl, runUrl }));
   }
   const action = channel === "stable" ? "prepare" : "publish";
   setOutputs({ version, action: process.env.DRY_RUN === "true" ? "" : action });
+}
+
+function report(text) {
+  process.stdout.write(`${text}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n\n`);
+  }
 }
 
 function setOutputs(outputs) {
@@ -517,7 +521,7 @@ function merged(folder) {
   const commits = git("log", "--format=%H%x1f%s", `${before}..HEAD`).split("\n").map(line => line.split("\x1f"));
   const [commit, subject] = commits.find(([, title]) => VERSION_COMMIT.test(title ?? "")) ?? [];
   if (!commit) {
-    process.stdout.write("No version PR was merged: nothing to publish\n");
+    report("No version PR was merged: nothing to publish.");
     return;
   }
   const version = VERSION_COMMIT.exec(subject)[1];
@@ -526,7 +530,7 @@ function merged(folder) {
     if (!isAncestor(commit, version)) {
       throw new Error(`${version} is already published, from another commit: run release again for a new number`);
     }
-    process.stdout.write(`${version} is already published\n`);
+    report(`${version} is already published.`);
     return;
   }
   if (compareVersions(parseTag(version), latestStable(tags)) < 0) {
@@ -550,9 +554,9 @@ function merged(folder) {
   }
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "notes.md"), releaseBody(notes));
-  process.stdout.write(`Publishing ${version} from ${released} (#${pull.number})\n`);
+  report(`# ${version}\n\nPublished from ${released} (#${pull.number}).`);
   const build = findBuild(released, repo);
-  process.stdout.write(build.build_run ? `Already built by run ${build.build_run}\n` : "To build: not built yet, or changed since\n");
+  report(build.build_run ? `Already built by run ${build.build_run}.` : "To build: not built yet, or changed since.");
   setOutputs({ version, commit: released, action: "publish", ...build });
 }
 

@@ -126,7 +126,7 @@ What to know about a version PR:
 - **It publishes what it contains**, not `main` at the time of the merge: a PR merged in between waits for the next version. To include it, run `release` again: a new version PR replaces the first one. A changelog line that git then leaves in the published section goes back under `Unreleased` at the next release, on its own.
 - **Its checks and its build ran before it was opened**, which its `release` status says with a link to them. GitHub does not start `checks` on a PR opened by a workflow, and offers to approve the run: there is no need to.
 - **The files wait as an artifact of the `release` run**, named after the content of the version commit, changelogs aside: the merge only takes the one of the content it publishes, built by `release` on this repository, and checks its `SHA256SUMS`. Nothing is on the releases page and the app offers nothing, but like those of any test build, a signed-in GitHub user can download them from the run. When something else than the changelogs changed in the PR, or when they expired (90 days by default), the merge builds again.
-- **If publishing fails after the merge**, open the run (Actions tab → release) and choose "Re-run failed jobs": same commit, same number. If the code has to be fixed, merge the fix, then run `release` again: the number was not used, a new version PR takes it with all its notes.
+- **If publishing fails after the merge**, open the run (Actions tab → main, named "Release") and choose "Re-run failed jobs": same commit, same number. If the code has to be fixed, merge the fix, then run `release` again: the number was not used, a new version PR takes it with all its notes.
 - Only a PR merged from a branch of this repository, with the `release` label and its version commit, publishes something.
 
 ## Plan
@@ -197,9 +197,10 @@ The repository is public: Actions minutes are free. The Windows and macOS builds
 
 | Workflow | When | What |
 |---|---|---|
-| `checks` | PR ready for review (never a draft or a push), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, commit messages. The Rust and front-end jobs only run if their files changed. |
+| `checks` | PR ready for review (never a draft), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, commit messages. The Rust and front-end jobs only run if their files changed. |
 | `build` | By hand | Windows app (host) and macOS app (client), with the native tests (VideoToolbox included), in the run's artifacts. |
-| `release` | Tag pushed, or by hand | `checks`, `build` with full optimizations, then a GitHub Release. |
+| `main` | Each push on `main` | The merge of a version PR publishes its version: the run is named "Release". Any other merge runs `checks` on what changed since the last commit of `main` whose checks passed, so a failure stays red until it is fixed. A later merge may replace these checks, never a publication. |
+| `release` | By hand | `checks`, `build` with full optimizations, then a GitHub Release (beta, alpha) or the version PR (stable). See [Publishing](#publishing). |
 
 ## Conventions
 

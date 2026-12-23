@@ -1,0 +1,70 @@
+name: publish
+
+# Puts a version online: a GitHub Release with the two apps, their checksums and the notes of the
+# run's "release-plan" artifact. Called by release.yml (beta, alpha) and by main.yml (stable).
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      commit:
+        type: string
+        required: true
+      # The run that built the apps before the version PR was opened, this one by default
+      build_run:
+        type: string
+        default: ""
+      build_name:
+        type: string
+        default: ""
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan
+      - if: inputs.build_run == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: Miroar-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/built
+      - if: inputs.build_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ inputs.build_name }}
+          path: ${{ runner.temp }}/built
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Checksums
+        working-directory: ${{ runner.temp }}/built
+        run: |
+          if [ -f SHA256SUMS ]; then
+            sha256sum --check --strict SHA256SUMS
+          else
+            sha256sum Miroar-Windows.zip Miroar-macOS.zip | tee SHA256SUMS
+          fi
+      - name: Release
+        working-directory: ${{ runner.temp }}/built
+        run: |
+          options=()
+          if [[ "$VERSION" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$VERSION" \
+            Miroar-Windows.zip Miroar-macOS.zip SHA256SUMS \
+            --target "$COMMIT" --title "v$VERSION" --notes-file ../release-plan/notes.md "${options[@]}"

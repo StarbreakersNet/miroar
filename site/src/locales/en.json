@@ -1,0 +1,210 @@
+{
+  "meta": {
+    "title": "Miroar, your PC's screen on your Mac",
+    "description": "Miroar shows the screen of a Windows computer live on a Mac, over your local network: sharp text, up to 4K and 165 frames per second. Free and open source."
+  },
+  "nav": {
+    "label": "Main",
+    "uses": "Uses",
+    "picture": "The picture",
+    "baskul": "Baskul",
+    "code": "GitHub",
+    "download": "Download",
+    "language": "Français"
+  },
+  "hero": {
+    "title": "Your PC's screen rises on your Mac",
+    "lead": "Miroar shows the screen of a Windows computer, the host, live on a Mac, the client. Over your local network, with sharp text and low latency.",
+    "download": "Download",
+    "code": "See the code"
+  },
+  "rise": {
+    "title": "The stream comes in, and the sun comes up",
+    "ready": "The stream is here",
+    "steps": [
+      {
+        "title": "Find each other",
+        "text": "The client finds the host by itself on the local network. No address to look up."
+      },
+      {
+        "title": "Trust each other",
+        "text": "A 6-digit code, only once. After that, everything between the two is encrypted."
+      },
+      {
+        "title": "See",
+        "text": "The host's graphics card makes the picture lighter, and the client's chip decodes it."
+      },
+      {
+        "title": "Hear",
+        "text": "The host's sound follows, in stereo and uncompressed."
+      }
+    ]
+  },
+  "lake": {
+    "title": "A late reflection shows",
+    "text": "Move the boat. Above, the host. In the water, what you see of it. The shorter the delay, the easier it is to forget that the computer is somewhere else. Miroar measures this delay live, from one screen to the other, and shows it to you.",
+    "delay": "Delay of the reflection",
+    "unit": "ms"
+  },
+  "uses": {
+    "title": "What it is good for at home",
+    "items": [
+      {
+        "title": "The gaming PC stays in its corner",
+        "text": "So do its noise and its heat. The picture and the sound come to where you already are."
+      },
+      {
+        "title": "Two computers, one screen",
+        "text": "The client at the top, the host at the bottom, or the other way round. No video cable to swap."
+      },
+      {
+        "title": "Share the game, not its black bars",
+        "text": "Shared in Discord, Miroar's window can show the game and nothing else."
+      }
+    ]
+  },
+  "windows": {
+    "title": "The host goes where you want it",
+    "place": {
+      "title": "No frame, right in place",
+      "text": "In a window, without a title bar or in full screen. A 32:9 desktop fits on the bottom half of a large screen, with your own windows above it."
+    },
+    "bars": {
+      "title": "The black bars close",
+      "text": "A 16:9 game on a wider screen? The window closes in on it, like a curtain. A message shows up in a hidden bar? The full picture comes back.",
+      "close": "Close the curtain",
+      "open": "Open the curtain",
+      "message": "Send a message"
+    },
+    "desk": {
+      "title": "The windows, without the desktop",
+      "text": "Take away the host's wallpaper: its windows seem to sit on your own desktop. A click between them goes to what is behind. This is still experimental.",
+      "hide": "Remove the wallpaper",
+      "show": "Bring it back"
+    }
+  },
+  "pixels": {
+    "title": "Down to the pixel",
+    "text": "Most videos keep a single color for every four pixels. Nobody notices in a film. On text, everything smears. Miroar keeps the color of every pixel, which is known as 4:4:4.",
+    "hint": "Move the magnifier over the text to compare.",
+    "sharp": "4:4:4",
+    "blurred": "4:2:0",
+    "alt": "A magnifier over colored text: sharp in 4:4:4 on the left, smeared in 4:2:0 on the right",
+    "sample": "This text is tiny, and its colors are picked to make an ordinary video suffer. Red on midnight blue, pink next to cyan, strokes a single pixel wide. With one color for four pixels, every letter bleeds into the next one. With one color per pixel, you read a spreadsheet, some code or a chat as if the computer were right there."
+  },
+  "packets": {
+    "title": "A picture leaves in pieces, and arrives whole",
+    "text": "At 500 Mbit/s and 165 frames per second, each frame travels in about 280 packets, plus 28 spare ones. If some go missing, the spares work them out again, without asking the host for anything.",
+    "lose": "Lose 10 packets",
+    "next": "Next frame",
+    "play": "Play automatically",
+    "pause": "Pause",
+    "whole": "Every packet has arrived.",
+    "repaired": "{count} packets lost, all worked out again from the spares.",
+    "broken": "{count} packets lost, too many for the spares. Rather than wait, the host starts the next frame from a sound one.",
+    "alt": "A sunrise cut into 280 tiles, which vanish and are repaired"
+  },
+  "figures": [
+    {
+      "value": "4K",
+      "text": "up to 3840 × 2160, at the resolution of the host's screen, 32:9 included"
+    },
+    {
+      "value": "165 fps",
+      "text": "at most, if the host's screen and the client's can keep up"
+    },
+    {
+      "value": "10 bits",
+      "text": "for smooth gradients, and HDR when the host's screen is in HDR"
+    },
+    {
+      "value": "80 times",
+      "text": "lighter than the raw picture in 4K at 165 fps, to fit in 500 Mbit/s"
+    },
+    {
+      "value": "48 kHz",
+      "text": "the host's sound, in stereo, uncompressed"
+    },
+    {
+      "value": "Encrypted",
+      "text": "the picture, the sound and everything else between the two computers"
+    }
+  ],
+  "baskul": {
+    "title": "Hey, look at this. You'd think it was made for Miroar.",
+    "text": "Miroar shows the host, and nothing more: no key press and no click leaves the client. Baskul takes your keyboard, your mouse and your clipboard from one computer to the other.",
+    "together": "Use both: click in the picture, and your pointer lands on the host, at that exact spot. On the way back, it finds its place again. Handy, since they come from the same workshop.",
+    "link": "Discover Baskul",
+    "client": "Client",
+    "host": "Host",
+    "alt": "A pointer goes from one screen to the other"
+  },
+  "story": {
+    "title": "It started with a screen cut in half",
+    "paragraphs": [
+      "My Mac is my main computer, but I play a lot, and I play on a PC. Both share the same screen. So I had to switch the source every time, or cut the screen in half. And whenever the PC was on but idle, its half was lost to the Mac.",
+      "I wanted the PC to become just another window on the Mac. A window you put where you like and put away when you are done, as with a remote desktop, but sharp enough and smooth enough to play, with very low latency.",
+      "I tried what was out there, and it came very close. But those apps were not made the way I wanted, they moved too slowly for my taste, and some problems had been there for a long time. So I started Miroar. Its name is a mirror, \"miroir\" in French, spelled our way, like Baskul.",
+      "And this is only a start. Next come proper support for AMD cards, the client on other systems and, I hope, a lot of people who enjoy Miroar."
+    ],
+    "author": "TheRedfoox, who started Miroar"
+  },
+  "download": {
+    "title": "One app on each side",
+    "lead": "Free and open source, under the MIT license.",
+    "host": {
+      "title": "The host, the one you watch",
+      "text": "Windows 11 and an NVIDIA GTX 16, RTX 20 or newer card. AMD and Intel cards are supported experimentally.",
+      "button": "Miroar for Windows"
+    },
+    "client": {
+      "title": "The client, the one you watch on",
+      "text": "A Mac with an Apple chip, M1 or newer, on macOS 13 or newer. Preferably on Ethernet, on both sides.",
+      "button": "Miroar for macOS"
+    },
+    "trust": {
+      "title": "Windows and macOS will warn you, once",
+      "text": "Miroar is an open source project, made in spare time. Having it certified by Microsoft and Apple means paying for licenses, and that is not planned for now. So neither system recognizes it the first time you open it.",
+      "proof": "The code is public, and GitHub builds every version from that code, then publishes it with its SHA-256 checksums. Updates install without a warning after that.",
+      "windows": {
+        "title": "On Windows",
+        "steps": ["Click More info", "Then click Run anyway"]
+      },
+      "macos": {
+        "title": "On macOS",
+        "steps": [
+          "Close the message, then open System Settings",
+          "In Privacy & Security, click Open Anyway"
+        ]
+      },
+      "guide": "The guide covers the installation in detail"
+    }
+  },
+  "questions": {
+    "title": "Before you start",
+    "items": [
+      {
+        "question": "Does it work away from home?",
+        "answer": "Yes, if a VPN such as WireGuard or Tailscale links the two computers. Miroar does not get through routers by itself."
+      },
+      {
+        "question": "And over Wi-Fi?",
+        "answer": "It can, with a lower bitrate: start around 100 to 150 Mbit/s. By default, the stream aims for 500 Mbit/s and prefers a cable."
+      },
+      {
+        "question": "Why is my show black?",
+        "answer": "Windows hides DRM-protected videos as soon as the screen is captured. Miroar does not work around this protection."
+      },
+      {
+        "question": "What about a client on Windows?",
+        "answer": "It is planned after version 1.0. Linux may follow."
+      }
+    ]
+  },
+  "footer": {
+    "guide": "Guide",
+    "releases": "Releases",
+    "code": "GitHub",
+    "language": "Français"
+  }
+}

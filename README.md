@@ -44,6 +44,7 @@ One repository, one Cargo workspace:
 | `client-core/` | `miroar-client-core` | The client core: connection, receive, VideoToolbox decode, Metal render in a native window, audio, statistics. It does not know Tauri: a native UI (SwiftUI) could reuse it. |
 | `app/` | `miroar` (in `app/src-tauri/`) | The app, one per system: Tauri 2, Vue 3, TypeScript, Naive UI, French or English. **Host mode** (Windows): runs the server from the notification area, with its status, the pairing code, its settings, its logs and a hardware check. **Client mode** (macOS): host list and pairing, stream settings, statistics, client and host logs. Updates and release notes in both. |
 | `locales/` | | UI text, in French and English. |
+| `site/` | | The presentation website, in English and French: Vite, Vue 3, prerendered, served by GitHub Pages (see [Website](#website)). |
 
 Choices that matter:
 
@@ -179,6 +180,19 @@ The console server stays, for development and headless use (not published): `car
 - `--test-pattern`: a test pattern instead of the display and NVENC, to try the network, pairing and sound without an NVIDIA card (the client window stays black, the statistics move).
 - `--config <file.toml>`: another settings file.
 
+### Website
+
+`site/` is a separate project, with nothing shared with the app but the conventions:
+
+```bash
+cd site
+yarn install
+yarn dev                # English at /, French at /fr/
+yarn build              # site/dist, one ready-made page per language
+```
+
+Its texts are in `site/src/locales/`. It shows drawings rather than captures of the app, which would age with each version. The landscape is a WebGL shader driven by the scroll (`site/src/utils/landscape/`); without WebGL, a simpler drawing replaces it. `site/public/preview.jpg` is the picture shown by the apps where the address is shared.
+
 ### Checks
 
 ```bash
@@ -189,6 +203,9 @@ cargo test --workspace
 
 cd app
 yarn format && yarn lint && yarn type-check && yarn test
+
+cd site
+yarn format && yarn lint && yarn type-check && yarn test
 ```
 
 ### CI
@@ -197,10 +214,11 @@ The repository is public: Actions minutes are free. The Windows and macOS builds
 
 | Workflow | When | What |
 |---|---|---|
-| `checks` | PR ready for review (never a draft), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, commit messages. The Rust and front-end jobs only run if their files changed. |
+| `checks` | PR ready for review (never a draft), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, website, commit messages. The Rust, front-end and website jobs only run if their files changed. |
 | `build` | By hand | Windows app (host) and macOS app (client), with the native tests (VideoToolbox included), in the run's artifacts. |
 | `main` | Each push on `main` | The merge of a version PR publishes its version: the run is named "Release". Any other merge runs `checks` on what changed since the last commit of `main` whose checks passed, so a failure stays red until it is fixed. A later merge may replace these checks, never a publication. |
 | `release` | By hand | `checks`, `build` with full optimizations, then a GitHub Release (beta, alpha) or the version PR (stable). See [Publishing](#publishing). |
+| `site` | `site/` changed on `main`, or by hand | Builds the website and puts it on GitHub Pages (repository settings: Pages > Source > GitHub Actions). |
 
 ## Conventions
 

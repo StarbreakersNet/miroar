@@ -39,6 +39,7 @@ jobs:
       rust: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.rust == 'true' }}
       scripts: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.scripts == 'true' }}
       front: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.front == 'true' }}
+      site: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.site == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: filter
@@ -68,6 +69,9 @@ jobs:
               - "app/*"
               - "app/!(src-tauri)/**"
               - "locales/**"
+              - .github/workflows/checks.yml
+            site:
+              - "site/**"
               - .github/workflows/checks.yml
 
   commits:
@@ -173,3 +177,29 @@ jobs:
         run: yarn type-check
       - name: Tests (utils, translations)
         run: yarn test
+
+  site:
+    name: Site
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: lts/*
+      - run: npm install --global corepack@0.37.0 && corepack enable
+      - run: yarn install --immutable
+      - name: Format (Prettier)
+        run: yarn prettier --check src/ tests/ scripts/
+      - name: Lint (ESLint)
+        run: yarn eslint .
+      - name: Types
+        run: yarn type-check
+      - name: Tests
+        run: yarn test
+      - name: Build
+        run: yarn build

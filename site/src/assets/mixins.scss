@@ -1,0 +1,40 @@
+@use "@/assets/variables";
+
+/// A soft shade behind a text laid on the landscape: only visible where the picture is bright.
+@mixin shade($strength: 60%, $blur: 130px) {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 40px;
+    // Only the shadow shows: the box casting it is far off screen, so no edge can be seen
+    box-shadow: 300vw 0 $blur ($blur * 0.3) rgb(26 8 28 / #{$strength});
+    transform: translateX(-300vw);
+    pointer-events: none;
+  }
+}
+
+/// A link of a menu: plain, then a line that spreads like the horizon under the sun.
+@mixin menu-link {
+  position: relative;
+  text-decoration: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 6px;
+    height: 2px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, transparent, variables.$pink 25% 75%, transparent);
+    transform: scaleX(0);
+    transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  &:hover::after,
+  &:focus-visible::after {
+    transform: none;
+  }
+}

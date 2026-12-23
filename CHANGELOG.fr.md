@@ -4,6 +4,10 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ## [Unreleased]
 
+### Nouveautés
+
+- Les journaux du client suivent la latence du flux : une ligne par minute donne le temps de chaque étape, de l'écran de l'hôte à celui du client, en moyenne et pour la pire seconde
+
 ### Changements
 
 - Les notes de la version installée sont celles de sa page GitHub, gardées pour être lues hors ligne : une correction faite sur cette page apparaît aussi dans l'app

@@ -64,6 +64,15 @@ watch(
 );
 
 watch(
+  () => sessionStore.settingsAskedAt,
+  () => {
+    if (!route.path.startsWith("/reglages")) {
+      router.push({ name: "settings-stream" });
+    }
+  }
+);
+
+watch(
   () => route.name,
   () => contentRef.value?.scrollToTop()
 );

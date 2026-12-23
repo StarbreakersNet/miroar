@@ -42,6 +42,7 @@ const EVENT_CONNECTING: &str = "session-connecting";
 const EVENT_CONNECTED: &str = "session-connected";
 const EVENT_FAILED: &str = "session-failed";
 const EVENT_HOST_UPDATE: &str = "session-host-update";
+const EVENT_SETTINGS_ASKED: &str = "settings-asked";
 const EVENT_STREAM_SETTINGS: &str = "stream-settings-changed";
 
 #[derive(Default)]
@@ -329,11 +330,19 @@ fn view_actions(app: &AppHandle, address: SocketAddr, options: WatchOptions) -> 
                 let _ = watch(&app, address, &options);
             }
             ViewAction::Changed(window) => keep_menu_choices(&app, &window),
+            ViewAction::OpenSettings => open_settings(&app),
             ViewAction::Crop(request) => set_crop(&app, request),
             ViewAction::HideDesktop(is_hidden) => hide_desktop(&app, is_hidden),
             ViewAction::TakeControl { trigger, point } => crate::actions::take_control(&app, trigger, point),
         });
     })
+}
+
+/// The stream goes on. Kept above the others, its window would cover the settings.
+fn open_settings(app: &AppHandle) {
+    let is_stream_on_top = app.state::<Store>().lock().settings().window.is_always_on_top;
+    crate::raise_main_window(app, is_stream_on_top);
+    emit(app, EVENT_SETTINGS_ASKED, ());
 }
 
 fn set_crop(app: &AppHandle, request: CropRequest) {

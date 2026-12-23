@@ -146,6 +146,7 @@ export interface StreamMenuTexts {
   alwaysOnTop: string;
   resetPosition: string;
   detailedStats: string;
+  settings: string;
   presentTiming: string;
   presentSynced: string;
   presentImmediate: string;

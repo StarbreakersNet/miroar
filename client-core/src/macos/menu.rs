@@ -55,6 +55,8 @@ const DAWN_LIGHT: u32 = 0xF9A8D4;
 const TAKE_SYMBOL: &str = "cursorarrow.rays";
 const CROP_SYMBOL: &str = "rectangle.arrowtriangle.2.inward";
 const DESKTOP_SYMBOL: &str = "square.on.square.dashed";
+/// With ⌘, as in every macOS app.
+pub(super) const SETTINGS_KEY: &str = ",";
 const TOGGLED_ALPHA: CGFloat = 0.22;
 
 /// What a control of the menu asks for: its tag.
@@ -79,11 +81,12 @@ pub enum MenuCommand {
     ToggleCrop,
     ToggleAutoCrop,
     ToggleDesktop,
+    OpenSettings,
     Timing(PresentTiming),
 }
 
 impl MenuCommand {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 23] = [
         Self::Close,
         Self::Minimize,
         Self::ToggleFullscreen,
@@ -103,6 +106,7 @@ impl MenuCommand {
         Self::ToggleCrop,
         Self::ToggleAutoCrop,
         Self::ToggleDesktop,
+        Self::OpenSettings,
         Self::Timing(PresentTiming::Synced),
         Self::Timing(PresentTiming::Immediate),
         Self::Timing(PresentTiming::WithWindow),
@@ -684,6 +688,10 @@ impl Menu {
         if options.mode != WindowMode::Fullscreen {
             self.add_timings(&menu, &texts, options.present_timing);
         }
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let settings = self.item(&texts.settings, "gearshape", MenuCommand::OpenSettings, false);
+        settings.setKeyEquivalent(&NSString::from_str(SETTINGS_KEY));
+        menu.addItem(&settings);
         let below = if self.more.isFlipped() { self.more.bounds().size.height + 4.0 } else { -4.0 };
         set_toggled(&self.more, true);
         menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(0.0, below), Some(&self.more));

@@ -381,6 +381,7 @@
         "alwaysOnTop": "Always on top",
         "resetPosition": "Reset window position",
         "detailedStats": "Detailed statistics",
+        "settings": "Settings…",
         "presentTiming": "Showing frames (experimental)",
         "presentSynced": "Synced with the display",
         "presentImmediate": "As early as possible",

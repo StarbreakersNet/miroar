@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [0.10.7] - 2026-12-23
 
+### Added
+
+- "Settings…" in the stream window's "…" menu, or ⌘ , (comma): the app's settings open while the stream goes on
+
 ### Changed
 
 - The connection's steps show one after the other, 0.4 s each at least, down to the last one, Audio. Once they are all done, the sun is fully up, its halo brightens and the title says "The stream is ready"

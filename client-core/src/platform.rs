@@ -342,6 +342,7 @@ pub struct MenuTexts {
     pub always_on_top: String,
     pub reset_position: String,
     pub detailed_stats: String,
+    pub settings: String,
     /// Title of the three choices of [`PresentTiming`].
     pub present_timing: String,
     pub present_synced: String,
@@ -390,6 +391,7 @@ impl Default for MenuTexts {
             always_on_top: "Always on top".to_owned(),
             reset_position: "Reset window position".to_owned(),
             detailed_stats: "Detailed statistics".to_owned(),
+            settings: "Settings…".to_owned(),
             present_timing: "Showing frames (experimental)".to_owned(),
             present_synced: "Synced with the display".to_owned(),
             present_immediate: "As early as possible".to_owned(),
@@ -564,6 +566,8 @@ pub enum ViewAction {
     Reconnect,
     /// Changed a choice of the menu (mode, statistics, volume…), to keep for the next streams.
     Changed(WindowOptions),
+    /// Asked for the app's settings: the stream goes on.
+    OpenSettings,
     /// Asked to take control of the host; `point`: where the picture was clicked.
     TakeControl { trigger: ActionTrigger, point: Option<Point> },
     /// Chose in the menu what to hide of the picture, for [`Session::set_crop`](crate::session::Session::set_crop).

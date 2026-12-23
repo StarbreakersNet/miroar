@@ -36,7 +36,7 @@ use objc2_quartz_core::CAMetalLayer;
 use super::audio;
 use super::desktop::Desktop;
 use super::loader::Loader;
-use super::menu::{Menu, MenuCommand};
+use super::menu::{Menu, MenuCommand, SETTINGS_KEY};
 use super::notice::Notice;
 use super::render::{Device, Output, configure_layer};
 use super::stage::Stage;
@@ -62,6 +62,8 @@ pub struct NativeIvars {
     cursor_timer: RefCell<Option<Retained<NSTimer>>>,
     /// ⌘↩, when the window offers to take control of the host.
     on_take_shortcut: RefCell<Option<Rc<dyn Fn()>>>,
+    /// ⌘, opens the app's settings.
+    on_settings_shortcut: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 define_class!(
@@ -88,14 +90,18 @@ define_class!(
             self.close();
         }
 
-        /// Viewing only: keys are not sent to the host. ⌘↩ takes control.
+        /// Viewing only: keys are not sent to the host. ⌘↩ takes control, ⌘, opens the settings.
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
-            if is_take_shortcut(event) {
-                let take = self.ivars().on_take_shortcut.borrow().clone();
-                if let Some(take) = take {
-                    take();
-                }
+            let shortcut = if is_take_shortcut(event) {
+                self.ivars().on_take_shortcut.borrow().clone()
+            } else if is_settings_shortcut(event) {
+                self.ivars().on_settings_shortcut.borrow().clone()
+            } else {
+                None
+            };
+            if let Some(shortcut) = shortcut {
+                shortcut();
             }
         }
 
@@ -225,6 +231,8 @@ impl StreamWindow {
                 }
             }));
         }
+        let settings = on_action.clone();
+        *window.ivars().on_settings_shortcut.borrow_mut() = Some(Rc::new(move || settings(ViewAction::OpenSettings)));
         let is_closing = Rc::new(Cell::new(false));
         let mut observers = vec![closed_observer(&window, &stage, is_closed, is_closing.clone(), on_action)];
         // SAFETY: AppKit constants, valid for the whole run.
@@ -724,6 +732,7 @@ impl Controls {
                 self.change(options, true);
             }
             MenuCommand::ResetPosition => self.reset_position(),
+            MenuCommand::OpenSettings => (self.on_action)(ViewAction::OpenSettings),
             MenuCommand::Reconnect => (self.on_action)(ViewAction::Reconnect),
             MenuCommand::More => self.menu.pop_more(&options),
             MenuCommand::TakeControl => self.take_control(ActionTrigger::Button, None),
@@ -884,8 +893,17 @@ fn take_on_click(trigger: TakeTrigger, controls: &Rc<Controls>) -> ClickHandler 
 
 /// ⌘↩, with no other modifier.
 fn is_take_shortcut(event: &NSEvent) -> bool {
-    let flags = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
-    RETURN_KEYS.contains(&event.keyCode()) && flags == NSEventModifierFlags::Command
+    RETURN_KEYS.contains(&event.keyCode()) && flags(event) == NSEventModifierFlags::Command
+}
+
+/// ⌘ and the comma, by its character: its key changes with the keyboard's layout.
+fn is_settings_shortcut(event: &NSEvent) -> bool {
+    flags(event) == NSEventModifierFlags::Command
+        && event.charactersIgnoringModifiers().is_some_and(|characters| characters.to_string() == SETTINGS_KEY)
+}
+
+fn flags(event: &NSEvent) -> NSEventModifierFlags {
+    event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask
 }
 
 fn observe(window: &NativeWindow, name: &NSNotificationName, action: impl Fn(&NSWindow) + 'static) -> Observer {

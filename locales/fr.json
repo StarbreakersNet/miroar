@@ -369,8 +369,6 @@
       "retry": "Réessayer",
       "menu": {
         "moveHint": "Glisser pour déplacer la fenêtre",
-        "close": "Fermer (arrête le flux)",
-        "minimize": "Réduire",
         "stats": "Statistiques",
         "mute": "Couper le son",
         "unmute": "Rétablir le son",

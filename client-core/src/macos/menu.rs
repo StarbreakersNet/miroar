@@ -36,6 +36,7 @@ const BAR_PADDING: CGFloat = 8.0;
 const BAR_RADIUS: CGFloat = 18.0;
 const SPACING: CGFloat = 4.0;
 const LIGHTS_SPACING: CGFloat = 8.0;
+const LIGHTS_PADDING: CGFloat = 6.0;
 const ICON_BUTTON: CGFloat = 32.0;
 const HANDLE_HEIGHT: CGFloat = 34.0;
 const HANDLE_PADDING: CGFloat = 10.0;
@@ -343,8 +344,8 @@ impl MenuHandle {
 
 define_class!(
     /// Holds the window's lights, which light up with their symbols while the pointer is over any of
-    /// them, as in a title bar.
-    #[unsafe(super(NSStackView, NSView, NSResponder, NSObject))]
+    /// them, as in a title bar. Not a stack view, which puts private views between itself and the lights.
+    #[unsafe(super(NSView, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "MiroarMenuLights"]
     #[ivars = Cell<bool>]
@@ -394,7 +395,7 @@ impl MenuLights {
 
     fn set_hovered(&self, is_hovered: bool) {
         self.ivars().set(is_hovered);
-        for button in self.arrangedSubviews() {
+        for button in self.subviews() {
             button.setNeedsDisplay(true);
         }
     }
@@ -409,7 +410,7 @@ pub struct Menu {
     bar: Retained<NSView>,
     material: Retained<NSView>,
     row: Retained<NSStackView>,
-    lights: Retained<NSStackView>,
+    lights: Retained<NSView>,
     lights_divider: Retained<NSView>,
     stats: Retained<NSButton>,
     crop: Retained<NSButton>,
@@ -445,7 +446,7 @@ impl Menu {
         handler: CommandHandler,
     ) -> Self {
         let target = MenuTarget::new(mtm, handler);
-        let lights = traffic_lights(mtm, &target, texts);
+        let lights = traffic_lights(mtm, &target);
         let lights_divider = divider(mtm);
         let (handle, dot, quality) = handle(mtm, host_name, &texts.move_hint);
         let stats = icon_button(mtm, &target, "chart.bar.xaxis", &texts.stats, MenuCommand::ToggleStats);
@@ -490,7 +491,7 @@ impl Menu {
         row.setCustomSpacing_afterView(LIGHTS_SPACING, &lights);
         row.setCustomSpacing_afterView(VOLUME_SPACING, &slider);
 
-        let mut tips: Vec<(Retained<NSView>, Tip)> = vec![
+        let tips: Vec<(Retained<NSView>, Tip)> = vec![
             (view(&handle), |texts| &texts.move_hint),
             (view(&stats), |texts| &texts.stats),
             (view(&slider), |texts| &texts.volume),
@@ -498,8 +499,6 @@ impl Menu {
             (view(&reconnect), |texts| &texts.reconnect),
             (view(&more), |texts| &texts.more),
         ];
-        let light_tips: [Tip; 3] = [|texts| &texts.close, |texts| &texts.minimize, |texts| &texts.fullscreen];
-        tips.extend(lights.arrangedSubviews().iter().zip(light_tips));
 
         let material = material(mtm, &row, BAR_RADIUS);
         let bar = NSView::new(mtm);
@@ -802,28 +801,35 @@ fn has_glass() -> bool {
     AnyClass::get(c"NSGlassEffectView").is_some()
 }
 
-fn traffic_lights(mtm: MainThreadMarker, target: &MenuTarget, texts: &MenuTexts) -> Retained<NSStackView> {
+fn traffic_lights(mtm: MainThreadMarker, target: &MenuTarget) -> Retained<NSView> {
     let style = NSWindowStyleMask::Titled
         | NSWindowStyleMask::Closable
         | NSWindowStyleMask::Miniaturizable
         | NSWindowStyleMask::Resizable;
-    let row = MenuLights::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(LIGHTS_SPACING);
-    row.setEdgeInsets(NSEdgeInsets { top: 0.0, left: 6.0, bottom: 0.0, right: 0.0 });
+    let group = MenuLights::new(mtm);
     let lights = [
-        (NSWindowButton::CloseButton, MenuCommand::Close, &texts.close),
-        (NSWindowButton::MiniaturizeButton, MenuCommand::Minimize, &texts.minimize),
-        (NSWindowButton::ZoomButton, MenuCommand::ToggleFullscreen, &texts.fullscreen),
+        (NSWindowButton::CloseButton, MenuCommand::Close),
+        (NSWindowButton::MiniaturizeButton, MenuCommand::Minimize),
+        (NSWindowButton::ZoomButton, MenuCommand::ToggleFullscreen),
     ];
-    for (kind, command, tip) in lights {
+    let mut size = CGSize::new(LIGHTS_PADDING, 0.0);
+    for (kind, command) in lights {
         if let Some(button) = NSWindow::standardWindowButton_forStyleMask(kind, style, mtm) {
             target_button(&button, target, command);
-            button.setToolTip(Some(&NSString::from_str(tip)));
-            row.addView_inGravity(&button, NSStackViewGravity::Leading);
+            // The group only takes its size at its first layout: the lights must not move with it.
+            button.setAutoresizingMask(NSAutoresizingMaskOptions::ViewNotSizable);
+            if !group.subviews().is_empty() {
+                size.width += LIGHTS_SPACING;
+            }
+            button.setFrameOrigin(CGPoint::new(size.width, 0.0));
+            let light = button.frame().size;
+            size = CGSize::new(size.width + light.width, size.height.max(light.height));
+            group.addSubview(&button);
         }
     }
-    Retained::into_super(row)
+    fix_width(&group, size.width);
+    fix_height(&group, size.height);
+    Retained::into_super(group)
 }
 
 fn handle(

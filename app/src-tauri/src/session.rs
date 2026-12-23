@@ -626,9 +626,6 @@ fn connect_to(
     lock(&active.pin).take();
     lock(&active.pin_request).take();
     let (session, connected) = result.map_err(|error| {
-        if can_pair && matches!(error.code().as_str(), "notPaired" | "authFailed") {
-            store.lock().forget_pairing(saved);
-        }
         log::warn!("Connection to {target} failed: {error}");
         command_error(&error)
     })?;

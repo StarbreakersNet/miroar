@@ -24,6 +24,7 @@ use miroar_server::test_pattern::{self, TestPatternBackend};
 struct TestServer {
     address: SocketAddr,
     pins: Receiver<String>,
+    server: Arc<Server>,
 }
 
 fn start_server() -> TestServer {
@@ -47,8 +48,9 @@ fn start_server_showing(pattern: TestPatternBackend, updates: Option<Arc<dyn Hos
     if let Some(updates) = updates {
         server.set_updates(updates);
     }
-    thread::spawn(move || server.serve(listener));
-    TestServer { address, pins }
+    let serving = server.clone();
+    thread::spawn(move || serving.serve(listener));
+    TestServer { address, pins, server }
 }
 
 fn config(store: &ClientStore, address: SocketAddr) -> SessionConfig {
@@ -345,4 +347,30 @@ fn a_host_without_updates_refuses_update_requests() {
     thread::sleep(Duration::from_millis(1500));
     assert_eq!(session.host_update(), None);
     assert_eq!(session.install_host_update().unwrap_err().kind(), std::io::ErrorKind::Unsupported);
+}
+
+#[test]
+fn forgetting_the_watching_client_ends_its_session() {
+    let TestServer { address, pins, server } = start_server();
+    let store = ClientStore::open(None);
+    let platform = NullPlatform::default();
+    let (ended, ends) = mpsc::channel();
+    let ended = Mutex::new(ended);
+    let (_session, _) = Session::connect(
+        config(&store, address),
+        &platform.view(),
+        &platform,
+        &mut || pins.recv_timeout(Duration::from_secs(5)).ok(),
+        Arc::new(move |event| {
+            if let SessionEvent::Ended { end } = event {
+                let _ = ended.lock().unwrap().send(end);
+            }
+        }),
+    )
+    .expect("pairing and connection");
+    server.forget_client("another client");
+    assert!(ends.recv_timeout(Duration::from_millis(500)).is_err());
+    server.forget_client(&server.paired_clients()[0].id);
+    assert_ne!(ends.recv_timeout(Duration::from_secs(5)), Ok(EndReason::Stopped));
+    wait_for("the end of the session", || server.active_session().is_none());
 }

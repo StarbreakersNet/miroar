@@ -233,13 +233,6 @@ impl ClientStore {
         }
     }
 
-    pub fn forget_pairing(&mut self, address: SocketAddr) {
-        if let Some(host) = self.state.hosts.iter_mut().find(|host| host.address == address) {
-            host.secret = None;
-            self.persist();
-        }
-    }
-
     pub fn settings(&self) -> StreamSettings {
         self.state.settings.clone()
     }
@@ -332,8 +325,6 @@ mod tests {
             }]
         );
         assert_eq!(store.secret(address()), Some([3; 32]));
-        store.forget_pairing(address());
-        assert_eq!(store.secret(address()), None);
     }
 
     #[test]

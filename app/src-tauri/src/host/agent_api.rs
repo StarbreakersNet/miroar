@@ -50,6 +50,7 @@ pub enum Request {
 pub enum Reply {
     Hello {
         version: String,
+        /// Read by the windows of 0.10.5 and earlier, still open when the agent updates itself.
         exe: PathBuf,
     },
     Value {

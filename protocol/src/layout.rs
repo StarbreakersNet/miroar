@@ -17,6 +17,8 @@ const WINDOW_LEN: usize = 9;
 const CURSOR_LEN: usize = 12;
 /// Larger than any pointer Windows draws: a bound on what a frame can make the client allocate.
 const MAX_CURSOR_PIXELS: usize = 1024 * 1024;
+/// Below the largest texture of any GPU: the client makes one of the mask.
+const MAX_CURSOR_SIDE: u16 = 4096;
 
 /// A rectangle of the stream; it can go past the picture's edges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,15 +83,13 @@ impl CursorMask {
                 _ => runs.extend([1, value]),
             }
         }
-        let is_whole = pixels == usize::from(columns) * usize::from(rows);
-        (is_whole && pixels > 0 && pixels <= MAX_CURSOR_PIXELS).then_some(Self { columns, rows, runs })
+        is_mask_size(columns, rows, pixels).then_some(Self { columns, rows, runs })
     }
 
     fn read(columns: u16, rows: u16, runs: &[u8]) -> Option<Self> {
         let (pairs, rest) = runs.as_chunks::<2>();
         let pixels: usize = pairs.iter().map(|[length, _]| usize::from(*length)).sum();
-        let is_whole = rest.is_empty() && pixels == usize::from(columns) * usize::from(rows);
-        (is_whole && pixels <= MAX_CURSOR_PIXELS).then(|| Self { columns, rows, runs: runs.to_vec() })
+        (rest.is_empty() && is_mask_size(columns, rows, pixels)).then(|| Self { columns, rows, runs: runs.to_vec() })
     }
 
     pub fn size(&self) -> (u16, u16) {
@@ -101,6 +101,11 @@ impl CursorMask {
         let (pairs, _) = self.runs.as_chunks::<2>();
         pairs.iter().flat_map(|[length, value]| std::iter::repeat_n(*value, usize::from(*length))).collect()
     }
+}
+
+fn is_mask_size(columns: u16, rows: u16, pixels: usize) -> bool {
+    let is_whole = pixels == usize::from(columns) * usize::from(rows);
+    is_whole && columns.max(rows) <= MAX_CURSOR_SIDE && (1..=MAX_CURSOR_PIXELS).contains(&pixels)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,6 +246,15 @@ mod tests {
         assert_eq!(mask.opacity(), opacity);
         assert_eq!(CursorMask::new(60, 21, opacity), None);
         assert_eq!(CursorMask::new(0, 0, []), None);
+    }
+
+    #[test]
+    fn a_mask_no_texture_can_hold_is_refused() {
+        assert!(CursorMask::read(60, 1, &[60, 255]).is_some());
+        assert_eq!(CursorMask::read(0, 0, &[]), None);
+        assert_eq!(CursorMask::read(0, 5000, &[]), None);
+        assert_eq!(CursorMask::read(MAX_CURSOR_SIDE + 1, 1, &[241, 255].repeat(17)), None);
+        assert_eq!(CursorMask::new(1, MAX_CURSOR_SIDE + 1, [255; 4097]), None);
     }
 
     #[test]

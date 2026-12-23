@@ -256,7 +256,7 @@
       "pairingLocked": "\"{address}\" refuse l'appairage pour l'instant (trop de codes incorrects, ou un autre appairage en cours) : réessayez dans quelques minutes",
       "notPaired": "Ce client n'est plus appairé avec \"{address}\" : relancez pour l'appairer à nouveau",
       "busy": "\"{address}\" diffuse déjà vers un autre client",
-      "authFailed": "Échec de l'authentification avec \"{address}\" : relancez pour l'appairer à nouveau",
+      "authFailed": "Échec de l'authentification avec \"{address}\" : ce n'est peut-être plus le même hôte. Si c'est bien le vôtre, retirez-le de la liste puis ajoutez-le pour l'appairer à nouveau",
       "versionMismatch": "Le serveur de \"{address}\" n'a pas la même version que l'app",
       "captureFailed": "\"{address}\" n'arrive pas à capturer l'écran",
       "encoderFailed": "\"{address}\" n'arrive pas à encoder la vidéo",
@@ -559,7 +559,7 @@
       "noClients": "Aucun client appairé : cliquez sur Appairer sur le client, et un code à 6 chiffres à y taper s'affiche ici.",
       "publicNetwork": "Windows considère {names} comme un réseau public : son pare-feu y bloque les clients, sauf si Miroar y est autorisé. Passez-le en privé : Paramètres > Réseau et Internet > Ethernet ou Wi-Fi > Type de profil réseau > Privé.",
       "forget": "Oublier",
-      "forgetHelp": "Un client oublié devra s'appairer à nouveau avec un code.",
+      "forgetHelp": "Un client oublié ne peut plus regarder, même s'il regarde en ce moment, et devra s'appairer à nouveau avec un code.",
       "copyAddress": "Copier l'adresse",
       "clientAddress": "Adresse du client"
     },

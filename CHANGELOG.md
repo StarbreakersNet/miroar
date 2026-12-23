@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-23
+
+### Changed
+
+- "Forget" on the host also ends the stream of a client that is watching. The host needs this version
+- The client keeps its pairing when the authentication with a host fails, and says what to do: another device may be answering at the host's address
+
+### Fixed
+
+- The host keeps listening when a client drops its connection at the wrong moment: it could stop answering until it was started again. The host needs this version
+
+### Security
+
+- Turning on the start with Windows is stricter: Miroar only uses the tools and the DLLs of Windows itself, and starts from a folder of its own that only administrators can change. If it is already on, the update is enough
+- The host's window only starts again from the installed app after an update
+- The client refuses a pointer with an impossible size in the stream of a host whose desktop is hidden
+
 ## [0.10.5] - 2026-12-23
 
 ### Added

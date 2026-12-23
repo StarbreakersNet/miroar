@@ -48,28 +48,41 @@ pub enum Found {
     Nothing,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub found: Found,
+    /// Of the running version, `None` if it is not published.
+    pub current_notes: Option<String>,
+}
+
 /// `asset`: name of this program's archive.
-pub fn parse(json: &str, current: &str, channel: Channel, asset: Option<&str>) -> Result<Found, Error> {
+pub fn parse(json: &str, current: &str, channel: Channel, asset: Option<&str>) -> Result<Answer, Error> {
     let releases: Vec<GhRelease> =
         serde_json::from_str(json).map_err(|error| Error::new(ErrorKind::InvalidResponse, error))?;
     if releases.is_empty() {
         return Err(Error::new(ErrorKind::NotPublished, "no release"));
     }
+    let current_notes = releases.iter().find(|release| release.number() == current).and_then(|r| r.body.clone());
+    let found = find(releases, current, channel, asset);
+    Ok(Answer { found, current_notes })
+}
+
+fn find(releases: Vec<GhRelease>, current: &str, channel: Channel, asset: Option<&str>) -> Found {
     let newest = releases
         .into_iter()
         .filter_map(|release| Some((release.version()?, release)))
         .filter(|(version, _)| channel.accepts(*version))
         .max_by_key(|(version, _)| *version);
     let (Some((version, release)), Some(current)) = (newest, Version::parse(current)) else {
-        return Ok(Found::Nothing);
+        return Found::Nothing;
     };
     let can_go_back =
         !channel.accepts(current) && Version::parse(OLDEST_GO_BACK).is_some_and(|oldest| version >= oldest);
-    Ok(match version.cmp(&current) {
+    match version.cmp(&current) {
         Ordering::Greater => Found::Newer(release.into_release(asset)),
         Ordering::Less if can_go_back => Found::GoBack(release.into_release(asset)),
         _ => Found::Nothing,
-    })
+    }
 }
 
 impl GhRelease {
@@ -135,7 +148,7 @@ mod tests {
     }
 
     fn found(json: &str, current: &str, channel: Channel) -> Option<String> {
-        newer(parse(json, current, channel, None).unwrap()).map(|release| release.version)
+        newer(parse(json, current, channel, None).unwrap().found).map(|release| release.version)
     }
 
     fn newer(found: Found) -> Option<Release> {
@@ -146,7 +159,7 @@ mod tests {
     }
 
     fn go_back(json: &str, current: &str, channel: Channel) -> Option<String> {
-        match parse(json, current, channel, None).unwrap() {
+        match parse(json, current, channel, None).unwrap().found {
             Found::GoBack(release) => Some(release.version),
             _ => None,
         }
@@ -154,7 +167,7 @@ mod tests {
 
     #[test]
     fn release_is_read_from_github_json() {
-        let release = newer(parse(JSON, "0.2.0", Channel::Stable, Some("Miroar-Windows.zip")).unwrap()).unwrap();
+        let release = newer(parse(JSON, "0.2.0", Channel::Stable, Some("Miroar-Windows.zip")).unwrap().found).unwrap();
         assert_eq!(release.version, "0.2.1");
         assert_eq!(release.notes, "Corrections");
         assert_eq!(release.archive.unwrap().browser_download_url, "https://x/win.zip");
@@ -163,11 +176,18 @@ mod tests {
 
     #[test]
     fn up_to_date_or_without_archive() {
-        assert_eq!(parse(JSON, "0.2.1", Channel::Stable, Some("Miroar-macOS.zip")).unwrap(), Found::Nothing);
+        assert_eq!(parse(JSON, "0.2.1", Channel::Stable, Some("Miroar-macOS.zip")).unwrap().found, Found::Nothing);
         for asset in [Some("Miroar-Linux.tar.gz"), None] {
-            assert_eq!(newer(parse(JSON, "0.2.0", Channel::Stable, asset).unwrap()).unwrap().archive, None);
+            assert_eq!(newer(parse(JSON, "0.2.0", Channel::Stable, asset).unwrap().found).unwrap().archive, None);
         }
         assert_eq!(parse("<html>", "0.2.0", Channel::Stable, None).unwrap_err().kind, ErrorKind::InvalidResponse);
+    }
+
+    #[test]
+    fn the_notes_of_the_running_version_come_with_the_answer() {
+        let notes = |current| parse(JSON, current, Channel::Stable, None).unwrap().current_notes;
+        assert_eq!(notes("0.2.1").as_deref(), Some("Corrections"));
+        assert_eq!(notes("0.2.0"), None);
     }
 
     #[test]

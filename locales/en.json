@@ -369,8 +369,6 @@
       "retry": "Try again",
       "menu": {
         "moveHint": "Drag to move the window",
-        "close": "Close (stops the stream)",
-        "minimize": "Minimize",
         "stats": "Statistics",
         "mute": "Mute",
         "unmute": "Unmute",

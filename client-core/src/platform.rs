@@ -326,8 +326,6 @@ pub struct LoaderTexts {
 pub struct MenuTexts {
     /// Over the host's name, the only place that moves the window.
     pub move_hint: String,
-    pub close: String,
-    pub minimize: String,
     pub fullscreen: String,
     pub stats: String,
     pub mute: String,
@@ -375,8 +373,6 @@ impl Default for MenuTexts {
     fn default() -> Self {
         Self {
             move_hint: "Drag to move the window".to_owned(),
-            close: "Close (stops the stream)".to_owned(),
-            minimize: "Minimize".to_owned(),
             fullscreen: "Full screen".to_owned(),
             stats: "Statistics".to_owned(),
             mute: "Mute".to_owned(),

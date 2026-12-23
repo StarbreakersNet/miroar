@@ -130,8 +130,6 @@ export interface StreamTexts {
 
 export interface StreamMenuTexts {
   moveHint: string;
-  close: string;
-  minimize: string;
   fullscreen: string;
   stats: string;
   mute: string;

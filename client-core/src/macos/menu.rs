@@ -446,7 +446,7 @@ impl Menu {
         handler: CommandHandler,
     ) -> Self {
         let target = MenuTarget::new(mtm, handler);
-        let lights = traffic_lights(mtm, &target, texts);
+        let lights = traffic_lights(mtm, &target);
         let lights_divider = divider(mtm);
         let (handle, dot, quality) = handle(mtm, host_name, &texts.move_hint);
         let stats = icon_button(mtm, &target, "chart.bar.xaxis", &texts.stats, MenuCommand::ToggleStats);
@@ -491,7 +491,7 @@ impl Menu {
         row.setCustomSpacing_afterView(LIGHTS_SPACING, &lights);
         row.setCustomSpacing_afterView(VOLUME_SPACING, &slider);
 
-        let mut tips: Vec<(Retained<NSView>, Tip)> = vec![
+        let tips: Vec<(Retained<NSView>, Tip)> = vec![
             (view(&handle), |texts| &texts.move_hint),
             (view(&stats), |texts| &texts.stats),
             (view(&slider), |texts| &texts.volume),
@@ -499,8 +499,6 @@ impl Menu {
             (view(&reconnect), |texts| &texts.reconnect),
             (view(&more), |texts| &texts.more),
         ];
-        let light_tips: [Tip; 3] = [|texts| &texts.close, |texts| &texts.minimize, |texts| &texts.fullscreen];
-        tips.extend(lights.subviews().iter().zip(light_tips));
 
         let material = material(mtm, &row, BAR_RADIUS);
         let bar = NSView::new(mtm);
@@ -803,22 +801,21 @@ fn has_glass() -> bool {
     AnyClass::get(c"NSGlassEffectView").is_some()
 }
 
-fn traffic_lights(mtm: MainThreadMarker, target: &MenuTarget, texts: &MenuTexts) -> Retained<NSView> {
+fn traffic_lights(mtm: MainThreadMarker, target: &MenuTarget) -> Retained<NSView> {
     let style = NSWindowStyleMask::Titled
         | NSWindowStyleMask::Closable
         | NSWindowStyleMask::Miniaturizable
         | NSWindowStyleMask::Resizable;
     let group = MenuLights::new(mtm);
     let lights = [
-        (NSWindowButton::CloseButton, MenuCommand::Close, &texts.close),
-        (NSWindowButton::MiniaturizeButton, MenuCommand::Minimize, &texts.minimize),
-        (NSWindowButton::ZoomButton, MenuCommand::ToggleFullscreen, &texts.fullscreen),
+        (NSWindowButton::CloseButton, MenuCommand::Close),
+        (NSWindowButton::MiniaturizeButton, MenuCommand::Minimize),
+        (NSWindowButton::ZoomButton, MenuCommand::ToggleFullscreen),
     ];
     let mut size = CGSize::new(LIGHTS_PADDING, 0.0);
-    for (kind, command, tip) in lights {
+    for (kind, command) in lights {
         if let Some(button) = NSWindow::standardWindowButton_forStyleMask(kind, style, mtm) {
             target_button(&button, target, command);
-            button.setToolTip(Some(&NSString::from_str(tip)));
             // The group only takes its size at its first layout: the lights must not move with it.
             button.setAutoresizingMask(NSAutoresizingMaskOptions::ViewNotSizable);
             if !group.subviews().is_empty() {

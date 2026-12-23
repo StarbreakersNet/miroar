@@ -113,8 +113,6 @@ export const useSessionStore = defineStore("session", () => {
       errors,
       menu: {
         moveHint: t("streamWindow.menu.moveHint"),
-        close: t("streamWindow.menu.close"),
-        minimize: t("streamWindow.menu.minimize"),
         fullscreen: t("settings.windowMode.fullscreen"),
         stats: t("streamWindow.menu.stats"),
         mute: t("streamWindow.menu.mute"),

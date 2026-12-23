@@ -15,6 +15,7 @@ pub mod curtain;
 pub mod discovery;
 pub mod hosts;
 pub mod jitter;
+pub mod latency_report;
 pub mod local_api;
 #[cfg(target_os = "macos")]
 pub mod macos;

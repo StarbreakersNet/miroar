@@ -131,6 +131,15 @@
     "host": "Host",
     "alt": "A pointer goes from one screen to the other"
   },
+  "story": {
+    "title": "It started with one large screen and two computers",
+    "paragraphs": [
+      "I have a Mac, a gaming PC and a large screen. I wanted the Mac at the top and the PC on the bottom half, as if it were plugged in there: sharp text, the right colors, and nothing around the picture.",
+      "Baskul already took my keyboard and my mouse from one to the other, and the picture came through Sunshine and Moonlight. But I had no need to drive the PC through it. I only wanted to see it, as faithful as possible, and sitting right in its place.",
+      "So Miroar was first made for that very desk. Its name is a mirror, \"miroir\" in French, spelled our way, like Baskul. And if your desk looks like mine, it is yours too."
+    ],
+    "author": "TheRedfoox, who started Miroar"
+  },
   "download": {
     "title": "One app on each side",
     "lead": "Free and open source, under the MIT license.",

@@ -131,6 +131,15 @@
     "host": "Hôte",
     "alt": "Un curseur passe d'un écran à l'autre"
   },
+  "story": {
+    "title": "Au départ, un grand écran et deux ordinateurs",
+    "paragraphs": [
+      "J'ai un Mac, un PC de jeu et un grand écran. Je voulais le Mac en haut et le PC sur la moitié du bas, comme s'il y était branché : un texte net, les bonnes couleurs, et rien autour de l'image.",
+      "Baskul faisait déjà passer mon clavier et ma souris de l'un à l'autre, et l'image arrivait par Sunshine et Moonlight. Mais je n'avais pas besoin de piloter le PC à travers elle. Je voulais juste la voir, aussi fidèle que possible, et posée à sa place.",
+      "Miroar a donc d'abord été fait pour ce bureau-là. Son nom est un miroir, écrit à notre façon, comme Baskul. Et si votre bureau ressemble au mien, il est à vous aussi."
+    ],
+    "author": "TheRedfoox, à l'origine de Miroar"
+  },
   "download": {
     "title": "Une app de chaque côté",
     "lead": "Gratuite et open source, sous licence MIT.",

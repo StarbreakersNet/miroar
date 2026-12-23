@@ -8,6 +8,7 @@ import KeyFigures from "@/components/KeyFigures.vue";
 import LagLake from "@/components/LagLake.vue";
 import PacketMosaic from "@/components/PacketMosaic.vue";
 import PixelLoupe from "@/components/PixelLoupe.vue";
+import ProjectStory from "@/components/ProjectStory.vue";
 import QuestionList from "@/components/QuestionList.vue";
 import RisingSteps from "@/components/RisingSteps.vue";
 import SiteFooter from "@/components/SiteFooter.vue";
@@ -42,6 +43,7 @@ useLandscapeMark("dawn", dawnRef, landscape);
       <key-figures />
     </div>
     <baskul-nod />
+    <project-story />
     <download-section />
     <question-list />
   </main>

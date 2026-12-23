@@ -2,7 +2,7 @@
 //! to client. Its rows change with each second's statistics, so it is rebuilt each time.
 //! Everything here runs on the main thread.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ptr::{self, NonNull};
 
 use block2::RcBlock;
@@ -39,8 +39,8 @@ const SECTION_COLUMNS: usize = 2;
 pub struct StatsView {
     material: Retained<NSView>,
     content: Retained<NSStackView>,
-    texts: StatsTexts,
-    quality_names: [String; 3],
+    texts: RefCell<StatsTexts>,
+    quality_names: RefCell<[String; 3]>,
     is_shown: Cell<bool>,
     is_detailed: Cell<bool>,
     has_figures: Cell<bool>,
@@ -68,8 +68,8 @@ impl StatsView {
         let view = Self {
             material,
             content,
-            texts: texts.stats.clone(),
-            quality_names: texts.menu.quality.clone(),
+            texts: RefCell::new(texts.stats.clone()),
+            quality_names: RefCell::new(texts.menu.quality.clone()),
             is_shown: Cell::new(false),
             is_detailed: Cell::new(false),
             has_figures: Cell::new(false),
@@ -105,6 +105,13 @@ impl StatsView {
         NSAnimationContext::runAnimationGroup_completionHandler(&changes, None);
     }
 
+    /// From the next statistics on.
+    pub fn show_texts(&self, texts: &LoaderTexts) {
+        self.texts.replace(texts.stats.clone());
+        self.quality_names.replace(texts.menu.quality.clone());
+        self.width.set(0.0);
+    }
+
     pub fn show_options(&self, options: &WindowOptions) {
         if self.is_detailed.replace(options.show_detailed_stats) != options.show_detailed_stats {
             self.width.set(0.0);
@@ -114,12 +121,13 @@ impl StatsView {
     }
 
     pub fn show(&self, stats: &StreamStats, stream: &StreamFormat, quality: Option<Quality>) {
-        let panel = stats_panel(stats, stream, &self.texts);
+        let panel = stats_panel(stats, stream, &self.texts.borrow());
         let mtm = self.content.mtm();
         for view in self.content.arrangedSubviews() {
             view.removeFromSuperview();
         }
-        let name = quality.map_or("", |quality| self.quality_names[quality.index()].as_str());
+        let quality_names = self.quality_names.borrow();
+        let name = quality.map_or("", |quality| quality_names[quality.index()].as_str());
         let dot_color = match quality {
             Some(Quality::Good) => NSColor::systemGreenColor(),
             Some(Quality::Fair) => NSColor::systemOrangeColor(),

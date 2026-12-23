@@ -45,8 +45,8 @@ use super::surface::{ClickHandler, StreamSurface};
 use crate::actions::{self, ActionTrigger, Point, TakeTrigger};
 use crate::placement::{self, Rect, Screen};
 use crate::platform::{
-    ConnectStep, LoaderInfo, OutputError, Scaling, ScreenPoint, ViewAction, ViewHandler, WindowMode, WindowOptions,
-    WindowPlacement,
+    ConnectStep, LoaderInfo, LoaderTexts, OutputError, Scaling, ScreenPoint, ViewAction, ViewHandler, WindowMode,
+    WindowOptions, WindowPlacement,
 };
 use crate::stats::{Quality, StreamFormat, StreamStats};
 
@@ -294,6 +294,11 @@ impl StreamWindow {
         self.controls.is_playing.set(true);
         let controls = self.controls.clone();
         self.loader.finish(move || controls.uncover());
+    }
+
+    pub fn show_texts(&self, texts: &LoaderTexts) {
+        self.loader.show_texts(texts);
+        self.controls.show_texts(texts);
     }
 
     pub fn show_notice(&self, text: &str) {
@@ -741,9 +746,22 @@ impl Controls {
 
     fn show_crop(&self, crop: Crop) {
         self.crop.set(crop);
-        self.menu.show_crop(crop.side > 0, crop.side > 0 || self.next_side() > 0);
+        self.show_crop_button();
         self.stage.want_side(crop.side);
         self.follow_crop();
+    }
+
+    fn show_crop_button(&self) {
+        let is_cropped = self.crop.get().side > 0;
+        self.menu.show_crop(is_cropped, is_cropped || self.next_side() > 0);
+    }
+
+    fn show_texts(&self, texts: &LoaderTexts) {
+        self.menu.show_texts(&texts.menu);
+        self.stats.show_texts(texts);
+        self.desktop.show_texts(&texts.menu.no_host_window);
+        self.show_crop_button();
+        self.follow_desktop();
     }
 
     fn uncover(&self) {

@@ -10,7 +10,7 @@
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use miroar_client_core::actions::Point;
@@ -25,6 +25,7 @@ use miroar_client_core::protocol::crop::{Crop, CropRequest};
 use miroar_client_core::protocol::desktop_tuning::DesktopTuning;
 use miroar_client_core::protocol::video::{EncoderInfo, FormatLimit, SourceColor, VideoFormat};
 use miroar_client_core::session::{EndReason, EventHandler, Session, SessionConfig, SessionError, SessionEvent};
+use miroar_client_core::store::TextStore;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -57,7 +58,15 @@ pub struct ActiveSession {
     failed: Mutex<Option<Arc<dyn StreamView>>>,
     /// The main window was shown when watching started: it comes back once the stream window is gone.
     restores_main: AtomicBool,
-    texts: Mutex<LoaderTexts>,
+    texts: Mutex<TextStore>,
+    /// The last stream window opened, whose texts follow the app's language.
+    opened: Mutex<Option<Weak<dyn StreamView>>>,
+}
+
+impl ActiveSession {
+    pub fn open() -> Self {
+        Self { texts: Mutex::new(TextStore::open(TextStore::default_path())), ..Self::default() }
+    }
 }
 
 struct Current {
@@ -151,7 +160,14 @@ pub async fn disconnect(app: AppHandle) {
 
 #[tauri::command]
 pub fn set_stream_texts(texts: LoaderTexts, active: State<'_, ActiveSession>) {
-    *lock(&active.texts) = texts;
+    let mut store = lock(&active.texts);
+    if store.replace(texts) {
+        log::info!("Stream window texts changed");
+        let opened = lock(&active.opened).as_ref().and_then(Weak::upgrade);
+        if let Some(view) = opened {
+            view.show_texts(store.texts());
+        }
+    }
 }
 
 /// What the window shows when it opens: a command may have started a session before it.
@@ -251,16 +267,19 @@ fn open_view(
         let host_name = host.map_or_else(|| address.to_string(), |host| host.name);
         (window_options(settings.window, options), expected, host_name, settings.actions.take_trigger())
     };
-    let loader = LoaderInfo {
-        host_name,
-        address: address.to_string(),
-        texts: lock(&app.state::<ActiveSession>().texts).clone(),
-        take_control,
-    };
+    let active = app.state::<ActiveSession>();
+    let texts = lock(&active.texts).texts().clone();
+    let loader = LoaderInfo { host_name, address: address.to_string(), texts: texts.clone(), take_control };
     let on_action = view_actions(app, address, options.clone());
     let platform = native_platform().map_err(|error| CommandError::new("output", error))?;
     let view =
         platform.open_view(&window, expected, loader, on_action).map_err(|error| CommandError::new("output", error))?;
+    let store = lock(&active.texts);
+    *lock(&active.opened) = Some(Arc::downgrade(&view));
+    if *store.texts() != texts {
+        view.show_texts(store.texts());
+    }
+    drop(store);
     if view.is_shown() {
         crate::hide_main_window(app);
     }
@@ -280,7 +299,7 @@ fn show_failure(app: &AppHandle, address: SocketAddr, view: Arc<dyn StreamView>,
         crate::quit_if_idle(app);
     } else if view.is_shown() {
         let host_name = app.state::<Store>().lock().host_name(address).unwrap_or_else(|| address.to_string());
-        let (title, detail) = lock(&active.texts).failure(&host_name, error.kind(), error.message());
+        let (title, detail) = lock(&active.texts).texts().failure(&host_name, error.kind(), error.message());
         view.show_failure(&title, &detail);
         *lock(&active.failed) = Some(view);
         emit(
@@ -465,7 +484,7 @@ pub fn cancel_pin(app: &AppHandle) {
 }
 
 pub fn menu_texts(app: &AppHandle) -> MenuTexts {
-    lock(&app.state::<ActiveSession>().texts).menu.clone()
+    lock(&app.state::<ActiveSession>().texts).texts().menu.clone()
 }
 
 pub fn watched(app: &AppHandle) -> Option<ConnectedInfo> {

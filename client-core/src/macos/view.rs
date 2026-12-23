@@ -12,7 +12,7 @@ use super::render::Device;
 use super::video::MacVideo;
 use super::window::StreamWindow;
 use crate::actions::Point;
-use crate::platform::{ConnectStep, OutputError, ScreenPoint, StreamView, VideoOutput, WindowOptions};
+use crate::platform::{ConnectStep, LoaderTexts, OutputError, ScreenPoint, StreamView, VideoOutput, WindowOptions};
 
 /// A tool waits for the answer to place the pointer: late, it is useless.
 const SCREEN_POINT_TIMEOUT: Duration = Duration::from_millis(300);
@@ -61,6 +61,11 @@ impl StreamView for MacView {
 
     fn close(&self) {
         OnMain::run_later(&self.window, StreamWindow::close);
+    }
+
+    fn show_texts(&self, texts: &LoaderTexts) {
+        let texts = texts.clone();
+        OnMain::run_later(&self.window, move |window| window.show_texts(&texts));
     }
 
     fn show_notice(&self, text: &str) {

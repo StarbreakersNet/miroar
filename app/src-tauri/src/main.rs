@@ -50,7 +50,7 @@ fn main() {
                 AppMode::Host => host::setup(app)?,
                 AppMode::Client => {
                     app.manage(commands::Store::open());
-                    app.manage(session::ActiveSession::default());
+                    app.manage(session::ActiveSession::open());
                     app.manage(actions::StreamActions::default());
                     app.manage(discovery::LocalNetwork::start(app.handle()));
                     local_api::start(app.handle());

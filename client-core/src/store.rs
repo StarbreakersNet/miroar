@@ -11,10 +11,11 @@ use std::path::{Path, PathBuf};
 use miroar_protocol::crypto::{self, Key};
 use miroar_protocol::handshake::Identity;
 use miroar_protocol::video::{HostDisplay, VideoFormat};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::ActionSettings;
-use crate::platform::{DEFAULT_HDR_PEAK_NITS, Scaling, WindowMode, WindowOptions, WindowPlacement};
+use crate::platform::{DEFAULT_HDR_PEAK_NITS, LoaderTexts, Scaling, WindowMode, WindowOptions, WindowPlacement};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -107,7 +108,7 @@ pub struct ClientStore {
 impl ClientStore {
     /// `None`: in memory only (tests).
     pub fn open(path: Option<PathBuf>) -> Self {
-        let state = path.as_deref().and_then(read_state).unwrap_or_default();
+        let state = path.as_deref().and_then(read_json).unwrap_or_default();
         let mut store = Self { path, state };
         if store.state.client_id.is_empty() {
             store.state.client_id = hex(&crypto::random_bytes::<16>());
@@ -260,6 +261,45 @@ impl ClientStore {
     }
 }
 
+/// The stream window's texts as the app last translated them. A command can open that window before the
+/// app's own, which knows the language, has loaded.
+#[derive(Default)]
+pub struct TextStore {
+    path: Option<PathBuf>,
+    texts: LoaderTexts,
+}
+
+impl TextStore {
+    /// In English until the app first translates them. `None`: in memory only (tests).
+    pub fn open(path: Option<PathBuf>) -> Self {
+        let texts = path.as_deref().and_then(read_json).unwrap_or_default();
+        Self { path, texts }
+    }
+
+    /// `~/Library/Application Support/Miroar/stream-texts.json` on macOS.
+    pub fn default_path() -> Option<PathBuf> {
+        dirs::data_dir().map(|dir| dir.join("Miroar").join("stream-texts.json"))
+    }
+
+    pub fn texts(&self) -> &LoaderTexts {
+        &self.texts
+    }
+
+    /// `false`: they were already these.
+    pub fn replace(&mut self, texts: LoaderTexts) -> bool {
+        if self.texts == texts {
+            return false;
+        }
+        self.texts = texts;
+        if let Some(path) = &self.path
+            && let Err(error) = write_private(path, &serde_json::to_vec_pretty(&self.texts).unwrap_or_default())
+        {
+            log::warn!("Cannot save {path:?}: {error}");
+        }
+        true
+    }
+}
+
 /// Written aside then renamed, so a crash never leaves half a file; readable by this user only.
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
@@ -278,7 +318,7 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(&temp, path)
 }
 
-fn read_state(path: &Path) -> Option<StoredState> {
+fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     let bytes = fs::read(path).ok()?;
     serde_json::from_slice(&bytes).inspect_err(|error| log::error!("Ignoring unreadable {path:?}: {error}")).ok()
 }
@@ -392,6 +432,18 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn stream_texts_come_back_as_the_app_last_translated_them() {
+        let path = std::env::temp_dir().join(format!("miroar-texts-{}.json", hex(&crypto::random_bytes::<8>())));
+        let mut store = TextStore::open(Some(path.clone()));
+        assert_eq!(store.texts(), &LoaderTexts::default());
+        let french = LoaderTexts { cancel: "Annuler".to_owned(), ..LoaderTexts::default() };
+        assert!(store.replace(french.clone()));
+        assert!(!store.replace(french.clone()));
+        assert_eq!(TextStore::open(Some(path.clone())).texts(), &french);
         fs::remove_file(path).unwrap();
     }
 

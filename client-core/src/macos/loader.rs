@@ -518,6 +518,22 @@ impl Loader {
         self.show(State::Failed(step));
     }
 
+    /// A failure keeps its own texts.
+    pub fn show_texts(&self, texts: &LoaderTexts) {
+        self.texts.replace(texts.clone());
+        without_animation(|| {
+            for (row, text) in self.steps.iter().zip(&texts.steps) {
+                set_text(&row.label, text);
+            }
+            for (button, text) in
+                [(&self.cancel, &texts.cancel), (&self.close, &texts.close), (&self.retry, &texts.retry)]
+            {
+                button.set_text(text);
+            }
+            self.render();
+        });
+    }
+
     /// Fades out over the stream.
     fn hide(&self) {
         self.state.set(State::Hidden);

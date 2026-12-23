@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The halo of the connection animation is centered on the sun
 - The buttons of the connection animation and of the stream's bar appear at their final place and size
+- The stream window (connection, bar, "…" menu, statistics) is in the app's language even when a command such as `miroar watch` starts the app, and follows a change of language during a stream
 
 ## [0.10.6] - 2026-12-23
 

@@ -296,7 +296,7 @@ impl ConnectStep {
 }
 
 /// The stream window's texts until the stream plays. The front end translates them; English until it has.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoaderTexts {
     /// `{name}` stands for the host's name.
@@ -321,7 +321,7 @@ pub struct LoaderTexts {
 }
 
 /// The stream window's menu, shown while the pointer is near the top of the stream.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MenuTexts {
     /// Over the host's name, the only place that moves the window.
@@ -411,7 +411,7 @@ impl Default for MenuTexts {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StatsTexts {
     pub decimal_separator: String,
@@ -601,6 +601,10 @@ pub trait StreamView: Send + Sync {
     fn is_closed(&self) -> bool;
 
     fn close(&self);
+
+    /// The app's language changed, or its texts arrived after the window opened. A failure already shown
+    /// keeps its own.
+    fn show_texts(&self, _texts: &LoaderTexts) {}
 
     /// A short message over the stream, which goes away by itself.
     fn show_notice(&self, _text: &str) {}

@@ -24,6 +24,7 @@ const targetUrl = `${import.meta.env.BASE_URL}${pathOf(target)}`;
 </template>
 
 <style lang="scss" scoped>
+@use "@/assets/mixins";
 @use "@/assets/variables";
 
 .site-nav {
@@ -47,14 +48,10 @@ const targetUrl = `${import.meta.env.BASE_URL}${pathOf(target)}`;
   gap: 28px;
 
   a {
+    @include mixins.menu-link;
+
     padding: 10px 0;
     font-size: 17px;
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-      text-underline-offset: 5px;
-    }
   }
 }
 

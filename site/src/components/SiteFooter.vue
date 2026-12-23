@@ -22,6 +22,7 @@ const targetUrl = `${import.meta.env.BASE_URL}${pathOf(target)}`;
 </template>
 
 <style lang="scss" scoped>
+@use "@/assets/mixins";
 @use "@/assets/variables";
 
 .site-footer {
@@ -39,6 +40,8 @@ const targetUrl = `${import.meta.env.BASE_URL}${pathOf(target)}`;
   margin: 0 auto;
 
   a {
+    @include mixins.menu-link;
+
     padding: 8px 0;
   }
 }

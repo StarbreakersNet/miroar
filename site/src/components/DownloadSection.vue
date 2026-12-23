@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ActionButton from "@/components/ActionButton.vue";
+import TextLink from "@/components/TextLink.vue";
 import { useSite } from "@/composables/useSite";
 import { guideUrl, MACOS_DOWNLOAD_URL, WINDOWS_DOWNLOAD_URL } from "@/utils/links";
 
@@ -35,7 +36,9 @@ const SYSTEMS = [trust.windows, trust.macos];
           </ol>
         </div>
       </div>
-      <a class="download-section__guide" :href="guideUrl(locale)">{{ trust.guide }}</a>
+      <p class="download-section__guide">
+        <text-link :href="guideUrl(locale)">{{ trust.guide }}</text-link>
+      </p>
     </div>
   </section>
 </template>
@@ -96,9 +99,7 @@ const SYSTEMS = [trust.windows, trust.macos];
 }
 
 .download-section__guide {
-  display: inline-block;
   margin-top: 28px;
-  text-underline-offset: 4px;
 }
 
 @media (max-width: variables.$narrow) {

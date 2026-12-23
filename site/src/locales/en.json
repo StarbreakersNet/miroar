@@ -107,7 +107,10 @@
       "value": "4K",
       "text": "up to 3840 × 2160, at the resolution of the host's screen, 32:9 included"
     },
-    { "value": "165 fps", "text": "at most, if the host's screen and the client's can keep up" },
+    {
+      "value": "165 fps",
+      "text": "at most, if the host's screen and the client's can keep up"
+    },
     {
       "value": "10 bits",
       "text": "for smooth gradients, and HDR when the host's screen is in HDR"
@@ -116,7 +119,10 @@
       "value": "80 times",
       "text": "lighter than the raw picture in 4K at 165 fps, to fit in 500 Mbit/s"
     },
-    { "value": "48 kHz", "text": "the host's sound, in stereo, uncompressed" },
+    {
+      "value": "48 kHz",
+      "text": "the host's sound, in stereo, uncompressed"
+    },
     {
       "value": "Encrypted",
       "text": "the picture, the sound and everything else between the two computers"
@@ -132,11 +138,11 @@
     "alt": "A pointer goes from one screen to the other"
   },
   "story": {
-    "title": "It started with one large screen and two computers",
+    "title": "It started with a screen cut in half",
     "paragraphs": [
-      "I have a Mac, a gaming PC and a large screen. I wanted the Mac at the top and the PC on the bottom half, as if it were plugged in there: sharp text, the right colors, and nothing around the picture.",
-      "Baskul already took my keyboard and my mouse from one to the other, and the picture came through Sunshine and Moonlight. But I had no need to drive the PC through it. I only wanted to see it, as faithful as possible, and sitting right in its place.",
-      "So Miroar was first made for that very desk. Its name is a mirror, \"miroir\" in French, spelled our way, like Baskul. And if your desk looks like mine, it is yours too."
+      "My Mac is my main computer, but I play a lot, and I play on a PC. Both share the same screen. So I had to switch the source every time, or cut the screen in half. And whenever the PC was on but idle, its half was lost to the Mac.",
+      "I wanted the PC to become just another window on the Mac. A window you put where you like and put away when you are done, as with a remote desktop, but sharp enough and fast enough to play.",
+      "I tried what was out there, and never quite got the picture of a PC plugged straight into the screen. So I started Miroar. Its name is a mirror, \"miroir\" in French, spelled our way, like Baskul."
     ],
     "author": "TheRedfoox, who started Miroar"
   },

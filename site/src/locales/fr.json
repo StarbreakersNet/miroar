@@ -107,7 +107,10 @@
       "value": "4K",
       "text": "jusqu'à 3840 × 2160, à la définition de l'écran de l'hôte, 32:9 compris"
     },
-    { "value": "165 i/s", "text": "au plus, si l'écran de l'hôte et celui du client suivent" },
+    {
+      "value": "165 i/s",
+      "text": "au plus, si l'écran de l'hôte et celui du client suivent"
+    },
     {
       "value": "10 bits",
       "text": "pour des dégradés doux, et le HDR quand l'écran de l'hôte est en HDR"
@@ -116,7 +119,10 @@
       "value": "80 fois",
       "text": "plus léger que l'image brute en 4K à 165 i/s, pour tenir dans 500 Mbit/s"
     },
-    { "value": "48 kHz", "text": "le son de l'hôte, en stéréo, sans compression" },
+    {
+      "value": "48 kHz",
+      "text": "le son de l'hôte, en stéréo, sans compression"
+    },
     {
       "value": "Chiffré",
       "text": "l'image, le son et tous les échanges entre les deux ordinateurs"
@@ -132,11 +138,11 @@
     "alt": "Un curseur passe d'un écran à l'autre"
   },
   "story": {
-    "title": "Au départ, un grand écran et deux ordinateurs",
+    "title": "Au départ, un écran coupé en deux",
     "paragraphs": [
-      "J'ai un Mac, un PC de jeu et un grand écran. Je voulais le Mac en haut et le PC sur la moitié du bas, comme s'il y était branché : un texte net, les bonnes couleurs, et rien autour de l'image.",
-      "Baskul faisait déjà passer mon clavier et ma souris de l'un à l'autre, et l'image arrivait par Sunshine et Moonlight. Mais je n'avais pas besoin de piloter le PC à travers elle. Je voulais juste la voir, aussi fidèle que possible, et posée à sa place.",
-      "Miroar a donc d'abord été fait pour ce bureau-là. Son nom est un miroir, écrit à notre façon, comme Baskul. Et si votre bureau ressemble au mien, il est à vous aussi."
+      "Mon Mac est mon ordinateur principal, mais je joue souvent, et je joue sur un PC. Les deux partagent le même écran. Il fallait donc changer de source à chaque fois, ou couper l'écran en deux. Et quand le PC restait allumé sans servir, sa moitié était perdue pour le Mac.",
+      "J'ai voulu que le PC devienne une simple fenêtre du Mac. Une fenêtre qu'on pose où on veut et qu'on range quand on n'en a plus besoin, comme avec un bureau à distance, mais assez nette et assez rapide pour jouer.",
+      "J'ai essayé ce qui existait, sans jamais retrouver tout à fait l'image du PC branché en direct. Alors j'ai lancé Miroar. Son nom est un miroir, écrit à notre façon, comme Baskul."
     ],
     "author": "TheRedfoox, à l'origine de Miroar"
   },

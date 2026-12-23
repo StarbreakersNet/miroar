@@ -9,15 +9,15 @@ const { text } = useSite();
     <div class="project-story__content">
       <svg class="project-story__desk" viewBox="0 0 560 420" aria-hidden="true">
         <rect class="project-story__ink" x="90" y="10" width="380" height="238" rx="14" />
-        <rect class="project-story__client" x="102" y="22" width="356" height="104" rx="5" />
-        <rect class="project-story__paper" x="122" y="38" width="138" height="72" rx="6" />
-        <rect class="project-story__paper" x="276" y="38" width="162" height="72" rx="6" />
+        <rect class="project-story__client" x="102" y="22" width="356" height="214" rx="5" />
+        <rect class="project-story__paper" x="120" y="38" width="150" height="116" rx="6" />
+        <rect class="project-story__paper" x="286" y="38" width="154" height="72" rx="6" />
         <path
           class="project-story__line project-story__line--magenta"
-          d="M138 58h56M138 76h100M138 94h74M292 58h40M292 76h124M292 94h92" />
-        <rect class="project-story__host" x="102" y="130" width="356" height="106" rx="5" />
-        <path class="project-story__sun" d="M228 218a52 52 0 0 1 104 0z" />
-        <path class="project-story__line project-story__line--bright" d="M122 220h316" />
+          d="M136 58h56M136 76h108M136 94h84M302 58h40M302 76h116M302 94h84" />
+        <rect class="project-story__host" x="176" y="118" width="246" height="100" rx="8" />
+        <path class="project-story__sun" d="M253 200a46 46 0 0 1 92 0z" />
+        <path class="project-story__line project-story__line--bright" d="M196 202h206" />
         <path class="project-story__line" d="M280 248v36M216 286h128" />
         <rect class="project-story__paper" x="392" y="266" width="62" height="20" rx="6" />
         <path class="project-story__line" d="M20 290h520M52 290v116M508 290v116" />
@@ -26,7 +26,7 @@ const { text } = useSite();
         <path class="project-story__line project-story__line--magenta" d="M418 388h30" />
         <path
           class="project-story__line project-story__line--link"
-          d="M400 356C300 372 372 262 300 244" />
+          d="M400 356C330 366 350 290 300 226" />
       </svg>
       <div>
         <h2>{{ text.story.title }}</h2>

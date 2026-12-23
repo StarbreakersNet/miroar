@@ -55,8 +55,9 @@ pub fn text(url: &str, user_agent: &str) -> Result<String, Error> {
     Err(Error::new(kind, error))
 }
 
-/// Writes `url` to `path`; `progress` regularly receives the number of bytes received.
-pub fn file(url: &str, path: &Path, user_agent: &str, progress: impl Fn(u64)) -> Result<(), Error> {
+/// Writes `url` to `path`; `progress` regularly receives the number of bytes received, and stops the
+/// download by returning `false`.
+pub fn file(url: &str, path: &Path, user_agent: &str, progress: impl Fn(u64) -> bool) -> Result<(), Error> {
     let mut child = curl(user_agent)
         .arg("-o")
         .arg(path)
@@ -74,8 +75,28 @@ pub fn file(url: &str, path: &Path, user_agent: &str, progress: impl Fn(u64)) ->
             let _ = child.kill();
             return Err(Error::new(ErrorKind::DownloadFailed, "download timed out"));
         }
-        progress(std::fs::metadata(path).map_or(0, |m| m.len()));
+        if !progress(std::fs::metadata(path).map_or(0, |m| m.len())) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::new(ErrorKind::DownloadFailed, "download cancelled"));
+        }
         std::thread::sleep(PROGRESS_EVERY);
     };
     if status.success() { Ok(()) } else { Err(Error::new(ErrorKind::DownloadFailed, format!("{url}: {status}"))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cancelled_download_stops_at_once() {
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("https://{}/a.zip", silent.local_addr().unwrap());
+        let path = std::env::temp_dir().join(format!("miroar-cancelled-{}.zip", std::process::id()));
+        let started = Instant::now();
+        let error = file(&url, &path, "Miroar/test", |_| false).unwrap_err();
+        assert_eq!(error, Error::new(ErrorKind::DownloadFailed, "download cancelled"));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 }

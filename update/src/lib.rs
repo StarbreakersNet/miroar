@@ -13,7 +13,7 @@ mod version;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -24,6 +24,8 @@ pub use version::{Channel, Version};
 pub const REPO: &str = "StarbreakersNet/miroar";
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Time to change one's mind after picking a channel, before its version installs by itself.
+const CHANNEL_DELAY: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -104,6 +106,10 @@ pub type Listener = Box<dyn Fn(&Info) + Send + Sync>;
 
 struct Shared {
     state: State,
+    channel: Channel,
+    /// Goes up when the channel changes: a check started before no longer has any effect.
+    round: u64,
+    channel_changed_at: Option<Instant>,
     checked_at: Option<u64>,
     archive: Option<PathBuf>,
     is_busy: bool,
@@ -122,7 +128,15 @@ impl Updater {
         Arc::new(Self {
             program,
             current,
-            shared: Mutex::new(Shared { state: State::Idle, checked_at: None, archive: None, is_busy: false }),
+            shared: Mutex::new(Shared {
+                state: State::Idle,
+                channel: Channel::of(current),
+                round: 0,
+                channel_changed_at: None,
+                checked_at: None,
+                archive: None,
+                is_busy: false,
+            }),
             listener: Mutex::new(None),
         })
     }
@@ -145,6 +159,40 @@ impl Updater {
 
     pub fn state(&self) -> State {
         self.shared().state.clone()
+    }
+
+    pub fn channel(&self) -> Channel {
+        self.shared().channel
+    }
+
+    /// Forgets the update found on the previous channel, even downloaded or still downloading.
+    /// `false`: too late, it is being installed.
+    pub fn set_channel(&self, channel: Channel) -> bool {
+        {
+            let mut shared = self.shared();
+            if shared.channel == channel {
+                return true;
+            }
+            if matches!(shared.state, State::Installing { .. }) {
+                return false;
+            }
+            log::info!("Update channel changed from {:?} to {channel:?}", shared.channel);
+            shared.channel = channel;
+            shared.round += 1;
+            shared.channel_changed_at = Some(Instant::now());
+            shared.state = State::Idle;
+            shared.archive = None;
+            shared.is_busy = false;
+        }
+        self.notify();
+        true
+    }
+
+    /// An update is ready and may install without anyone asking.
+    pub fn can_auto_install(&self) -> bool {
+        let shared = self.shared();
+        matches!(shared.state, State::Ready { .. })
+            && shared.channel_changed_at.is_none_or(|changed_at| changed_at.elapsed() >= CHANNEL_DELAY)
     }
 
     /// Shortly after startup, then every six hours.
@@ -204,13 +252,24 @@ impl Updater {
         self.notify();
     }
 
-    fn finish(&self, state: State) {
+    /// Applies `change` unless the channel changed since `round`; `false`: the check must stop.
+    fn advance(&self, round: u64, change: impl FnOnce(&mut Shared)) -> bool {
         {
             let mut shared = self.shared();
-            shared.state = state;
-            shared.is_busy = false;
+            if shared.round != round {
+                return false;
+            }
+            change(&mut shared);
         }
         self.notify();
+        true
+    }
+
+    fn finish(&self, round: u64, state: State) {
+        self.advance(round, |shared| {
+            shared.state = state;
+            shared.is_busy = false;
+        });
     }
 
     fn notify(&self) {
@@ -220,30 +279,32 @@ impl Updater {
         }
     }
 
-    /// Already running, or already ready: nothing to redo.
-    fn begin_check(&self) -> bool {
+    /// The round and channel of the check; `None`: already running, or already ready.
+    fn begin_check(&self) -> Option<(u64, Channel)> {
         let mut shared = self.shared();
         if shared.is_busy || matches!(shared.state, State::Ready { .. } | State::Installing { .. }) {
-            return false;
+            return None;
         }
         shared.is_busy = true;
         shared.state = State::Checking;
-        true
+        Some((shared.round, shared.channel))
     }
 
     fn check(&self) {
-        if !self.begin_check() {
+        let Some((round, channel)) = self.begin_check() else {
+            return;
+        };
+        self.notify();
+        let found = self.find_release(channel);
+        if !self.advance(round, |shared| shared.checked_at = Some(now_ms())) {
             return;
         }
-        self.notify();
-        let found = self.find_release();
-        self.shared().checked_at = Some(now_ms());
         match found {
-            Ok(Some(release)) => self.fetch_release(release),
-            Ok(None) => self.finish(State::UpToDate),
+            Ok(Some(release)) => self.fetch_release(round, release),
+            Ok(None) => self.finish(round, State::UpToDate),
             Err(error) => {
                 log::warn!("Update check failed: {error}");
-                self.finish(State::Failed { error });
+                self.finish(round, State::Failed { error });
             }
         }
     }
@@ -252,13 +313,13 @@ impl Updater {
         format!("Miroar/{}", self.current)
     }
 
-    fn find_release(&self) -> Result<Option<release::Release>, Error> {
+    fn find_release(&self, channel: Channel) -> Result<Option<release::Release>, Error> {
         let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
         let json = fetch::text(&url, &self.user_agent())?;
-        release::parse(&json, self.current, Channel::of(self.current), self.program.asset())
+        release::parse(&json, self.current, channel, self.program.asset())
     }
 
-    fn fetch_release(&self, release: release::Release) {
+    fn fetch_release(&self, round: u64, release: release::Release) {
         log::info!("New version available: {:?}", release.version);
         let available = State::Available {
             version: release.version.clone(),
@@ -266,23 +327,31 @@ impl Updater {
             url: release.url.clone(),
         };
         let Some(archive) = release.archive.clone().filter(|_| self.can_install()) else {
-            return self.finish(available);
+            return self.finish(round, available);
         };
-        match self.download(&release, &archive) {
+        match self.download(round, &release, &archive) {
             Ok(path) => {
                 log::info!("Version {:?} downloaded and verified, ready to install", release.version);
-                self.shared().archive = Some(path);
-                self.finish(State::Ready { version: release.version, notes: release.notes, url: release.url });
+                self.set_ready(round, path, release);
             }
             Err(error) => {
                 log::warn!("Update download failed: {error}");
-                self.finish(available);
+                self.finish(round, available);
             }
         }
     }
 
-    fn download(&self, release: &release::Release, archive: &release::GhAsset) -> Result<PathBuf, Error> {
-        let dir = self.work_dir();
+    fn set_ready(&self, round: u64, archive: PathBuf, release: release::Release) {
+        self.advance(round, |shared| {
+            shared.archive = Some(archive);
+            shared.state = State::Ready { version: release.version, notes: release.notes, url: release.url };
+            shared.is_busy = false;
+        });
+    }
+
+    fn download(&self, round: u64, release: &release::Release, archive: &release::GhAsset) -> Result<PathBuf, Error> {
+        // One folder per round: a cancelled download may still hold its file for a moment
+        let dir = self.work_dir().join(round.to_string());
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(|error| Error::new(ErrorKind::DownloadFailed, error))?;
         let expected = self.expected_checksum(release, &archive.name)?;
@@ -290,7 +359,7 @@ impl Updater {
         let progress = |done| {
             let total = archive.size;
             let (version, notes) = (release.version.clone(), release.notes.clone());
-            self.set_state(State::Downloading { version, notes, done, total });
+            self.advance(round, |shared| shared.state = State::Downloading { version, notes, done, total })
         };
         fetch::file(release_url(archive)?, &path, &self.user_agent(), progress)?;
         verify(&path, archive.size, &expected)?;
@@ -381,6 +450,69 @@ mod tests {
         let updater = Updater::new(Program::Manual, "0.1.0");
         assert_eq!(updater.install().unwrap_err().kind, ErrorKind::NothingToInstall);
         assert_eq!(updater.state(), State::Idle);
+    }
+
+    fn beta() -> release::Release {
+        release::Release {
+            version: "0.12.0-beta.1".into(),
+            notes: String::new(),
+            url: String::new(),
+            archive: None,
+            sums: None,
+        }
+    }
+
+    #[test]
+    fn a_ready_beta_is_forgotten_back_on_stable() {
+        let updater = Updater::new(Program::Manual, "0.11.0");
+        assert!(updater.set_channel(Channel::Beta));
+        let (round, channel) = updater.begin_check().unwrap();
+        assert_eq!(channel, Channel::Beta);
+        updater.set_ready(round, "beta.zip".into(), beta());
+        assert!(matches!(updater.state(), State::Ready { .. }));
+        assert!(updater.set_channel(Channel::Stable));
+        assert_eq!(updater.state(), State::Idle);
+        assert_eq!(updater.install().unwrap_err().kind, ErrorKind::NothingToInstall);
+    }
+
+    #[test]
+    fn a_beta_still_downloading_stops_back_on_stable() {
+        let updater = Updater::new(Program::Manual, "0.11.0");
+        updater.set_channel(Channel::Beta);
+        let (round, _) = updater.begin_check().unwrap();
+        assert!(updater.advance(round, |_| ()));
+        updater.set_channel(Channel::Stable);
+        assert!(!updater.advance(round, |_| ()));
+        let next = updater.begin_check().unwrap();
+        assert_eq!(next.1, Channel::Stable);
+        updater.set_ready(round, "beta.zip".into(), beta());
+        updater.finish(round, State::UpToDate);
+        assert_eq!(updater.state(), State::Checking);
+        assert_eq!(updater.install().unwrap_err().kind, ErrorKind::NothingToInstall);
+    }
+
+    #[test]
+    fn a_new_channel_does_not_install_by_itself_at_once() {
+        let updater = Updater::new(Program::Manual, "0.11.0");
+        let (round, _) = updater.begin_check().unwrap();
+        updater.set_ready(round, "stable.zip".into(), beta());
+        assert!(updater.can_auto_install());
+        updater.set_channel(Channel::Beta);
+        let (round, _) = updater.begin_check().unwrap();
+        updater.set_ready(round, "beta.zip".into(), beta());
+        assert!(!updater.can_auto_install());
+        updater.shared().channel_changed_at = Instant::now().checked_sub(CHANNEL_DELAY);
+        assert!(updater.can_auto_install());
+    }
+
+    #[test]
+    fn the_channel_no_longer_changes_during_an_install() {
+        let updater = Updater::new(Program::Manual, "0.11.0");
+        let (round, _) = updater.begin_check().unwrap();
+        updater.set_ready(round, "next.zip".into(), beta());
+        updater.take_ready().unwrap();
+        assert!(!updater.set_channel(Channel::Beta));
+        assert_eq!(updater.channel(), Channel::Stable);
     }
 
     #[test]

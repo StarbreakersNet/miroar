@@ -1,52 +1,61 @@
 name: release
 
-# Publishes a Release with the Windows app (host) and the macOS app (client):
-# - when a tag is pushed (for example `0.2.0`);
-# - or by hand (Actions tab → release → Run workflow): the tag is then the
-#   version from Cargo.toml, created on the chosen commit.
+# Publishes a Release with the Windows app (host) and the macOS app (client), by hand only
+# (Actions tab → release → Run workflow): the number comes from the tags, the channel and the
+# type, the notes from CHANGELOG.md (scripts/release.mjs, README > Releases).
 on:
-  push:
-    tags: ["*"]
   workflow_dispatch:
+    inputs:
+      channel:
+        description: "Channel: beta from main, stable from main or fix/…, alpha from another branch"
+        type: choice
+        options: [beta, stable, alpha]
+        default: beta
+      type:
+        description: Type of the changes since the latest stable
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      dry_run:
+        description: "Dry run: shows the number, the notes and what was merged, publishes nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 jobs:
-  # The release notes are the CHANGELOG.md section of the version: without it,
-  # nothing is built (see README > Releases)
-  notes:
-    name: Release notes
+  plan:
+    name: Number and notes
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.notes.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - id: notes
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            tag="$GITHUB_REF_NAME"
-          else
-            tag=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-          fi
-          awk -v heading="## [$tag]" '
-            index($0, heading) == 1 { found = 1; next }
-            found && /^## / { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "::error::no \"## [$tag]\" section in CHANGELOG.md: rename \"## [Unreleased]\" to this version first"
-            exit 1
-          fi
-          cat release-notes.md
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: lts/*
+      - id: plan
+        run: node scripts/release.mjs plan "$RUNNER_TEMP/release-plan"
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          TYPE: ${{ inputs.type }}
+          BRANCH: ${{ github.ref_name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: release-notes
-          path: release-notes.md
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan
 
   checks:
-    needs: notes
+    needs: plan
+    if: ${{ !inputs.dry_run }}
     uses: ./.github/workflows/checks.yml
     permissions:
       contents: read
@@ -58,36 +67,81 @@ jobs:
     with:
       platforms: all
       release_profile: true
+      has_release_plan: true
     # Signing certificate
     secrets: inherit
 
-  release:
+  publish:
     name: Release
-    needs: [notes, build]
+    needs: [plan, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CHANNEL: ${{ inputs.channel }}
+      BRANCH: ${{ github.ref_name }}
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: lts/*
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          path: artifacts
-      - run: |
-          files=(
-            artifacts/Miroar-Windows/Miroar-Windows.zip
-            artifacts/Miroar-macOS/Miroar-macOS.zip
-          )
-          (cd artifacts && sha256sum */Miroar-* | sed 's#  [^/]*/#  #') > artifacts/SHA256SUMS
-          files+=(artifacts/SHA256SUMS)
-          notes=artifacts/release-notes/release-notes.md
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" "${files[@]}" --clobber
-            gh release edit "$tag" --notes-file "$notes"
+          path: ${{ runner.temp }}/artifacts
+      - name: Checksums
+        working-directory: ${{ runner.temp }}/artifacts
+        run: |
+          sha256sum */Miroar-*.zip | sed 's#  [^/]*/#  #' | tee SHA256SUMS
+      # Dated from the plan: when this job is run again, the commit is the same one and the push is accepted
+      - name: Version commit
+        if: inputs.channel == 'stable'
+        run: |
+          plan="$RUNNER_TEMP/artifacts/release-plan"
+          node scripts/release.mjs apply "$plan"
+          GIT_AUTHOR_DATE=$(jq -r .date "$plan/plan.json")
+          GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
+          export GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(release): version $VERSION" -- Cargo.toml Cargo.lock CHANGELOG.md
+          if [ "$BRANCH" = main ]; then
+            head="chore/release-$VERSION"
+            git push --force origin "HEAD:refs/heads/$head"
           else
-            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" \
-              --title "v$tag" --notes-file "$notes"
+            head="$BRANCH"
+            git push origin "HEAD:refs/heads/$head"
           fi
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          tag: ${{ needs.notes.outputs.tag }}
+          echo "VERSION_BRANCH=$head" >> "$GITHUB_ENV"
+      - name: Release
+        run: |
+          options=()
+          if [ "$CHANNEL" != stable ]; then
+            options+=(--prerelease)
+          fi
+          cd "$RUNNER_TEMP/artifacts"
+          gh release create "$VERSION" \
+            Miroar-Windows/Miroar-Windows.zip Miroar-macOS/Miroar-macOS.zip SHA256SUMS \
+            --target "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" \
+            --title "v$VERSION" --notes-file release-plan/notes.md "${options[@]}"
+      # The version is already published here: a failure only leaves the PR to open by hand
+      - name: Version PR
+        if: inputs.channel == 'stable'
+        run: |
+          gh label create release --color 0E8A16 --description "Published version, to merge" 2> /dev/null || true
+          pr=$(gh pr list --head "$VERSION_BRANCH" --base main --state open --json number --jq '.[0].number // empty') || pr=
+          if [ -z "$pr" ]; then
+            body="Numéro et changelog daté de la [$VERSION]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION), déjà publiée. La prochaine release attend que cette PR soit mergée."
+            pr=$(gh pr create --head "$VERSION_BRANCH" --base main --title "chore(release): version $VERSION" --body "$body") || pr=
+            pr="${pr##*/}"
+          fi
+          if [ -z "$pr" ]; then
+            link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$VERSION_BRANCH?expand=1"
+            echo "::warning::$VERSION is published, but its PR could not be opened (Settings > Actions > General > Allow GitHub Actions to create and approve pull requests). Open it with the \"release\" label: $link"
+          elif ! gh api "repos/$GH_REPO/issues/$pr/labels" -f "labels[]=release" --silent; then
+            echo "::warning::could not add the \"release\" label to PR $pr"
+          fi

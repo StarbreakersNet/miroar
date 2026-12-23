@@ -784,7 +784,6 @@ impl MediaReceiver {
             stats.presented_fps = Some(counts.presented as f64 / seconds);
             stats.decode_ms = counts.decode_ms;
             stats.display_ms = counts.display_ms;
-            stats.is_display_uncertain = counts.is_display_uncertain;
             stats.unevenness_ms = counts.unevenness_ms;
             stats.total_latency_ms = counts.total_latency_ms;
             stats.display_hz = counts.display_hz;

@@ -12,6 +12,10 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 - Les notes de la version installée sont celles de sa page GitHub, gardées pour être lues hors ligne : une correction faite sur cette page apparaît aussi dans l'app
 
+### Retiré
+
+- "Affichage des images (expérimental)", dans le menu "…" de la fenêtre du flux : les images sont de nouveau toujours synchronisées avec l'écran. Partir au plus tôt ne faisait rien gagner en jeu, et des images ne s'affichaient jamais
+
 ## [0.11.0] - 2026-12-23
 
 ### Nouveautés

@@ -28,7 +28,7 @@ use objc2_foundation::{NSEdgeInsets, NSInteger, NSObject, NSPoint, NSRect, NSStr
 use objc2_quartz_core::CATransaction;
 
 use crate::placement;
-use crate::platform::{MenuTexts, PresentTiming, WindowMode, WindowOptions};
+use crate::platform::{MenuTexts, WindowMode, WindowOptions};
 use crate::stats::Quality;
 
 const BAR_HEIGHT: CGFloat = 44.0;
@@ -83,11 +83,10 @@ pub enum MenuCommand {
     ToggleAutoCrop,
     ToggleDesktop,
     OpenSettings,
-    Timing(PresentTiming),
 }
 
 impl MenuCommand {
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 20] = [
         Self::Close,
         Self::Minimize,
         Self::ToggleFullscreen,
@@ -108,9 +107,6 @@ impl MenuCommand {
         Self::ToggleAutoCrop,
         Self::ToggleDesktop,
         Self::OpenSettings,
-        Self::Timing(PresentTiming::Synced),
-        Self::Timing(PresentTiming::Immediate),
-        Self::Timing(PresentTiming::WithWindow),
     ];
 
     fn tag(self) -> NSInteger {
@@ -684,9 +680,6 @@ impl Menu {
         let detailed = &texts.detailed_stats;
         let is_detailed = options.show_stats && options.show_detailed_stats;
         menu.addItem(&self.item(detailed, "list.bullet.rectangle", MenuCommand::ToggleDetailedStats, is_detailed));
-        if options.mode != WindowMode::Fullscreen {
-            self.add_timings(&menu, &texts, options.present_timing);
-        }
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         let settings = self.item(&texts.settings, "gearshape", MenuCommand::OpenSettings, false);
         settings.setKeyEquivalent(&NSString::from_str(SETTINGS_KEY));
@@ -695,21 +688,6 @@ impl Menu {
         set_toggled(&self.more, true);
         menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(0.0, below), Some(&self.more));
         set_toggled(&self.more, false);
-    }
-
-    fn add_timings(&self, menu: &NSMenu, texts: &MenuTexts, current: PresentTiming) {
-        let mtm = self.zone.mtm();
-        menu.addItem(&NSMenuItem::separatorItem(mtm));
-        let title = NSString::from_str(&texts.present_timing);
-        menu.addItem(&NSMenuItem::sectionHeaderWithTitle(&title, mtm));
-        let timings = [
-            (PresentTiming::Synced, "display", &texts.present_synced),
-            (PresentTiming::Immediate, "bolt", &texts.present_immediate),
-            (PresentTiming::WithWindow, "bolt.square", &texts.present_with_window),
-        ];
-        for (timing, symbol, title) in timings {
-            menu.addItem(&self.item(title, symbol, MenuCommand::Timing(timing), current == timing));
-        }
     }
 
     fn item(&self, title: &str, symbol: &str, command: MenuCommand, is_checked: bool) -> Retained<NSMenuItem> {

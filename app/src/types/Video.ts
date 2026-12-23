@@ -34,9 +34,6 @@ export type WindowPlacement = "center" | "topHalf" | "bottomHalf" | "remembered"
 
 export type Scaling = "fit" | "fill" | "stretch" | "integer" | "native";
 
-/** When the window's frames leave for the screen, outside fullscreen */
-export type PresentTiming = "synced" | "immediate" | "withWindow";
-
 /** How the host cuts its windows out while its desktop is hidden; times in microseconds */
 export interface DesktopTuning {
   edgeTrim: number;
@@ -61,8 +58,6 @@ export interface WindowOptions {
   hasAutoCrop: boolean;
   hidesDesktop: boolean;
   desktopTuning: DesktopTuning;
-  /** Only chosen in the stream window's menu */
-  presentTiming: PresentTiming;
   hasOutline: boolean;
   /** How long the connection progress stays once all its steps are done */
   readyPauseMs: number;

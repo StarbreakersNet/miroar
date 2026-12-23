@@ -727,10 +727,6 @@ impl Controls {
                 options.hides_desktop = !options.hides_desktop;
                 self.change(options, true);
             }
-            MenuCommand::Timing(timing) => {
-                options.present_timing = timing;
-                self.change(options, true);
-            }
             MenuCommand::ResetPosition => self.reset_position(),
             MenuCommand::OpenSettings => (self.on_action)(ViewAction::OpenSettings),
             MenuCommand::Reconnect => (self.on_action)(ViewAction::Reconnect),
@@ -802,7 +798,6 @@ impl Controls {
     fn change(&self, options: WindowOptions, is_final: bool) {
         self.options.set(options);
         audio::set_gain(options.gain());
-        self.stage.follow_timing();
         self.follow_desktop();
         self.stats.show_options(&options);
         if is_final {

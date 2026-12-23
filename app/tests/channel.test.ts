@@ -8,6 +8,7 @@ function client(channel: UpdateChannel, current: string, ready?: string): Update
     channel,
     checkedAt: null,
     canInstall: true,
+    currentNotes: null,
     goBackVersion: null,
     releasesUrl: "",
   };

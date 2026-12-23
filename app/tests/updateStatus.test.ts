@@ -14,6 +14,7 @@ function info(state: UpdateState): UpdateInfo {
     current: "0.1.0",
     checkedAt: null,
     canInstall: true,
+    currentNotes: null,
     channel: "stable",
     goBackVersion: null,
     releasesUrl: "",

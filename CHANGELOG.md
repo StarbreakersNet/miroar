@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The client's logs follow the latency of the stream: a line a minute gives the time of each step, from the host's screen to the client's, on average and in the worst second
+
+### Changed
+
+- The release notes of the installed version are those of its GitHub page, kept for offline reading: a correction made there shows in the app too
+
+### Removed
+
+- "Showing frames (experimental)", in the stream window's "…" menu: frames are always synced with the display again. Leaving early gained nothing in games, and some frames never showed
+
+### Fixed
+
+- On macOS 26, hovering the red, yellow and green buttons of the stream's bar shows their three symbols at once
+
+## [0.11.0] - 2026-12-23
+
+### Added
+
 - Update channel, in the general settings of the client and the host: stable, beta (new features early) or alpha (experiments)
 - "Go back to … now", after leaving the beta or alpha channel: the latest version of the chosen channel is installed at once, settings and pairings kept
 - "Update the host" and "Update both" also move the host to the client's channel when the client has a version the host cannot get otherwise

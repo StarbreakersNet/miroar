@@ -53,6 +53,8 @@ export type UpdateInfo = UpdateState & {
   current: string;
   checkedAt: number | null;
   canInstall: boolean;
+  /** As published, null before a first check or for an unpublished version. */
+  currentNotes: string | null;
   channel: UpdateChannel;
   /** The channel's latest version, older than the installed one. */
   goBackVersion: string | null;

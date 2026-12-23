@@ -33,6 +33,7 @@ use serde::Serialize;
 
 use crate::capabilities;
 use crate::clock::ClockSync;
+use crate::latency_report::LatencyReport;
 use crate::network::{self, Binding};
 use crate::platform::{self, AudioOutput, ConnectStep, FrameTimes, OutputError, Platform, StreamView, VideoOutput};
 use crate::receive_drops::{self, ReceiveDrops};
@@ -396,6 +397,7 @@ impl Session {
             last_keyframe_request: None,
             recovery: FrameRecovery::new(can_invalidate_frames),
             loss_report: LossReport::new(Instant::now()),
+            latency_report: LatencyReport::new(Instant::now()),
             audio_gaps: AudioGaps::default(),
             transfer: TransferClock::default(),
             last_publish: Instant::now(),
@@ -622,6 +624,7 @@ struct MediaReceiver {
     last_keyframe_request: Option<Instant>,
     recovery: FrameRecovery,
     loss_report: LossReport,
+    latency_report: LatencyReport,
     audio_gaps: AudioGaps,
     transfer: TransferClock,
     last_publish: Instant,
@@ -630,6 +633,11 @@ struct MediaReceiver {
 impl MediaReceiver {
     fn run(mut self) {
         platform::raise_thread_priority();
+        self.receive();
+        self.latency_report.finish();
+    }
+
+    fn receive(&mut self) {
         let mut buffer = [0u8; UDP_BUFFER];
         let mut window = StatsWindow::new(Instant::now());
         while !self.shared.is_stopped() {
@@ -776,7 +784,6 @@ impl MediaReceiver {
             stats.presented_fps = Some(counts.presented as f64 / seconds);
             stats.decode_ms = counts.decode_ms;
             stats.display_ms = counts.display_ms;
-            stats.is_display_uncertain = counts.is_display_uncertain;
             stats.unevenness_ms = counts.unevenness_ms;
             stats.total_latency_ms = counts.total_latency_ms;
             stats.display_hz = counts.display_hz;
@@ -786,6 +793,7 @@ impl MediaReceiver {
         stats.host = *self.shared.host_stats.lock().unwrap_or_else(|e| e.into_inner());
         stats.audio = self.audio_stats();
         self.loss_report.update(now, self.assembler.shards_recovered(), self.audio_packets_lost);
+        self.latency_report.add(now, &stats);
         self.video.show_stats(&stats);
         (self.shared.on_event)(SessionEvent::Stats { stats: Box::new(stats) });
     }

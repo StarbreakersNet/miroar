@@ -6,6 +6,24 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ### Nouveautés
 
+- Les journaux du client suivent la latence du flux : une ligne par minute donne le temps de chaque étape, de l'écran de l'hôte à celui du client, en moyenne et pour la pire seconde
+
+### Changements
+
+- Les notes de la version installée sont celles de sa page GitHub, gardées pour être lues hors ligne : une correction faite sur cette page apparaît aussi dans l'app
+
+### Retiré
+
+- "Affichage des images (expérimental)", dans le menu "…" de la fenêtre du flux : les images sont de nouveau toujours synchronisées avec l'écran. Partir au plus tôt ne faisait rien gagner en jeu, et des images ne s'affichaient jamais
+
+### Corrections
+
+- Sous macOS 26, survoler les boutons rouge, jaune et vert de la barre du flux affiche leurs trois symboles à la fois
+
+## [0.11.0] - 2026-12-23
+
+### Nouveautés
+
 - Canal de mise à jour, dans les réglages généraux du client et de l'hôte : stable, beta (les nouveautés en avance) ou alpha (des essais)
 - "Revenir à la … maintenant", après avoir quitté le canal beta ou alpha : la dernière version du canal choisi s'installe tout de suite, réglages et appairages gardés
 - "Mettre à jour l'hôte" et "Tout mettre à jour" font aussi passer l'hôte sur le canal du client quand celui-ci a une version que l'hôte ne peut pas recevoir autrement
@@ -19,3 +37,4 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 - Les appairages et les réglages ne sont plus perdus quand leur fichier est illisible, par exemple après un retour à une version plus ancienne : le fichier est gardé à côté au lieu d'être remplacé, et le client garde ses hôtes et ses appairages même si ses réglages sont illisibles
 - L'hôte ignore un réglage qu'il ne connaît pas, au lieu de reprendre ses réglages par défaut
+

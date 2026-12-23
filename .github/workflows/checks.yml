@@ -3,15 +3,20 @@ name: checks
 # Format, lint, tests and types, for the Rust and the front end
 # (docs/conventions/), and the commit messages of a PR (docs/conventions/commits.md).
 #
-# Actions quota: nothing on a push, nothing on a draft PR. The checks start
-# when a PR is ready for review, or by hand (Actions tab → checks → Run
-# workflow). Linux only: the Windows and macOS code is checked there by
-# scripts/xcheck.sh. The Rust and front-end jobs only run if their files changed.
+# They start when a PR is ready for review, never on a draft, or by hand (Actions tab → checks →
+# Run workflow). main.yml runs them after each merge, release.yml before building a version. Linux
+# only: the Windows and macOS code is checked there by scripts/xcheck.sh. On a PR and after a merge,
+# the Rust, scripts and front-end jobs only run if their files changed.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      # Only checks the files changed since this commit, everything by default
+      since:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -31,15 +36,16 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     outputs:
-      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
-      scripts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.scripts == 'true' }}
-      front: ${{ github.event_name != 'pull_request' || steps.filter.outputs.front == 'true' }}
+      rust: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.rust == 'true' }}
+      scripts: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.scripts == 'true' }}
+      front: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.front == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || inputs.since != ''
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         with:
+          base: ${{ inputs.since }}
           filters: |
             rust:
               - "**/*.rs"
@@ -58,8 +64,9 @@ jobs:
               - Cargo.lock
               - .github/workflows/checks.yml
             front:
-              - "app/**"
-              - "!app/src-tauri/**"
+              # A "!app/src-tauri/**" line would match every file outside that folder
+              - "app/*"
+              - "app/!(src-tauri)/**"
               - "locales/**"
               - .github/workflows/checks.yml
 

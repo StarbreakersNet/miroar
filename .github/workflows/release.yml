@@ -1,8 +1,9 @@
 name: release
 
-# Publishes a Release with the Windows app (host) and the macOS app (client), by hand only
-# (Actions tab → release → Run workflow): the number comes from the tags, the channel and the
-# type, the notes from the two changelogs (scripts/release.mjs, README > Releases).
+# Run by hand (Actions tab → release → Run workflow): checks and builds the Windows app (host) and
+# the macOS app (client), then publishes a beta or an alpha at once, but only opens the version PR
+# of a stable, which main.yml publishes when it is merged. The number comes from the tags, the
+# channel and the type, the notes from the two changelogs (scripts/release.mjs, README > Releases).
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -34,6 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
+      # publish, prepare (the version PR), or nothing for a dry run
+      action: ${{ steps.plan.outputs.action }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -47,7 +50,9 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           TYPE: ${{ inputs.type }}
           BRANCH: ${{ github.ref_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-plan
@@ -55,7 +60,7 @@ jobs:
 
   checks:
     needs: plan
-    if: ${{ !inputs.dry_run }}
+    if: needs.plan.outputs.action != ''
     uses: ./.github/workflows/checks.yml
     permissions:
       contents: read
@@ -72,19 +77,32 @@ jobs:
     secrets: inherit
 
   publish:
-    name: Release
     needs: [plan, build]
+    if: needs.plan.outputs.action == 'publish'
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      commit: ${{ github.sha }}
+    permissions:
+      actions: read
+      contents: write
+
+  version-pr:
+    name: Version PR
+    needs: [plan, build]
+    if: needs.plan.outputs.action == 'prepare'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       issues: write
       pull-requests: write
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      CHANNEL: ${{ inputs.channel }}
       BRANCH: ${{ github.ref_name }}
       VERSION: ${{ needs.plan.outputs.version }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -92,56 +110,71 @@ jobs:
           node-version: lts/*
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          path: ${{ runner.temp }}/artifacts
-      - name: Checksums
-        working-directory: ${{ runner.temp }}/artifacts
-        run: |
-          sha256sum */Miroar-*.zip | sed 's#  [^/]*/#  #' | tee SHA256SUMS
-      # Dated from the plan: when this job is run again, the commit is the same one and the push is accepted
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: Miroar-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/built
+      # Empty when a version that failed to build is prepared again without any change
       - name: Version commit
-        if: inputs.channel == 'stable'
         run: |
-          plan="$RUNNER_TEMP/artifacts/release-plan"
-          node scripts/release.mjs apply "$plan"
-          GIT_AUTHOR_DATE=$(jq -r .date "$plan/plan.json")
-          GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
-          export GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+          node scripts/release.mjs apply "$RUNNER_TEMP/release-plan"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(release): version $VERSION" -- Cargo.toml Cargo.lock CHANGELOG.md CHANGELOG.fr.md
+          git commit --allow-empty -m "chore(release): version $VERSION" -- Cargo.toml Cargo.lock CHANGELOG.md CHANGELOG.fr.md
+          head="$BRANCH"
           if [ "$BRANCH" = main ]; then
-            head="chore/release-$VERSION"
-            git push --force origin "HEAD:refs/heads/$head"
+            head="chore/release-$VERSION-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          fi
+          git push origin "HEAD:refs/heads/$head"
+          {
+            echo "HEAD_BRANCH=$head"
+            echo "CONTENT=$(node scripts/release.mjs content HEAD)"
+          } >> "$GITHUB_ENV"
+      - name: Checksums
+        working-directory: ${{ runner.temp }}/built
+        run: sha256sum Miroar-Windows.zip Miroar-macOS.zip | tee SHA256SUMS
+      # Named after the content of the version commit: the merge finds it only if nothing but the changelogs changed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-build-${{ env.CONTENT }}
+          path: ${{ runner.temp }}/built
+          if-no-files-found: error
+          overwrite: true
+      - name: Pull request
+        run: |
+          plan="$RUNNER_TEMP/release-plan"
+          title="chore(release): version $VERSION"
+          gh label create release --force --color 0E8A16 --description "Merging this PR publishes the version"
+          pr=$(gh api "repos/$GH_REPO/pulls?state=open&base=main&head=${GH_REPO%%/*}:$HEAD_BRANCH" --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh api "repos/$GH_REPO/pulls/$pr" --jq '.body // ""' > "$plan/current.md"
+            node scripts/release.mjs body "$plan" > "$plan/body.md"
+            gh api -X PATCH "repos/$GH_REPO/pulls/$pr" -F "body=@$plan/body.md" --silent
           else
-            head="$BRANCH"
-            git push origin "HEAD:refs/heads/$head"
+            node scripts/release.mjs body "$plan" > "$plan/body.md"
+            if ! url=$(gh pr create --head "$HEAD_BRANCH" --base main --title "$title" --body-file "$plan/body.md"); then
+              echo "::error::the version PR could not be opened: check Settings > Actions > General > Allow GitHub Actions to create and approve pull requests, then run this job again"
+              exit 1
+            fi
+            pr="${url##*/}"
           fi
-          echo "VERSION_BRANCH=$head" >> "$GITHUB_ENV"
-      - name: Release
+          # Without it, merging the PR publishes nothing
+          gh api "repos/$GH_REPO/issues/$pr/labels" -f "labels[]=release" --silent
+          gh api "repos/$GH_REPO/statuses/$(git rev-parse HEAD)" --silent -f state=success -f context=release \
+            -f description="Checked and built: merging publishes $VERSION" -f target_url="$RUN_URL"
+          echo "PR=$pr" >> "$GITHUB_ENV"
+          echo "Merging [#$pr]($GITHUB_SERVER_URL/$GH_REPO/pull/$pr) publishes $VERSION, closing it publishes nothing." >> "$GITHUB_STEP_SUMMARY"
+      - name: Close the version PR it replaces
+        if: github.ref_name == 'main'
         run: |
-          options=()
-          if [ "$CHANNEL" != stable ]; then
-            options+=(--prerelease)
-          fi
-          cd "$RUNNER_TEMP/artifacts"
-          gh release create "$VERSION" \
-            Miroar-Windows/Miroar-Windows.zip Miroar-macOS/Miroar-macOS.zip SHA256SUMS \
-            --target "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" \
-            --title "v$VERSION" --notes-file release-plan/notes.md "${options[@]}"
-      # The version is already published here: a failure only leaves the PR to open by hand
-      - name: Version PR
-        if: inputs.channel == 'stable'
-        run: |
-          gh label create release --color 0E8A16 --description "Published version, to merge" 2> /dev/null || true
-          pr=$(gh pr list --head "$VERSION_BRANCH" --base main --state open --json number --jq '.[0].number // empty') || pr=
-          if [ -z "$pr" ]; then
-            body="Numéro et changelog daté de la [$VERSION]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION), déjà publiée. La prochaine release attend que cette PR soit mergée."
-            pr=$(gh pr create --head "$VERSION_BRANCH" --base main --title "chore(release): version $VERSION" --body "$body") || pr=
-            pr="${pr##*/}"
-          fi
-          if [ -z "$pr" ]; then
-            link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$VERSION_BRANCH?expand=1"
-            echo "::warning::$VERSION is published, but its PR could not be opened (Settings > Actions > General > Allow GitHub Actions to create and approve pull requests). Open it with the \"release\" label: $link"
-          elif ! gh api "repos/$GH_REPO/issues/$pr/labels" -f "labels[]=release" --silent; then
-            echo "::warning::could not add the \"release\" label to PR $pr"
-          fi
+          gh api "repos/$GH_REPO/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == env.GH_REPO and (.head.ref | startswith("chore/release-"))) | "\(.number) \(.head.ref)"' |
+            while read -r number branch; do
+              if [ "$number" != "$PR" ]; then
+                gh pr close "$number" --comment "Remplacée par #$PR." < /dev/null
+                git push origin --delete "$branch"
+              fi
+            done

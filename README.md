@@ -113,11 +113,21 @@ Run `release` (Actions tab → release → Run workflow) on the branch to publis
 - **type**: `patch`, `minor` or `major`, counted from the latest stable. The largest type of a cycle wins: after `0.11.1-beta.1`, a minor beta is `0.12.0-beta.1`, and what follows stays in `0.12.0`;
 - **dry run**: shows the number, the notes and what was merged since the latest beta, and publishes nothing.
 
-`scripts/release.mjs` computes the number from the tags, refuses what must not be published (nothing under `Unreleased`, the wrong branch, the previous stable's version PR not merged) and writes the notes. `release` then runs `checks`, `build` with full optimizations, and publishes a GitHub Release with the two archives, `SHA256SUMS` and the notes, which the app shows before installing the update: in English, with the French ones folded below. Pushing a tag by hand publishes nothing.
+`scripts/release.mjs` computes the number from the tags, refuses what must not be published (nothing under `Unreleased`, the wrong branch) and writes the notes. `release` then runs `checks` and `build` with full optimizations, and what follows depends on the channel:
 
-- **Beta or alpha**: no commit and no PR, the number is only written during the build. The notes start with what is new since the previous one, found by comparing `Unreleased` with the changelog of its tag, then list everything since the latest stable. To withdraw one, delete its release and keep its tag.
-- **Stable**: a commit with the number and the dated changelog is built and tagged, then brought to `main` by a PR labeled `release`, to merge before the next release. The PR needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"; without it, the run gives the link to open it.
-- **Urgent fix** while `main` holds changes that are not ready: start a `fix/…` branch from the latest stable tag, with the fix and its changelog line, open its PR, then run `release` on this branch (channel `stable`). The version commit joins the PR. When it conflicts with `main` in the changelogs, keep both: the lines of `main` under `Unreleased`, then the new dated section.
+- **Beta or alpha**: published at once, with no commit and no PR: the number is only written during the build. The notes start with what is new since the previous one, found by comparing `Unreleased` with the changelog of its tag, then list everything since the latest stable. To withdraw one, delete its release and keep its tag.
+- **Stable**: nothing is published yet. `release` opens a version PR labeled `release`, with the number and the dated changelogs, only if the checks and the build succeeded. **Merging this PR publishes the files already built; closing it publishes nothing.** The notes can be edited in the PR before the merge, without building again: the app shows those of the published release. The PR needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+- **Urgent fix** while `main` holds changes that are not ready: start a `fix/…` branch from the latest stable tag, with the fix and its changelog line, open its PR, then run `release` on this branch (channel `stable`). The version commit and the label join this PR, whose merge publishes the fix without the rest of `main`. When it conflicts with `main` in the changelogs, keep both: the lines of `main` under `Unreleased`, then the new dated section.
+
+Publishing means a GitHub Release with the two archives, `SHA256SUMS` and the notes, which the app shows before installing the update: in English, with the French ones folded below. Pushing a tag by hand publishes nothing.
+
+What to know about a version PR:
+
+- **It publishes what it contains**, not `main` at the time of the merge: a PR merged in between waits for the next version. To include it, run `release` again: a new version PR replaces the first one. A changelog line that git then leaves in the published section goes back under `Unreleased` at the next release, on its own.
+- **Its checks and its build ran before it was opened**, which its `release` status says with a link to them. GitHub does not start `checks` on a PR opened by a workflow, and offers to approve the run: there is no need to.
+- **The files wait as an artifact of the `release` run**, named after the content of the version commit, changelogs aside: the merge only takes the one of the content it publishes, built by `release` on this repository, and checks its `SHA256SUMS`. Nothing is on the releases page and the app offers nothing, but like those of any test build, a signed-in GitHub user can download them from the run. When something else than the changelogs changed in the PR, or when they expired (90 days by default), the merge builds again.
+- **If publishing fails after the merge**, open the run (Actions tab → main, named "Release") and choose "Re-run failed jobs": same commit, same number. If the code has to be fixed, merge the fix, then run `release` again: the number was not used, a new version PR takes it with all its notes.
+- Only a PR merged from a branch of this repository, with the `release` label and its version commit, publishes something.
 
 ## Plan
 
@@ -187,9 +197,10 @@ The repository is public: Actions minutes are free. The Windows and macOS builds
 
 | Workflow | When | What |
 |---|---|---|
-| `checks` | PR ready for review (never a draft or a push), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, commit messages. The Rust and front-end jobs only run if their files changed. |
+| `checks` | PR ready for review (never a draft), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, commit messages. The Rust and front-end jobs only run if their files changed. |
 | `build` | By hand | Windows app (host) and macOS app (client), with the native tests (VideoToolbox included), in the run's artifacts. |
-| `release` | Tag pushed, or by hand | `checks`, `build` with full optimizations, then a GitHub Release. |
+| `main` | Each push on `main` | The merge of a version PR publishes its version: the run is named "Release". Any other merge runs `checks` on what changed since the last commit of `main` whose checks passed, so a failure stays red until it is fixed. A later merge may replace these checks, never a publication. |
+| `release` | By hand | `checks`, `build` with full optimizations, then a GitHub Release (beta, alpha) or the version PR (stable). See [Publishing](#publishing). |
 
 ## Conventions
 

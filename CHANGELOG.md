@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Hovering the red, yellow and green buttons of the stream's bar shows their symbols, on all three at once
+
 ## [0.10.7] - 2026-12-23
 
 ### Added

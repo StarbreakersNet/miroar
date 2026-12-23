@@ -1,19 +1,15 @@
 //! When frames reached the client's screen: what that adds to the latency, and how evenly it goes.
 //!
 //! A frame can only change on a fixed-rate screen at a refresh. Times that do not fall a whole number of
-//! refreshes apart are therefore not those of the screen, whatever the system says: such a latency is
-//! marked as uncertain instead of passing for a gain.
+//! refreshes apart are therefore not those of the screen, whatever the system says: the logs tell their share.
 
 use std::sync::{Mutex, PoisonError};
 
-use crate::platform::PresentTiming;
-
-/// Two frames further apart than this say nothing about the pace: the host's picture stood still.
+/// Two frames further apart than this say nothing about the pace: the host's picture stood still, or the
+/// window was hidden.
 const LONGEST_INTERVAL_US: u64 = 100_000;
 /// Share of a refresh within which an interval counts as a whole number of them.
 const REFRESH_TOLERANCE: f64 = 0.1;
-/// Times drawn at random would fall on a refresh one time in five.
-const LEAST_ON_REFRESH: f64 = 0.5;
 const LEAST_INTERVALS: u32 = 10;
 /// Shorter runs are not worth a line in the logs.
 const LEAST_REPORTED: u32 = 30;
@@ -23,14 +19,17 @@ const LEAST_REPORTED: u32 = 30;
 pub struct ScreenFrame {
     pub host_shown_us: Option<u64>,
     pub decoded_us: u64,
-    /// `None` if a newer frame took its place before the screen showed it.
+    /// `None` if the screen never showed it.
     pub on_screen_us: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ScreenCounts {
     pub shown: u32,
-    pub never_shown: u32,
+    /// Never shown because a newer one took their place at the same refresh.
+    pub skipped: u32,
+    /// Never shown for longer than that: the window was hidden.
+    pub hidden: u32,
     /// From decoded to on screen.
     pub display_ms: Option<f64>,
     /// From shown on the host to on screen.
@@ -41,16 +40,11 @@ pub struct ScreenCounts {
     pub on_refresh: Option<f64>,
 }
 
-impl ScreenCounts {
-    fn is_off_refresh(&self) -> bool {
-        self.on_refresh.is_some_and(|share| share < LEAST_ON_REFRESH)
-    }
-}
-
 #[derive(Debug, Clone, Copy, Default)]
 struct Sums {
     shown: u32,
-    never_shown: u32,
+    skipped: u32,
+    hidden: u32,
     display_us: u64,
     totals: u32,
     total_us: i64,
@@ -64,7 +58,8 @@ impl Sums {
     fn counts(&self) -> ScreenCounts {
         ScreenCounts {
             shown: self.shown,
-            never_shown: self.never_shown,
+            skipped: self.skipped,
+            hidden: self.hidden,
             display_ms: average_ms(self.display_us as f64, self.shown),
             total_latency_ms: average_ms(self.total_us as f64, self.totals),
             unevenness_ms: average_ms(self.uneven_us as f64, self.paired),
@@ -73,24 +68,21 @@ impl Sums {
         }
     }
 
-    fn add(&mut self, frame: &ScreenFrame, previous: Option<Shown>, refresh_us: Option<f64>) {
-        let Some(on_screen_us) = frame.on_screen_us else {
-            self.never_shown += 1;
-            return;
-        };
+    /// `missing`: how many the screen never showed since `previous`.
+    fn add(&mut self, frame: ShownFrame, previous: Option<ShownFrame>, missing: u32, refresh_us: Option<f64>) {
+        let on_screen_us = frame.on_screen_us;
         self.shown += 1;
         self.display_us += on_screen_us.saturating_sub(frame.decoded_us);
         if let Some(host_us) = frame.host_shown_us {
             self.total_us += on_screen_us as i64 - host_us as i64;
             self.totals += 1;
         }
-        let Some(previous) = previous else {
+        let interval_us = previous.map(|previous| on_screen_us.saturating_sub(previous.on_screen_us));
+        let (Some(previous), Some(interval_us @ 1..=LONGEST_INTERVAL_US)) = (previous, interval_us) else {
+            self.hidden += missing;
             return;
         };
-        let interval_us = on_screen_us.saturating_sub(previous.on_screen_us);
-        if !(1..=LONGEST_INTERVAL_US).contains(&interval_us) {
-            return;
-        }
+        self.skipped += missing;
         if let Some(refresh_us) = refresh_us {
             let refreshes = interval_us as f64 / refresh_us;
             self.intervals += 1;
@@ -108,8 +100,9 @@ fn average_ms(sum_us: f64, count: u32) -> Option<f64> {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Shown {
+struct ShownFrame {
     host_shown_us: Option<u64>,
+    decoded_us: u64,
     on_screen_us: u64,
 }
 
@@ -117,10 +110,11 @@ struct Shown {
 struct State {
     /// Since the last reading.
     recent: Sums,
-    /// Since the timing changed.
+    /// Since the stream started.
     run: Sums,
-    timing: PresentTiming,
-    previous: Option<Shown>,
+    previous: Option<ShownFrame>,
+    /// Never shown since then.
+    missing: u32,
 }
 
 /// Filled by the system's callbacks, read by the statistics.
@@ -136,26 +130,22 @@ impl ScreenTimes {
         Self { refresh_us, state: Mutex::default() }
     }
 
-    pub fn record(&self, timing: PresentTiming, frame: &ScreenFrame) {
+    pub fn record(&self, frame: &ScreenFrame) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if state.timing != timing {
-            self.report(&state);
-            *state = State { timing, ..State::default() };
-        }
-        let previous = state.previous;
-        state.recent.add(frame, previous, self.refresh_us);
-        state.run.add(frame, previous, self.refresh_us);
-        if let Some(on_screen_us) = frame.on_screen_us {
-            state.previous = Some(Shown { host_shown_us: frame.host_shown_us, on_screen_us });
-        }
+        let Some(on_screen_us) = frame.on_screen_us else {
+            state.missing += 1;
+            return;
+        };
+        let shown = ShownFrame { host_shown_us: frame.host_shown_us, decoded_us: frame.decoded_us, on_screen_us };
+        let (previous, missing) = (state.previous.replace(shown), std::mem::take(&mut state.missing));
+        state.recent.add(shown, previous, missing, self.refresh_us);
+        state.run.add(shown, previous, missing, self.refresh_us);
     }
 
-    /// Since the last call, and whether these times may not be the screen's. Synced frames are trusted: in
-    /// fullscreen, a variable-rate screen has no fixed refresh to compare them with.
-    pub fn take(&self) -> (ScreenCounts, bool) {
+    /// Since the last call.
+    pub fn take(&self) -> ScreenCounts {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let counts = std::mem::take(&mut state.recent).counts();
-        (counts, state.timing != PresentTiming::Synced && counts.is_off_refresh())
+        std::mem::take(&mut state.recent).counts()
     }
 
     /// At the end of the stream.
@@ -170,13 +160,13 @@ impl ScreenTimes {
         };
         let refreshes = self.refresh_us.map(|refresh_us| display_ms * 1000.0 / refresh_us);
         log::info!(
-            "Frames to the screen, {:?}: {display_ms:.1} ms after decoding ({refreshes:.2?} refreshes), {:.1?} ms after the host's screen, uneven by {:.1?} ms, {:.2?} on a refresh, {} shown, {} never shown",
-            state.timing,
+            "Frames to the screen: {display_ms:.1} ms after decoding ({refreshes:.2?} refreshes), {:.1?} ms after the host's screen, uneven by {:.1?} ms, {:.2?} on a refresh, {} shown, {} skipped, {} while hidden",
             counts.total_latency_ms,
             counts.unevenness_ms,
             counts.on_refresh,
             counts.shown,
-            counts.never_shown
+            counts.skipped,
+            counts.hidden + state.missing
         );
     }
 }
@@ -194,48 +184,49 @@ mod tests {
     #[test]
     fn averages_the_time_to_the_screen_since_the_last_reading() {
         let times = ScreenTimes::new(Some(100));
-        times.record(PresentTiming::Synced, &frame(0, Some(20_000)));
-        times.record(PresentTiming::Synced, &frame(20_000, None));
-        times.record(PresentTiming::Synced, &frame(30_000, Some(60_000)));
-        let (counts, _) = times.take();
-        assert_eq!((counts.shown, counts.never_shown), (2, 1));
+        times.record(&frame(0, Some(20_000)));
+        times.record(&frame(20_000, None));
+        times.record(&frame(30_000, Some(60_000)));
+        let counts = times.take();
+        assert_eq!((counts.shown, counts.skipped, counts.hidden), (2, 1, 0));
         assert_eq!((counts.display_ms, counts.total_latency_ms), (Some(20.0), Some(25.0)));
         assert_eq!(counts.unevenness_ms, Some(10.0), "30 ms apart on the host, 40 on the client");
-        assert_eq!(times.take().0, ScreenCounts::default());
+        assert_eq!(times.take(), ScreenCounts::default());
     }
 
     #[test]
-    fn times_off_the_refreshes_are_uncertain_unless_synced() {
-        let run = |timing, on_screen: fn(u64) -> u64| {
+    fn tells_the_share_of_times_on_a_refresh() {
+        let share = |on_screen: fn(u64) -> u64| {
             let times = ScreenTimes::new(Some(100));
             for index in 0..40 {
-                times.record(timing, &frame(index * 25_000, Some(on_screen(index))));
+                times.record(&frame(index * 25_000, Some(on_screen(index))));
             }
-            times.take()
+            times.take().on_refresh.unwrap()
         };
-        let on_refresh = |index: u64| (index * 25_000 + 12_000).next_multiple_of(REFRESH_US);
-        let off_refresh = |index: u64| index * 25_000 + 7_000 + index * index * 137 % 4_000;
-        let (counts, is_uncertain) = run(PresentTiming::Immediate, on_refresh);
-        assert_eq!((counts.on_refresh, is_uncertain), (Some(1.0), false));
-        assert!(run(PresentTiming::Immediate, off_refresh).1);
-        assert!(!run(PresentTiming::Synced, off_refresh).1);
+        assert_eq!(share(|index| (index * 25_000 + 12_000).next_multiple_of(REFRESH_US)), 1.0);
+        assert!(share(|index| index * 25_000 + 7_000 + index * index * 137 % 4_000) < 0.5);
     }
 
     #[test]
     fn a_still_picture_does_not_count_as_uneven() {
         let times = ScreenTimes::new(Some(100));
-        times.record(PresentTiming::Synced, &frame(0, Some(20_000)));
-        times.record(PresentTiming::Synced, &frame(900_000, Some(930_000)));
-        let (counts, _) = times.take();
+        times.record(&frame(0, Some(20_000)));
+        times.record(&frame(900_000, Some(930_000)));
+        let counts = times.take();
         assert_eq!((counts.unevenness_ms, counts.on_refresh), (None, None));
     }
 
     #[test]
-    fn another_timing_starts_over() {
-        let times = ScreenTimes::new(None);
-        times.record(PresentTiming::Synced, &frame(0, Some(30_000)));
-        times.record(PresentTiming::WithWindow, &frame(20_000, Some(40_000)));
-        let (counts, _) = times.take();
-        assert_eq!((counts.shown, counts.display_ms, counts.unevenness_ms), (1, Some(15.0), None));
+    fn frames_sent_to_a_hidden_window_are_not_skipped_ones() {
+        let times = ScreenTimes::new(Some(100));
+        times.record(&frame(0, Some(20_000)));
+        for index in 1..60 {
+            times.record(&frame(index * 10_000, None));
+        }
+        times.record(&frame(600_000, Some(620_000)));
+        times.record(&frame(610_000, None));
+        times.record(&frame(620_000, Some(640_000)));
+        let counts = times.take();
+        assert_eq!((counts.shown, counts.skipped, counts.hidden), (3, 1, 59));
     }
 }

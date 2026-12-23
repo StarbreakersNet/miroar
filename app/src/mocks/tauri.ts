@@ -63,7 +63,7 @@ const APP_INFO: AppInfo = {
       },
       presentTiming: "synced",
       hasOutline: true,
-      minLoaderMs: 2500,
+      readyPauseMs: 1000,
     },
     audio: true,
     parityPercent: 10,

@@ -94,6 +94,7 @@ export const useSessionStore = defineStore("session", () => {
     );
     return {
       title: t("streamWindow.title", { name: "{name}" }),
+      ready: t("streamWindow.ready"),
       failed: t("streamWindow.failed", { name: "{name}" }),
       steps: [
         t("streamWindow.steps.host"),

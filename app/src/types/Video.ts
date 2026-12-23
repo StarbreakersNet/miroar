@@ -64,8 +64,8 @@ export interface WindowOptions {
   /** Only chosen in the stream window's menu */
   presentTiming: PresentTiming;
   hasOutline: boolean;
-  /** Shortest time the connection progress stays shown */
-  minLoaderMs: number;
+  /** How long the connection progress stays once all its steps are done */
+  readyPauseMs: number;
 }
 
 export interface StreamSettings {

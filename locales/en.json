@@ -106,8 +106,8 @@
       },
       "hasOutline": "Window outline",
       "hasOutlineHelp": "Without a title bar, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel.",
-      "minLoader": "Minimum connection animation time",
-      "minLoaderHelp": "The animation stays at least this long, even if the stream is ready sooner (2.5 s by default, 0 to remove it as soon as possible).",
+      "readyPause": "Pause once the stream is ready",
+      "readyPauseHelp": "Once all its steps are done, the connection animation stays this long before the stream shows (1 s by default, 0 to show it at once).",
       "audio": "Host sound",
       "fpsValue": "{fps} fps",
       "interfaceTitle": "Interface",
@@ -356,6 +356,7 @@
     },
     "streamWindow": {
       "title": "Connecting to \"{name}\"",
+      "ready": "The stream is ready",
       "failed": "Cannot watch \"{name}\"",
       "steps": {
         "host": "Host connection",

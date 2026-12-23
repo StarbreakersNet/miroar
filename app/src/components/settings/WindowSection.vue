@@ -10,7 +10,7 @@ import HSwitch from "@/components/c/hSwitch.vue";
 import SettingRow from "@/components/SettingRow.vue";
 import DesktopTuningFields from "@/components/settings/DesktopTuningFields.vue";
 import WindowPreview from "@/components/settings/WindowPreview.vue";
-import { MIN_LOADER_MAX_SECONDS } from "@/models/VideoPreset";
+import { READY_PAUSE_MAX_SECONDS } from "@/models/VideoPreset";
 import { useStreamStore } from "@/stores/stream";
 import type { Scaling, WindowMode, WindowPlacement } from "@/types/Video";
 
@@ -21,11 +21,11 @@ const SCALINGS: Scaling[] = ["fit", "fill", "stretch", "integer", "native"];
 const streamStore = useStreamStore();
 const { t } = useI18n();
 
-const minLoaderSeconds = computed({
-  get: () => (streamStore.settings ? streamStore.settings.window.minLoaderMs / 1000 : null),
+const readyPauseSeconds = computed({
+  get: () => (streamStore.settings ? streamStore.settings.window.readyPauseMs / 1000 : null),
   set: (value: number | null) => {
     if (value !== null && streamStore.settings) {
-      streamStore.settings.window.minLoaderMs = Math.round(value * 1000);
+      streamStore.settings.window.readyPauseMs = Math.round(value * 1000);
     }
   },
 });
@@ -80,11 +80,11 @@ const minLoaderSeconds = computed({
       <setting-row :help="t('settings.hasOutlineHelp')" :label="t('settings.hasOutline')">
         <h-switch v-model:value="streamStore.settings.window.hasOutline" />
       </setting-row>
-      <setting-row :help="t('settings.minLoaderHelp')" :label="t('settings.minLoader')">
+      <setting-row :help="t('settings.readyPauseHelp')" :label="t('settings.readyPause')">
         <h-input-number
-          v-model:value="minLoaderSeconds"
+          v-model:value="readyPauseSeconds"
           class="settings-field"
-          :max="MIN_LOADER_MAX_SECONDS"
+          :max="READY_PAUSE_MAX_SECONDS"
           :min="0"
           :precision="1"
           :step="0.5">

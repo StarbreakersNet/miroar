@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The connection's steps show one after the other, 0.4 s each at least, down to the last one, Audio. Once they are all done, the sun is fully up, its halo brightens and the title says "The stream is ready"
+- "Pause once the stream is ready" (1 s by default) replaces the minimum time of the connection animation: it only starts after the last step. A time chosen before is not kept, as it did not measure the same thing
+
+### Fixed
+
+- The halo of the connection animation is centered on the sun
+- The buttons of the connection animation and of the stream's bar appear at their final place and size
+
 ## [0.10.6] - 2026-12-23
 
 ### Changed

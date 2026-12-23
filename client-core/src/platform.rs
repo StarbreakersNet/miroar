@@ -74,8 +74,8 @@ pub enum PresentTiming {
 pub const DEFAULT_HDR_PEAK_NITS: u16 = 1000;
 pub const HDR_PEAK_RANGE_NITS: (u16, u16) = (100, 10000);
 pub const MAX_VOLUME: u8 = 100;
-pub const DEFAULT_MIN_LOADER_MS: u16 = 2500;
-pub const MAX_MIN_LOADER_MS: u16 = 10_000;
+pub const DEFAULT_READY_PAUSE_MS: u16 = 1000;
+pub const MAX_READY_PAUSE_MS: u16 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,9 +102,9 @@ pub struct WindowOptions {
     /// Without a title bar, the shadow and thin outline of the system's other windows.
     #[serde(default = "default_has_outline")]
     pub has_outline: bool,
-    /// Shortest time the connection progress stays on screen, even if the stream is ready sooner.
-    #[serde(default = "default_min_loader_ms")]
-    pub min_loader_ms: u16,
+    /// How long the connection progress stays on screen once all its steps are done.
+    #[serde(default = "default_ready_pause_ms")]
+    pub ready_pause_ms: u16,
     /// The black bars a game leaves on the left and right hide by themselves.
     #[serde(default = "default_has_auto_crop")]
     pub has_auto_crop: bool,
@@ -132,8 +132,8 @@ impl WindowOptions {
         self.hdr_peak_nits.clamp(HDR_PEAK_RANGE_NITS.0, HDR_PEAK_RANGE_NITS.1)
     }
 
-    pub fn min_loader(&self) -> Duration {
-        Duration::from_millis(u64::from(self.min_loader_ms.min(MAX_MIN_LOADER_MS)))
+    pub fn ready_pause(&self) -> Duration {
+        Duration::from_millis(u64::from(self.ready_pause_ms.min(MAX_READY_PAUSE_MS)))
     }
 
     /// Factor applied to the samples: the volume follows the ear, which hears a sound's power.
@@ -171,7 +171,7 @@ impl Default for WindowOptions {
             volume: MAX_VOLUME,
             is_muted: false,
             has_outline: true,
-            min_loader_ms: DEFAULT_MIN_LOADER_MS,
+            ready_pause_ms: DEFAULT_READY_PAUSE_MS,
             has_auto_crop: true,
             hides_desktop: false,
             desktop_tuning: DesktopTuning::default(),
@@ -196,8 +196,8 @@ fn default_volume() -> u8 {
     MAX_VOLUME
 }
 
-fn default_min_loader_ms() -> u16 {
-    DEFAULT_MIN_LOADER_MS
+fn default_ready_pause_ms() -> u16 {
+    DEFAULT_READY_PAUSE_MS
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -301,6 +301,9 @@ impl ConnectStep {
 pub struct LoaderTexts {
     /// `{name}` stands for the host's name.
     pub title: String,
+    /// Instead of `title`, once every step is done.
+    #[serde(default = "default_ready_text")]
+    pub ready: String,
     /// `{name}` stands for the host's name.
     pub failed: String,
     /// In the order of [`ConnectStep::ALL`].
@@ -509,6 +512,7 @@ impl Default for LoaderTexts {
     fn default() -> Self {
         Self {
             title: "Connecting to \"{name}\"".to_owned(),
+            ready: default_ready_text(),
             failed: "Cannot watch \"{name}\"".to_owned(),
             steps: ["Host connection", "Pairing", "Video stream", "Audio"].map(str::to_owned),
             cancel: "Cancel".to_owned(),
@@ -519,6 +523,10 @@ impl Default for LoaderTexts {
             stats: StatsTexts::default(),
         }
     }
+}
+
+fn default_ready_text() -> String {
+    "The stream is ready".to_owned()
 }
 
 impl LoaderTexts {
@@ -741,15 +749,15 @@ mod tests {
     }
 
     #[test]
-    fn loader_lasts_at_least_the_chosen_time_within_bounds() {
-        assert_eq!(WindowOptions::default().min_loader(), Duration::from_millis(2500));
-        assert_eq!(WindowOptions { min_loader_ms: 0, ..WindowOptions::default() }.min_loader(), Duration::ZERO);
-        let long = WindowOptions { min_loader_ms: 60_000, ..WindowOptions::default() };
-        assert_eq!(long.min_loader(), Duration::from_secs(10));
+    fn the_pause_once_ready_is_the_chosen_time_within_bounds() {
+        assert_eq!(WindowOptions::default().ready_pause(), Duration::from_secs(1));
+        assert_eq!(WindowOptions { ready_pause_ms: 0, ..WindowOptions::default() }.ready_pause(), Duration::ZERO);
+        let long = WindowOptions { ready_pause_ms: 60_000, ..WindowOptions::default() };
+        assert_eq!(long.ready_pause(), Duration::from_secs(10));
         let older: WindowOptions =
-            serde_json::from_str(r#"{"mode":"windowed","placement":"center","showStats":false}"#)
+            serde_json::from_str(r#"{"mode":"windowed","placement":"center","showStats":false,"minLoaderMs":2500}"#)
                 .expect("settings saved before the option");
-        assert_eq!(older.min_loader_ms, DEFAULT_MIN_LOADER_MS);
+        assert_eq!(older.ready_pause_ms, DEFAULT_READY_PAUSE_MS);
         assert!(older.has_auto_crop && !older.hides_desktop);
         assert_eq!(older.desktop_tuning, DesktopTuning::default());
         assert_eq!(older.present_timing, PresentTiming::Synced);

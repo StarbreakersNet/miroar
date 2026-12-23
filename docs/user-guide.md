@@ -132,7 +132,7 @@ The host then shows **Watch** on the client, and the client is listed under **Pa
 
 Each added host is drawn with its displays, in their real proportions. The sun tells how it is doing: on the horizon, the host is **Ready**; it rises during the connection and stays up during the stream. A host without a sun was not seen on the local network: it may be off, or reachable through a VPN. To remove a host, open its **…** menu.
 
-Click **Watch** on a paired host. The stream window opens at once, where you left it, and the app's window steps aside. Until the host's picture and sound arrive, the stream window shows the connection's steps: **Host connection**, **Pairing**, **Video stream** and **Audio**. **Cancel**, at the bottom right, stops the connection. If it fails, the stream window says why: **Try again** connects again, **Close** goes back to the app.
+Click **Watch** on a paired host. The stream window opens at once, where you left it, and the app's window steps aside. Until the host's picture and sound arrive, the stream window shows the connection's steps: **Host connection**, **Pairing**, **Video stream** and **Audio**. Each one shows for a moment, even when it is instant; once they are all done, the sun is fully up and the title says **The stream is ready**, just before the picture shows. **Cancel**, at the bottom right, stops the connection. If it fails, the stream window says why: **Try again** connects again, **Close** goes back to the app.
 
 - **Stop** in the app or in the stream window's menu, or closing the stream window, ends the stream. The app's window then comes back, as it does when the host stops the stream.
 - When the stream window is in the Dock, click Miroar's icon there to bring it back, even if macOS minimizes windows into the app's icon.
@@ -244,7 +244,7 @@ At the top of the page, a drawing of this client's screen shows where the window
 | **Hide the host's desktop** | Off by default. Only the host's windows, taskbar, menus and notifications show, over what is behind the stream (see [The host's windows without its desktop](#the-hosts-windows-without-its-desktop)). |
 | **Advanced settings of the hidden desktop** | Folded by default. How the host's windows, menus and panels are cut out, applied at once to the running stream; **Defaults** brings the original ones back. |
 | **Window outline** | On by default. With **No title bar**, the stream keeps the shadow and thin outline of the other windows, so it lines up with them to the pixel. Turn it off to show only the picture, with nothing around it. |
-| **Minimum connection animation time** | 2.5 s by default. The connection animation stays at least this long, even when the stream is ready sooner. Set 0 to see the stream as soon as it is ready. |
+| **Pause once the stream is ready** | 1 s by default. Once all its steps are done, the connection animation stays this long before the stream shows. Set 0 to see the stream right after the last step. |
 
 ### Control
 

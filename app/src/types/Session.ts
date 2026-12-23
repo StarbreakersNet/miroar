@@ -117,6 +117,7 @@ export interface SessionFailure {
 
 export interface StreamTexts {
   title: string;
+  ready: string;
   failed: string;
   steps: [string, string, string, string];
   cancel: string;

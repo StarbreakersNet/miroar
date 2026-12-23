@@ -25,6 +25,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSInteger, NSObject, NSPoint, NSRect, NSString, NSTimer};
+use objc2_quartz_core::CATransaction;
 
 use crate::placement;
 use crate::platform::{MenuTexts, PresentTiming, WindowMode, WindowOptions};
@@ -244,7 +245,12 @@ impl MenuZone {
         self.cancel_hide();
         let bar = &self.ivars().bar;
         if !self.ivars().is_shown.replace(true) {
+            // Hidden, its controls may not have their final size yet: they would take it during the fade.
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
             bar.setHidden(false);
+            bar.layoutSubtreeIfNeeded();
+            CATransaction::commit();
             fade(bar, 1.0, None);
         }
     }

@@ -132,7 +132,7 @@ L'hôte affiche alors **Regarder** sur le client, et le client est listé dans *
 
 Chaque hôte ajouté est dessiné avec ses écrans, à leurs vraies proportions. Le soleil dit où il en est : à l'horizon, l'hôte est **Prêt** ; il se lève pendant la connexion et reste levé pendant le flux. Un hôte sans soleil n'a pas été vu sur le réseau local : il peut être éteint, ou joignable par un VPN. Pour retirer un hôte, ouvrez son menu **…**.
 
-Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout de suite, là où vous l'avez laissée, et la fenêtre de l'app s'efface. Jusqu'à l'arrivée de l'image et du son de l'hôte, la fenêtre du flux montre les étapes de la connexion : **Connexion à l'hôte**, **Appairage**, **Flux vidéo** et **Audio**. **Annuler**, en bas à droite, arrête la connexion. En cas d'échec, la fenêtre du flux en donne la raison : **Réessayer** relance la connexion, **Fermer** ramène à l'app.
+Cliquez sur **Regarder** sur un hôte appairé. La fenêtre du flux s'ouvre tout de suite, là où vous l'avez laissée, et la fenêtre de l'app s'efface. Jusqu'à l'arrivée de l'image et du son de l'hôte, la fenêtre du flux montre les étapes de la connexion : **Connexion à l'hôte**, **Appairage**, **Flux vidéo** et **Audio**. Chacune se montre un instant, même quand elle est immédiate ; une fois toutes terminées, le soleil est levé et le titre indique **Le flux est prêt**, juste avant l'image. **Annuler**, en bas à droite, arrête la connexion. En cas d'échec, la fenêtre du flux en donne la raison : **Réessayer** relance la connexion, **Fermer** ramène à l'app.
 
 - **Arrêter**, dans l'app ou dans le menu de la fenêtre du flux, ou la fermeture de la fenêtre du flux, met fin au flux. La fenêtre de l'app revient alors, comme quand l'hôte arrête le flux.
 - Quand la fenêtre du flux est rangée dans le Dock, cliquez sur l'icône de Miroar pour la retrouver, même si macOS place les fenêtres réduites dans l'icône de l'app.
@@ -244,7 +244,7 @@ En haut de la page, un dessin de l'écran de ce client montre où la fenêtre s'
 | **Masquer le bureau de l'hôte** | Désactivé par défaut. On ne voit que les fenêtres, la barre des tâches, les menus et les notifications de l'hôte, par-dessus ce qui est derrière le flux (voir [Les fenêtres de l'hôte sans son bureau](#les-fenêtres-de-lhôte-sans-son-bureau)). |
 | **Réglages avancés du bureau masqué** | Repliés par défaut. La découpe des fenêtres, des menus et des panneaux de l'hôte, appliquée tout de suite au flux en cours ; **Valeurs par défaut** les remet à l'origine. |
 | **Contour de la fenêtre** | Activé par défaut. En **Sans barre de titre**, le flux garde l'ombre et le fin contour des autres fenêtres : il s'aligne sur elles au pixel près. Désactivez-le pour n'avoir que l'image, sans rien autour. |
-| **Durée minimale de l'animation de connexion** | 2,5 s par défaut. L'animation de connexion reste au moins ce temps, même quand le flux est prêt avant. Réglez 0 pour voir le flux dès qu'il est prêt. |
+| **Pause une fois le flux prêt** | 1 s par défaut. Une fois toutes ses étapes terminées, l'animation de connexion reste ce temps avant de laisser place au flux. Réglez 0 pour voir le flux juste après la dernière étape. |
 
 ### Contrôle
 

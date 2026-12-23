@@ -19,6 +19,7 @@ pub mod local_api;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod network;
+pub mod pace;
 pub mod pass_through;
 pub mod placement;
 pub mod platform;

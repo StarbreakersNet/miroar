@@ -12,7 +12,6 @@ use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use miroar_protocol::crop::{self, Crop, CropRequest};
@@ -37,7 +36,6 @@ use objc2_quartz_core::CAMetalLayer;
 use super::audio;
 use super::desktop::Desktop;
 use super::loader::Loader;
-use super::main_thread::OnMain;
 use super::menu::{Menu, MenuCommand};
 use super::notice::Notice;
 use super::render::{Device, Output, configure_layer};
@@ -163,8 +161,6 @@ pub struct StreamWindow {
     /// Closed by the app rather than the user: no [`ViewAction::Closed`].
     is_closing: Rc<Cell<bool>>,
     observers: Vec<Observer>,
-    /// The progress stays until then at least.
-    loader_until: Instant,
     /// Maximum refresh rate of the display at opening.
     pub display_hz: Option<u32>,
 }
@@ -198,7 +194,7 @@ impl StreamWindow {
         );
         view.addSubview(&video);
         let stats = StatsView::new(mtm, &view, &info.texts, options);
-        let loader = Rc::new(Loader::new(mtm, &view, info, &on_action));
+        let loader = Rc::new(Loader::new(mtm, &view, info, options.ready_pause(), &on_action));
         loader.set_scale(window.backingScaleFactor());
         window.setContentView(Some(&view));
 
@@ -263,7 +259,6 @@ impl StreamWindow {
             loader,
             is_closing,
             observers,
-            loader_until: Instant::now() + options.min_loader(),
             display_hz,
         })
     }
@@ -294,21 +289,11 @@ impl StreamWindow {
         self.loader.show_failure(title, detail);
     }
 
-    /// The stream plays: the progress fades out over it, once it has been shown long enough.
+    /// The stream plays: the progress fades out over it, once it has shown its last steps.
     pub fn hide_loader(&self) {
         self.controls.is_playing.set(true);
-        let remaining = self.loader_until.saturating_duration_since(Instant::now());
-        if remaining == Duration::ZERO {
-            self.loader.hide();
-            return self.controls.uncover();
-        }
-        let covered = Arc::new(OnMain::new((self.loader.clone(), self.controls.clone()), self.window.mtm()));
-        OnMain::run_after(&covered, remaining, |(loader, controls)| {
-            if loader.is_in_progress() {
-                loader.hide();
-                controls.uncover();
-            }
-        });
+        let controls = self.controls.clone();
+        self.loader.finish(move || controls.uncover());
     }
 
     pub fn show_notice(&self, text: &str) {

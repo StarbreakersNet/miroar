@@ -64,8 +64,9 @@ jobs:
               - Cargo.lock
               - .github/workflows/checks.yml
             front:
-              - "app/**"
-              - "!app/src-tauri/**"
+              # A "!app/src-tauri/**" line would match every file outside that folder
+              - "app/*"
+              - "app/!(src-tauri)/**"
               - "locales/**"
               - .github/workflows/checks.yml
 

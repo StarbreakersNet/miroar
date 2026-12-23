@@ -1,14 +1,39 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import ActionButton from "@/components/ActionButton.vue";
+import AutoplayToggle from "@/components/AutoplayToggle.vue";
+import SwapLabel from "@/components/SwapLabel.vue";
+import { useReducedMotion } from "@/composables/useReducedMotion";
 import { useSite } from "@/composables/useSite";
-import { COLUMNS, outcomeOf, pickLosses, ROWS, SPARE_COUNT } from "@/utils/packets";
+import {
+  COLUMNS,
+  outcomeOf,
+  PACKET_COUNT,
+  pickLosses,
+  ROWS,
+  SPARE_COUNT,
+  type Outcome,
+} from "@/utils/packets";
 
 const LOSS = 10;
+/** Long enough to read what happened */
+const STEP_MS: Record<Outcome, number> = { whole: 2600, repaired: 3600, broken: 5600 };
+const SUN_HEIGHTS = [0, 18, 36, 52];
 
 const { text } = useSite();
 const lost = ref<number[]>([]);
 const freshLosses = ref<number[]>([]);
+const step = ref(0);
+const frame = ref(0);
+
+const isReduced = useReducedMotion();
+const pictureRef = useTemplateRef("pictureRef");
+const isPlaying = ref(true);
+const isHovered = ref(false);
+const isFocused = ref(false);
+const isInView = ref(false);
+const isHeld = computed(() => isHovered.value || isFocused.value || !isInView.value);
+let observer: IntersectionObserver | null = null;
 
 const outcome = computed(() => outcomeOf(lost.value.length));
 const isBroken = computed(() => outcome.value === "broken");
@@ -19,12 +44,47 @@ const status = computed(() =>
 function losePackets() {
   freshLosses.value = pickLosses(lost.value, LOSS);
   lost.value = [...lost.value, ...freshLosses.value];
+  step.value++;
 }
 
 function showNextFrame() {
   freshLosses.value = [];
   lost.value = [];
+  frame.value++;
+  step.value++;
 }
+
+function goOn() {
+  if (isBroken.value) {
+    showNextFrame();
+  } else {
+    losePackets();
+  }
+}
+
+function hold(event: PointerEvent) {
+  isHovered.value = event.pointerType === "mouse";
+}
+
+function holdForKeyboard(event: FocusEvent) {
+  isFocused.value = (event.target as HTMLElement).matches(":focus-visible");
+}
+
+watch(isReduced, () => {
+  isPlaying.value = !isReduced.value;
+});
+
+onMounted(() => {
+  observer = new IntersectionObserver(
+    entries => {
+      isInView.value = entries[entries.length - 1].isIntersecting;
+    },
+    { threshold: 0.5 }
+  );
+  observer.observe(pictureRef.value!);
+});
+
+onUnmounted(() => observer?.disconnect());
 </script>
 
 <template>
@@ -33,16 +93,38 @@ function showNextFrame() {
       <h2>{{ text.packets.title }}</h2>
       <p class="packet-mosaic__text">{{ text.packets.text }}</p>
       <div class="packet-mosaic__actions">
-        <action-button v-if="isBroken" tone="magenta" @click="showNextFrame()">
-          {{ text.packets.next }}
+        <action-button
+          tone="magenta"
+          @click="goOn()"
+          @pointerenter="hold($event)"
+          @pointerleave="isHovered = false"
+          @focus="holdForKeyboard($event)"
+          @blur="isFocused = false">
+          <swap-label
+            :labels="[text.packets.lose, text.packets.next]"
+            :current="Number(isBroken)" />
         </action-button>
-        <action-button v-else tone="magenta" @click="losePackets()">
-          {{ text.packets.lose }}
-        </action-button>
+        <autoplay-toggle
+          v-model="isPlaying"
+          :step="step"
+          :duration="STEP_MS[outcome]"
+          :is-held="isHeld"
+          :play-label="text.packets.play"
+          :pause-label="text.packets.pause"
+          @elapsed="goOn()" />
       </div>
-      <p class="packet-mosaic__status" aria-live="polite">{{ status }}</p>
+      <p class="packet-mosaic__status" :aria-live="isPlaying && !isHeld ? 'off' : 'polite'">
+        <transition name="fade" mode="out-in">
+          <span :key="status" class="packet-mosaic__message">{{ status }}</span>
+        </transition>
+      </p>
     </div>
-    <div role="img" :aria-label="text.packets.alt">
+    <div
+      ref="pictureRef"
+      role="img"
+      :aria-label="text.packets.alt"
+      @pointerenter="hold($event)"
+      @pointerleave="isHovered = false">
       <svg
         class="packet-mosaic__picture"
         :viewBox="`0 0 ${COLUMNS * 32} ${ROWS * 26}`"
@@ -59,7 +141,11 @@ function showNextFrame() {
           </linearGradient>
         </defs>
         <rect width="640" height="364" fill="url(#packet-mosaic-sky)" />
-        <circle cx="330" cy="220" r="84" fill="url(#packet-mosaic-sun)" />
+        <circle
+          cx="330"
+          :cy="220 - SUN_HEIGHTS[frame % SUN_HEIGHTS.length]"
+          r="84"
+          fill="url(#packet-mosaic-sun)" />
         <path
           d="M0 190l70-46 60 34 66-52 74 88 60 22 72-10 78-92 54 40 46-26 60 44v172H0z"
           fill="#7d2478" />
@@ -82,6 +168,17 @@ function showNextFrame() {
           :y="Math.floor(packet / COLUMNS) * 26"
           width="32"
           height="26" />
+        <g v-if="frame > 0" :key="frame">
+          <rect
+            v-for="packet in PACKET_COUNT"
+            :key="packet"
+            class="packet-mosaic__arrival"
+            :style="{ animationDelay: `${packet * 3}ms` }"
+            :x="((packet - 1) % COLUMNS) * 32"
+            :y="Math.floor((packet - 1) / COLUMNS) * 26"
+            width="32.5"
+            height="26.5" />
+        </g>
         <path
           class="packet-mosaic__grid"
           :d="
@@ -114,6 +211,15 @@ function showNextFrame() {
   margin: 16px 0 22px;
 }
 
+.packet-mosaic__actions {
+  display: flex;
+  gap: 14px;
+}
+
+.packet-mosaic__message {
+  display: block;
+}
+
 .packet-mosaic__status {
   min-height: 4.6em;
   margin-top: 16px;
@@ -134,6 +240,12 @@ function showNextFrame() {
 
 .packet-mosaic__hole {
   fill: #fff;
+  animation: packet-mosaic-lose 0.25s backwards;
+}
+
+.packet-mosaic__arrival {
+  fill: #1f0a22;
+  animation: packet-mosaic-arrive 0.3s both;
 }
 
 .packet-mosaic__hole--repaired {
@@ -142,6 +254,24 @@ function showNextFrame() {
 
 .packet-mosaic__hole--filled {
   opacity: 0;
+}
+
+@keyframes packet-mosaic-lose {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes packet-mosaic-arrive {
+  40% {
+    fill: #f9a8d4;
+    opacity: 0.8;
+  }
+
+  to {
+    fill: #f9a8d4;
+    opacity: 0;
+  }
 }
 
 @keyframes packet-mosaic-repair {
@@ -188,6 +318,14 @@ function showNextFrame() {
 
   .packet-mosaic__spares {
     grid-template-columns: repeat(14, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .packet-mosaic__hole,
+  .packet-mosaic__arrival {
+    animation-duration: 0s;
+    animation-delay: 0s !important;
   }
 }
 </style>

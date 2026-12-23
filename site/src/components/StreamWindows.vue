@@ -2,6 +2,7 @@
 import { onUnmounted, ref } from "vue";
 import ActionButton from "@/components/ActionButton.vue";
 import HostDesktop from "@/components/HostDesktop.vue";
+import SwapLabel from "@/components/SwapLabel.vue";
 import { useSite } from "@/composables/useSite";
 
 const MESSAGE_MS = 3200;
@@ -67,7 +68,7 @@ onUnmounted(() => clearTimeout(messageTimer));
         <p class="stream-windows__text">{{ bars.text }}</p>
         <div class="stream-windows__actions">
           <action-button tone="magenta" @click="toggleBars()">
-            {{ isNarrowed ? bars.open : bars.close }}
+            <swap-label :labels="[bars.close, bars.open]" :current="Number(isNarrowed)" />
           </action-button>
           <action-button tone="outline" @click="sendMessage()">{{ bars.message }}</action-button>
         </div>
@@ -89,7 +90,7 @@ onUnmounted(() => clearTimeout(messageTimer));
         <p class="stream-windows__text">{{ desk.text }}</p>
         <div class="stream-windows__actions">
           <action-button tone="magenta" @click="toggleDesk()">
-            {{ isBare ? desk.show : desk.hide }}
+            <swap-label :labels="[desk.hide, desk.show]" :current="Number(isBare)" />
           </action-button>
         </div>
       </div>

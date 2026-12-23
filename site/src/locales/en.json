@@ -97,6 +97,8 @@
     "text": "At 500 Mbit/s and 165 frames per second, each frame travels in about 280 packets, plus 28 spare ones. If some go missing, the spares work them out again, without asking the host for anything.",
     "lose": "Lose 10 packets",
     "next": "Next frame",
+    "play": "Play automatically",
+    "pause": "Pause",
     "whole": "Every packet has arrived.",
     "repaired": "{count} packets lost, all worked out again from the spares.",
     "broken": "{count} packets lost, too many for the spares. Rather than wait, the host starts the next frame from a sound one.",

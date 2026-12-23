@@ -97,6 +97,8 @@
     "text": "À 500 Mbit/s et 165 images par seconde, chaque image voyage en 280 paquets environ, plus 28 paquets de secours. S'il en manque, les secours les recalculent, sans rien redemander à l'hôte.",
     "lose": "Perdre 10 paquets",
     "next": "Image suivante",
+    "play": "Lancer la lecture automatique",
+    "pause": "Mettre en pause",
     "whole": "Tous les paquets sont arrivés.",
     "repaired": "{count} paquets perdus, tous recalculés par les secours.",
     "broken": "{count} paquets perdus, c'est trop pour les secours. Plutôt que d'attendre, l'hôte repart d'une image saine pour la suivante.",

@@ -1,8 +1,8 @@
-//! Reading a GitHub release: version, this program's archive, checksums.
+//! Reading the GitHub releases: the newest version of a channel, this program's archive, checksums.
 
 use serde::Deserialize;
 
-use crate::{Error, ErrorKind};
+use crate::{Channel, Error, ErrorKind, Version};
 
 pub const SUMS: &str = "SHA256SUMS";
 
@@ -10,6 +10,8 @@ pub const SUMS: &str = "SHA256SUMS";
 struct GhRelease {
     tag_name: String,
     html_url: String,
+    #[serde(default)]
+    prerelease: bool,
     #[serde(default)]
     body: Option<String>,
     #[serde(default)]
@@ -32,34 +34,43 @@ pub struct Release {
     pub sums: Option<GhAsset>,
 }
 
-/// The release if it is newer than `current`, with the archive named `asset`.
-pub fn parse(json: &str, current: &str, asset: Option<&str>) -> Result<Option<Release>, Error> {
-    let release: GhRelease =
+/// The newest release that `channel` accepts, if it is newer than `current`, with the archive named `asset`.
+pub fn parse(json: &str, current: &str, channel: Channel, asset: Option<&str>) -> Result<Option<Release>, Error> {
+    let releases: Vec<GhRelease> =
         serde_json::from_str(json).map_err(|error| Error::new(ErrorKind::InvalidResponse, error))?;
-    let version = release.tag_name.trim().trim_start_matches(['v', 'V']).to_owned();
-    if !is_newer(&version, current) {
-        return Ok(None);
+    if releases.is_empty() {
+        return Err(Error::new(ErrorKind::NotPublished, "no release"));
     }
-    let find = |name: &str| release.assets.iter().find(|a| a.name == name).cloned();
-    Ok(Some(Release {
-        notes: release.body.unwrap_or_default(),
-        url: release.html_url,
-        archive: asset.and_then(find),
-        sums: find(SUMS),
-        version,
-    }))
+    let newest = releases
+        .into_iter()
+        .filter_map(|release| Some((release.version()?, release)))
+        .filter(|(version, _)| channel.accepts(*version))
+        .max_by_key(|(version, _)| *version);
+    let current = Version::parse(current);
+    Ok(newest
+        .filter(|(version, _)| current.is_some_and(|current| *version > current))
+        .map(|(_, release)| release.into_release(asset)))
 }
 
-/// `0.7.1` → `[0, 7, 1]`; a suffix (`-beta`) is ignored.
-fn version_numbers(version: &str) -> Option<Vec<u64>> {
-    let version = version.split(['-', '+']).next()?;
-    version.split('.').map(|n| n.parse().ok()).collect()
-}
+impl GhRelease {
+    fn number(&self) -> &str {
+        self.tag_name.trim().trim_start_matches(['v', 'V'])
+    }
 
-pub fn is_newer(candidate: &str, current: &str) -> bool {
-    match (version_numbers(candidate), version_numbers(current)) {
-        (Some(a), Some(b)) => a > b,
-        _ => false,
+    /// A stable number still marked as a pre-release on GitHub is not published to everyone.
+    fn version(&self) -> Option<Version> {
+        Version::parse(self.number()).filter(|version| version.channel() != Channel::Stable || !self.prerelease)
+    }
+
+    fn into_release(self, asset: Option<&str>) -> Release {
+        let find = |name: &str| self.assets.iter().find(|asset| asset.name == name).cloned();
+        Release {
+            version: self.number().to_owned(),
+            archive: asset.and_then(find),
+            sums: find(SUMS),
+            notes: self.body.unwrap_or_default(),
+            url: self.html_url,
+        }
     }
 }
 
@@ -83,7 +94,7 @@ mod tests {
 
     use super::*;
 
-    const JSON: &str = r#"{
+    const JSON: &str = r#"[{
         "tag_name": "v0.2.1",
         "html_url": "https://github.com/StarbreakersNet/miroar/releases/tag/0.2.1",
         "body": "Corrections",
@@ -92,22 +103,24 @@ mod tests {
             {"name": "Miroar-Windows.zip", "size": 999, "browser_download_url": "https://x/win.zip"},
             {"name": "SHA256SUMS", "size": 300, "browser_download_url": "https://x/sums"}
         ]
-    }"#;
+    }]"#;
 
-    #[test]
-    fn versions_compare_numerically() {
-        assert!(is_newer("0.7.0", "0.6.0"));
-        assert!(is_newer("0.10.0", "0.9.3"));
-        assert!(is_newer("1.0.0", "0.99.99"));
-        assert!(!is_newer("0.6.0", "0.6.0"));
-        assert!(!is_newer("0.5.9", "0.6.0"));
-        assert!(!is_newer("not-a-version", "0.6.0"));
-        assert!(!is_newer("0.7.0-beta", "0.7.0"));
+    /// In the order GitHub gives them: by date, not by number.
+    fn published(tags: &[(&str, bool)]) -> String {
+        let releases: Vec<_> = tags
+            .iter()
+            .map(|(tag, prerelease)| serde_json::json!({"tag_name": tag, "html_url": "", "prerelease": prerelease}))
+            .collect();
+        serde_json::to_string(&releases).unwrap()
+    }
+
+    fn found(json: &str, current: &str, channel: Channel) -> Option<String> {
+        parse(json, current, channel, None).unwrap().map(|release| release.version)
     }
 
     #[test]
     fn release_is_read_from_github_json() {
-        let release = parse(JSON, "0.2.0", Some("Miroar-Windows.zip")).unwrap().unwrap();
+        let release = parse(JSON, "0.2.0", Channel::Stable, Some("Miroar-Windows.zip")).unwrap().unwrap();
         assert_eq!(release.version, "0.2.1");
         assert_eq!(release.notes, "Corrections");
         assert_eq!(release.archive.unwrap().browser_download_url, "https://x/win.zip");
@@ -116,10 +129,45 @@ mod tests {
 
     #[test]
     fn up_to_date_or_without_archive() {
-        assert_eq!(parse(JSON, "0.2.1", Some("Miroar-macOS.zip")).unwrap(), None);
-        assert_eq!(parse(JSON, "0.2.0", Some("Miroar-Linux.tar.gz")).unwrap().unwrap().archive, None);
-        assert_eq!(parse(JSON, "0.2.0", None).unwrap().unwrap().archive, None);
-        assert_eq!(parse("<html>", "0.2.0", None).unwrap_err().kind, ErrorKind::InvalidResponse);
+        assert_eq!(parse(JSON, "0.2.1", Channel::Stable, Some("Miroar-macOS.zip")).unwrap(), None);
+        assert_eq!(parse(JSON, "0.2.0", Channel::Stable, Some("Miroar-Linux.tar.gz")).unwrap().unwrap().archive, None);
+        assert_eq!(parse(JSON, "0.2.0", Channel::Stable, None).unwrap().unwrap().archive, None);
+        assert_eq!(parse("<html>", "0.2.0", Channel::Stable, None).unwrap_err().kind, ErrorKind::InvalidResponse);
+    }
+
+    #[test]
+    fn each_channel_gets_its_newest_version() {
+        let json = published(&[
+            ("0.10.9", false),
+            ("0.12.0-alpha.1", true),
+            ("0.11.0-beta.10", true),
+            ("0.11.0-beta.9", true),
+            ("nightly", true),
+            ("0.10.8", false),
+        ]);
+        assert_eq!(found(&json, "0.10.8", Channel::Stable).as_deref(), Some("0.10.9"));
+        assert_eq!(found(&json, "0.11.0-beta.9", Channel::Beta).as_deref(), Some("0.11.0-beta.10"));
+        assert_eq!(found(&json, "0.10.8", Channel::Alpha).as_deref(), Some("0.12.0-alpha.1"));
+        assert_eq!(found(&json, "0.11.0-beta.10", Channel::Beta), None);
+        assert_eq!(found(&json, "0.11.0-beta.10", Channel::Stable), None);
+    }
+
+    #[test]
+    fn a_beta_moves_on_to_its_stable() {
+        let json = published(&[("0.11.0", false), ("0.11.0-beta.3", true)]);
+        assert_eq!(found(&json, "0.11.0-beta.3", Channel::Beta).as_deref(), Some("0.11.0"));
+        assert_eq!(found(&json, "0.11.0-beta.3", Channel::Stable).as_deref(), Some("0.11.0"));
+    }
+
+    #[test]
+    fn a_stable_number_marked_as_a_pre_release_is_not_offered() {
+        let json = published(&[("0.11.0", true), ("0.10.9", false)]);
+        assert_eq!(found(&json, "0.10.8", Channel::Stable).as_deref(), Some("0.10.9"));
+    }
+
+    #[test]
+    fn no_release_yet() {
+        assert_eq!(parse("[]", "0.2.0", Channel::Stable, None).unwrap_err().kind, ErrorKind::NotPublished);
     }
 
     #[test]

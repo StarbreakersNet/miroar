@@ -1,4 +1,4 @@
-//! Server and client updates, like baskul: the repository's latest GitHub release
+//! Server and client updates, like baskul: the newest GitHub release of the channel
 //! is compared with the running version, its archive is downloaded in the background and
 //! verified (size, then SHA-256 checksum from `SHA256SUMS`). It is then installed when
 //! the program decides: client button, client closing, host without a session.
@@ -8,6 +8,7 @@
 mod fetch;
 mod install;
 mod release;
+mod version;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 pub use install::{Program, relaunch};
+pub use version::{Channel, Version};
 
 pub const REPO: &str = "StarbreakersNet/miroar";
 const FIRST_CHECK: Duration = Duration::from_secs(30);
@@ -251,9 +253,9 @@ impl Updater {
     }
 
     fn find_release(&self) -> Result<Option<release::Release>, Error> {
-        let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
+        let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
         let json = fetch::text(&url, &self.user_agent())?;
-        release::parse(&json, self.current, self.program.asset())
+        release::parse(&json, self.current, Channel::of(self.current), self.program.asset())
     }
 
     fn fetch_release(&self, release: release::Release) {

@@ -2,7 +2,7 @@
 
 Instructions shared by every coding agent (Claude, Codex, Copilot, Gemini…), and rules that apply everywhere in Miroar. `CLAUDE.md` imports this file.
 
-Miroar shows the screen of a host (Windows today) on a client (macOS for the MVP, then Windows, Linux, maybe iOS and Android), with low latency: viewing only, no keyboard, mouse or gamepad. Six Rust crates (the protocol `protocol/`, the logs `logging/`, the updates `update/`, the Windows server `server/`, the client core `client-core/`, the Tauri app `app/src-tauri/`, in host mode on Windows and client mode elsewhere) and a Vue 3 front end (`app/src/`: TypeScript, Pinia, Naive UI through the `h-*` wrappers). Setup, build and architecture: [`README.md`](README.md).
+Miroar shows the screen of a host (Windows today) on a client (macOS for the MVP, then Windows, Linux, maybe iOS and Android), with low latency: viewing only, no keyboard, mouse or gamepad. Six Rust crates (the protocol `protocol/`, the logs `logging/`, the updates `update/`, the Windows server `server/`, the client core `client-core/`, the Tauri app `app/src-tauri/`, in host mode on Windows and client mode elsewhere) and a Vue 3 front end (`app/src/`: TypeScript, Pinia, Naive UI through the `h-*` wrappers). The presentation website is apart, in `site/` (Vite, Vue 3, no Naive UI). Setup, build and architecture: [`README.md`](README.md).
 
 ## Before changing anything
 
@@ -15,14 +15,15 @@ First read the file in [`docs/conventions/`](docs/conventions/README.md) that ma
 | A wrapper in `app/src/components/c/`, or a Naive UI component with no wrapper | [`wrappers.md`](docs/conventions/wrappers.md) |
 | Styles: a `<style>` block, `app/src/assets/` | [`styles.md`](docs/conventions/styles.md) |
 | A store, a composable, `app/src/utils/`, or a new front-end file | [`organization.md`](docs/conventions/organization.md) |
+| The website (`site/`) | [`components.md`](docs/conventions/components.md), without what is about Naive UI, Pinia or the router |
 | A commit message, a PR title | [`commits.md`](docs/conventions/commits.md) |
 
 ## Before handing back
 
-- **Front end**, in `app/`: `yarn format`, `yarn lint`, `yarn type-check` and `yarn test`, with no new error or warning in the files touched.
+- **Front end**, in `app/`: `yarn format`, `yarn lint`, `yarn type-check` and `yarn test`, with no new error or warning in the files touched. Same commands in `site/` for the website.
 - **Rust**: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `./scripts/xcheck.sh` (Windows and macOS code checked from Linux).
 - **Commits**: [Conventional Commits](docs/conventions/commits.md), type and scope in English, description in French: `feat(front): activité récente sur l'accueil`. The PR title follows the same format. No "Generated with…" line and no session link, in a PR or in a comment; only a `Co-Authored-By:` line is allowed, in a commit.
-- **Changelog**: a user-facing change adds a line under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), in its section (`Added`, `Changed`, `Fixed`…), in English, written for the user, and its translation at the same place in [`CHANGELOG.fr.md`](CHANGELOG.fr.md) (`Nouveautés`, `Changements`, `Corrections`…): `node scripts/check-changelog.mjs` compares them. Tooling, CI and dev dependency changes are not listed. `Unreleased` describes the difference with the latest stable: a change to something only published in beta edits or deletes its line instead of adding one. See [`README.md`](README.md#releases).
+- **Changelog**: a user-facing change adds a line under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), in its section (`Added`, `Changed`, `Fixed`…), in English, written for the user, and its translation at the same place in [`CHANGELOG.fr.md`](CHANGELOG.fr.md) (`Nouveautés`, `Changements`, `Corrections`…): `node scripts/check-changelog.mjs` compares them. Tooling, CI, website and dev dependency changes are not listed. `Unreleased` describes the difference with the latest stable: a change to something only published in beta edits or deletes its line instead of adding one. See [`README.md`](README.md#releases).
 - **User guide**: a change that alters what the user sees or does (install, settings, messages, troubleshooting) updates [`docs/user-guide.md`](docs/user-guide.md) and its French version [`docs/user-guide.fr.md`](docs/user-guide.fr.md) together, with the app's labels from `locales/`.
 - **Stacked PRs**: never merge into a stack branch, it is updated by rebase; see [`commits.md`](docs/conventions/commits.md#stacked-prs).
 - If a rule of these conventions looks wrong, say so rather than work around it.

@@ -7,12 +7,14 @@ use std::fs;
 use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use miroar_protocol::crypto::{self, Key};
 use miroar_protocol::handshake::Identity;
 use miroar_protocol::video::{HostDisplay, VideoFormat};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::actions::ActionSettings;
 use crate::platform::{DEFAULT_HDR_PEAK_NITS, LoaderTexts, Scaling, WindowMode, WindowOptions, WindowPlacement};
@@ -108,7 +110,7 @@ pub struct ClientStore {
 impl ClientStore {
     /// `None`: in memory only (tests).
     pub fn open(path: Option<PathBuf>) -> Self {
-        let state = path.as_deref().and_then(read_json).unwrap_or_default();
+        let (path, state) = read_state(path);
         let mut store = Self { path, state };
         if store.state.client_id.is_empty() {
             store.state.client_id = hex(&crypto::random_bytes::<16>());
@@ -318,6 +320,62 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(&temp, path)
 }
 
+/// The path is dropped when its file is unreadable and cannot be set aside: nothing is then saved.
+fn read_state(path: Option<PathBuf>) -> (Option<PathBuf>, StoredState) {
+    let Some(bytes) = path.as_deref().and_then(|path| match fs::read(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        bytes => Some(bytes),
+    }) else {
+        return (path, StoredState::default());
+    };
+    let error = match bytes.map_err(|error| error.to_string()).and_then(|bytes| parse_state(&bytes)) {
+        Ok((state, None)) => return (path, state),
+        Ok((state, Some(error))) => {
+            log::error!("Stream settings and displays ignored in {path:?}: {error}");
+            return (path.filter(|path| set_aside(path)), state);
+        }
+        Err(error) => error,
+    };
+    log::error!("Ignoring unreadable {path:?}: {error}");
+    (path.filter(|path| set_aside(path)), StoredState::default())
+}
+
+/// The hosts and their pairings survive settings that this version cannot read; the error is then returned too.
+fn parse_state(bytes: &[u8]) -> Result<(StoredState, Option<String>), String> {
+    let mut json: Value = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    let error = match StoredState::deserialize(&json) {
+        Ok(state) => return Ok((state, None)),
+        Err(error) => error.to_string(),
+    };
+    if let Some(state) = json.as_object_mut() {
+        state.remove("settings");
+    }
+    for host in
+        json.get_mut("hosts").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut)
+    {
+        host.remove("displays");
+    }
+    let state = StoredState::deserialize(&json).map_err(|_| error.clone())?;
+    Ok((state, Some(error)))
+}
+
+/// An unreadable file (written by a newer version, or damaged) is kept beside the new one, never
+/// overwritten. `false`: it is still in place.
+fn set_aside(path: &Path) -> bool {
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
+    let kept = path.with_extension(format!("unreadable-{seconds}"));
+    match fs::rename(path, &kept) {
+        Ok(()) => {
+            log::warn!("Unreadable {path:?} kept as {kept:?}");
+            true
+        }
+        Err(error) => {
+            log::error!("Cannot set the unreadable {path:?} aside: {error}");
+            false
+        }
+    }
+}
+
 fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     let bytes = fs::read(path).ok()?;
     serde_json::from_slice(&bytes).inspect_err(|error| log::error!("Ignoring unreadable {path:?}: {error}")).ok()
@@ -433,6 +491,57 @@ mod tests {
             assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
         fs::remove_file(path).unwrap();
+    }
+
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("miroar-client-{}", hex(&crypto::random_bytes::<8>())));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn kept_files(dir: &Path) -> Vec<String> {
+        let files = fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path());
+        files
+            .filter(|path| path.to_string_lossy().contains(".unreadable-"))
+            .map(|path| fs::read_to_string(path).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn pairings_survive_settings_of_a_newer_version() {
+        let dir = temp_dir();
+        let path = dir.join("client.json");
+        let mut store = ClientStore::open(Some(path.clone()));
+        store.add_host("Gaming host", address(), Some("server"));
+        store.save_pairing(address(), "server", &[3; 32]);
+        let newer = fs::read_to_string(&path).unwrap().replace("\"borderless\"", "\"hologram\"");
+        assert!(newer.contains("hologram"));
+        fs::write(&path, &newer).unwrap();
+        let reopened = ClientStore::open(Some(path.clone()));
+        assert_eq!(reopened.secret(address()), Some([3; 32]));
+        assert_eq!(reopened.identity("").id, store.identity("").id);
+        assert_eq!(reopened.settings(), StreamSettings::default());
+        assert_eq!(kept_files(&dir), [newer]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_unreadable_file_is_kept_aside() {
+        let dir = temp_dir();
+        let path = dir.join("client.json");
+        fs::write(&path, "{ damaged").unwrap();
+        let store = ClientStore::open(Some(path.clone()));
+        assert!(store.hosts().is_empty());
+        assert_eq!(kept_files(&dir), ["{ damaged"]);
+        assert_eq!(ClientStore::open(Some(path)).identity("").id, store.identity("").id);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let json = br#"{"clientId":"abc","hosts":[],"later":1,"settings":{"audio":false,"later":{}}}"#;
+        let (state, error) = parse_state(json).unwrap();
+        assert_eq!((state.settings.audio, error), (false, None));
     }
 
     #[test]

@@ -13,7 +13,7 @@ use miroar_server::config::{HostPaths, ServerConfig};
 use miroar_server::control::{HostEvents, HostUpdates};
 use miroar_server::service::HostService;
 use miroar_server::store::ServerStore;
-use miroar_update::{Program, State as UpdateState, Updater};
+use miroar_update::{Program, Updater};
 
 use super::agent_api::{self, Event, Handler, Reply, Request, Subscribers};
 
@@ -96,10 +96,8 @@ fn prepare_system() {
 fn prepare_system() {}
 
 fn start(paths: HostPaths) -> Result<(), String> {
-    let mut config = ServerConfig::load(&paths.config).unwrap_or_else(|error| {
-        log::error!("Unreadable host settings, using the defaults: {error}");
-        ServerConfig::default()
-    });
+    let mut config =
+        ServerConfig::load(&paths.config).unwrap_or_else(|error| ServerConfig::after_error(&paths.config, &error));
     config.test_pattern |= !cfg!(windows);
     let subscribers = Arc::new(Subscribers::default());
     let events = Arc::new(AgentEvents { subscribers: subscribers.clone(), pin: Mutex::default() });
@@ -152,8 +150,10 @@ fn start_auto_install(agent: Arc<Agent>) {
     let _ = thread::Builder::new().name("miroar-update-install".into()).spawn(move || {
         loop {
             thread::sleep(INSTALL_POLL);
-            let is_ready = matches!(agent.updater.state(), UpdateState::Ready { .. });
-            if is_ready && agent.service.settings().auto_update && agent.service.server().reserve() {
+            if agent.updater.can_auto_install()
+                && agent.service.settings().auto_update
+                && agent.service.server().reserve()
+            {
                 let _ = agent.install_update();
             }
         }

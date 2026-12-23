@@ -22,7 +22,7 @@ use miroar_server::control::{HostEvents, HostUpdates};
 use miroar_server::network::{self, NetworkInterface};
 use miroar_server::service::{HostService, HostStatus};
 use miroar_server::store::ServerStore;
-use miroar_update::{State as UpdateState, Updater};
+use miroar_update::Updater;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{App, AppHandle, Emitter, Manager, State, UserAttentionType};
@@ -206,10 +206,9 @@ fn start_local(app: &App, events: Arc<WindowEvents>) -> Result<Arc<HostService>,
     let config_path = ServerConfig::default_path();
     let is_first_run = config_path.as_deref().is_none_or(|path| !path.exists());
     let mut config = match config_path.as_deref() {
-        Some(path) => ServerConfig::load_or_import(path).unwrap_or_else(|error| {
-            log::error!("Unreadable host settings, using the defaults: {error}");
-            ServerConfig::default()
-        }),
+        Some(path) => {
+            ServerConfig::load_or_import(path).unwrap_or_else(|error| ServerConfig::after_error(path, &error))
+        }
         None => ServerConfig::default(),
     };
     // This file marks the first run: without it, the start at sign-in would come back at every start.
@@ -258,9 +257,8 @@ fn start_auto_install(app: AppHandle, service: Arc<HostService>, updater: Arc<Up
     let _ = std::thread::Builder::new().name("miroar-update-install".into()).spawn(move || {
         loop {
             std::thread::sleep(INSTALL_POLL);
-            let is_ready = matches!(updater.state(), UpdateState::Ready { .. });
             // A failure is logged by the updater, which then shows it in the settings.
-            if is_ready && service.settings().auto_update && service.server().reserve() {
+            if updater.can_auto_install() && service.settings().auto_update && service.server().reserve() {
                 let _ = install_update(&app, &service, &updater);
             }
         }

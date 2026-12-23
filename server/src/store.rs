@@ -7,6 +7,7 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use miroar_protocol::crypto::{self, KEY_LEN, Key};
 use miroar_protocol::handshake::{Identity, PairingStore};
@@ -50,7 +51,7 @@ impl ServerStore {
     }
 
     pub fn open_sealed(path: Option<PathBuf>, sealing: Sealing) -> Self {
-        let state = path.as_deref().and_then(read_state).unwrap_or_default();
+        let (path, state) = open_state(path);
         let mut store = Self { path, sealing, state };
         let mut is_changed = store.seal_plain_secrets();
         if store.state.server_id.is_empty() {
@@ -70,7 +71,7 @@ impl ServerStore {
     /// Copies the identity and the pairings to `to`, their secrets sealed again for `sealing`, when
     /// the host moves between the user's files and the computer's. Without `from`, nothing is copied.
     pub fn copy(from: &Path, to: &Path, sealing: Sealing) -> Result<(), String> {
-        let Some(mut state) = read_state(from) else {
+        let Some(mut state) = read_state(from)? else {
             return Ok(());
         };
         for client in &mut state.clients {
@@ -169,9 +170,42 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(&temp, path)
 }
 
-fn read_state(path: &Path) -> Option<StoredState> {
-    let bytes = fs::read(path).ok()?;
-    serde_json::from_slice(&bytes).inspect_err(|error| log::error!("Ignoring unreadable {path:?}: {error}")).ok()
+/// The path is dropped when its file is unreadable and cannot be set aside: nothing is then saved.
+fn open_state(path: Option<PathBuf>) -> (Option<PathBuf>, StoredState) {
+    match path.as_deref().map_or(Ok(None), read_state) {
+        Ok(state) => (path, state.unwrap_or_default()),
+        Err(error) => {
+            log::error!("Pairings ignored: {error}");
+            (path.filter(|path| set_aside(path)), StoredState::default())
+        }
+    }
+}
+
+/// `None`: no file yet.
+fn read_state(path: &Path) -> Result<Option<StoredState>, String> {
+    let describe = |error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| describe(&error)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(describe(&error)),
+    }
+}
+
+/// An unreadable file (written by a newer version, or damaged) is kept beside the new one, never
+/// overwritten. `false`: it is still in place.
+pub(crate) fn set_aside(path: &Path) -> bool {
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
+    let kept = path.with_extension(format!("unreadable-{seconds}"));
+    match fs::rename(path, &kept) {
+        Ok(()) => {
+            log::warn!("Unreadable {path:?} kept as {kept:?}");
+            true
+        }
+        Err(error) => {
+            log::error!("Cannot set the unreadable {path:?} aside: {error}");
+            false
+        }
+    }
 }
 
 const SEALED_PREFIX: &str = "dpapi:";
@@ -267,6 +301,21 @@ mod tests {
         assert_eq!((copied.server_id(), copied.secret("mac")), (store.server_id(), Some([9; 32])));
         assert_eq!(ServerStore::copy(&dir.join("none.json"), &dir.join("other.json"), Sealing::User), Ok(()));
         assert!(!dir.join("other.json").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_unreadable_file_is_kept_aside() {
+        let dir = std::env::temp_dir().join(format!("miroar-store-kept-{}", hex(&crypto::random_bytes::<4>())));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("server.json");
+        fs::write(&path, r#"{"serverId":"abc","clients":"later"}"#).unwrap();
+        assert!(ServerStore::copy(&path, &dir.join("copy.json"), Sealing::Machine).is_err());
+        let store = ServerStore::open(Some(path.clone()));
+        assert!(store.clients().is_empty());
+        assert_eq!(ServerStore::open(Some(path)).server_id(), store.server_id());
+        let names = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        assert_eq!(names.filter(|name| name.starts_with("server.unreadable-")).count(), 1);
         fs::remove_dir_all(dir).unwrap();
     }
 

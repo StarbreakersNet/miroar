@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use miroar_protocol::DEFAULT_PORT;
 use serde::{Deserialize, Serialize};
 
-use crate::store::Sealing;
+use crate::store::{Sealing, set_aside};
 
 /// The host's files: in the user's folders (`%APPDATA%\Miroar`), or in the computer's
 /// (`%ProgramData%\Miroar`) when the host starts with Windows, as the system, before any sign-in.
@@ -52,7 +52,7 @@ pub fn machine_dir() -> PathBuf {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "snake_case", deny_unknown_fields)]
+#[serde(default, rename_all = "snake_case")]
 pub struct ServerConfig {
     pub port: u16,
     /// Name shown to the client; defaults to the computer's name.
@@ -113,6 +113,15 @@ impl ServerConfig {
         Ok(config)
     }
 
+    /// The defaults, once the settings turned out to be unreadable: their file is kept aside.
+    pub fn after_error(path: &Path, error: &str) -> Self {
+        log::error!("Unreadable host settings, using the defaults: {error}");
+        if path.exists() {
+            set_aside(path);
+        }
+        Self::default()
+    }
+
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let text = toml::to_string_pretty(self).map_err(|error| error.to_string())?;
         path.parent()
@@ -158,8 +167,22 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_keys() {
-        assert!(toml::from_str::<ServerConfig>("prot = 5000").is_err());
+    fn ignores_the_keys_of_a_newer_version() {
+        let config: ServerConfig = toml::from_str("port = 5000\nlater = true").unwrap();
+        assert_eq!(config, ServerConfig { port: 5000, ..ServerConfig::default() });
+    }
+
+    #[test]
+    fn unreadable_settings_are_kept_aside() {
+        let dir = std::env::temp_dir().join(format!("miroar-config-kept-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("host.toml");
+        fs::write(&path, "port = \"later\"").unwrap();
+        let error = ServerConfig::load(&path).unwrap_err();
+        assert_eq!(ServerConfig::after_error(&path, &error), ServerConfig::default());
+        assert!(!path.exists());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

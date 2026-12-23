@@ -11,7 +11,7 @@ use miroar_server::control::HostEvents;
 use tauri::{AppHandle, Manager};
 
 use super::agent_api::{self, Reply, Request};
-use super::{HIDDEN_ARG, WindowEvents};
+use super::{HIDDEN_ARG, WindowEvents, boot};
 use crate::commands::CommandError;
 use crate::update;
 
@@ -70,12 +70,14 @@ impl AgentLink {
     }
 }
 
-/// The agent updated itself: the window starts again from its executable, in the same version.
+/// The agent updated itself: the window starts again from the installed executable, in the
+/// same version. Not from the path in the reply: another program could answer on the agent's port.
 fn follow_version(app: &AppHandle, path: &std::path::Path) {
-    let Ok(Reply::Hello { version, exe }) = agent_api::call(path, &Request::Hello) else {
+    let Ok(Reply::Hello { version, .. }) = agent_api::call(path, &Request::Hello) else {
         return;
     };
     if version != env!("CARGO_PKG_VERSION") {
+        let exe = boot::installed_exe();
         log::info!("The host is now {version}: starting the window again from {}", exe.display());
         let is_visible = app.get_webview_window("main").and_then(|window| window.is_visible().ok());
         let args = if is_visible == Some(true) { vec![] } else { vec![HIDDEN_ARG.into()] };

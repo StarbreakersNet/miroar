@@ -339,7 +339,7 @@ impl Session {
                 can_crop,
                 can_hide_desktop,
             ),
-            ServerMessage::Error { kind } => return Err(SessionError::Refused(kind)),
+            ServerMessage::Error { kind, .. } => return Err(SessionError::Refused(kind)),
             _ => return Err(SessionError::Handshake(HandshakeError::Unexpected)),
         };
         log::info!(
@@ -454,6 +454,15 @@ impl Session {
         sent
     }
 
+    /// The host moves to this update channel and looks for its version; its state then comes back with
+    /// [`HostUpdate::channel`].
+    pub fn set_host_channel(&self, channel: &str) -> io::Result<()> {
+        if self.host_update().is_none_or(|update| update.channel.is_none()) {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "this host has no update channels"));
+        }
+        self.shared.send(&ClientMessage::FollowChannel { channel: channel.to_owned() })
+    }
+
     /// What to hide of the picture, answered by [`SessionEvent::Crop`]: by the host, which shows it all
     /// again when something appears in a hidden bar, or here for a host that does not watch them.
     pub fn set_crop(&self, request: CropRequest) -> io::Result<()> {
@@ -566,7 +575,7 @@ fn spawn_control_reader(shared: Arc<Shared>, mut reader: ChannelReader<TcpStream
                 }
                 Ok(ServerMessage::HostUpdate { update }) => shared.receive_host_update(update),
                 Ok(ServerMessage::Crop { crop }) => (shared.on_event)(SessionEvent::Crop { crop }),
-                Ok(ServerMessage::Error { kind }) => return shared.end(EndReason::ServerError { kind }),
+                Ok(ServerMessage::Error { kind, .. }) => return shared.end(EndReason::ServerError { kind }),
                 Ok(_) => {}
                 Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
                     return shared.end(EndReason::ServerClosed);

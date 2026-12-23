@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use miroar_client_core::protocol::control::{HostUpdate, HostUpdateState};
-use miroar_update::{Info, Program, State as UpdateState, Updater};
+use miroar_update::{Channel, Info, Program, State as UpdateState, Updater};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::commands::CommandError;
+use crate::commands::{CommandError, Store};
 use crate::host::agent_api::Request;
 use crate::host::{self, HostState};
 
@@ -65,6 +65,22 @@ pub fn relaunch(app: &AppHandle, target: PathBuf, args: Vec<OsString>) {
     }
 }
 
+/// At startup. A beta or an alpha installed by hand saves its channel: its user stays on it once
+/// they get the stable of the same number.
+pub fn restore_channel(updater: &Updater, saved: Option<&str>, save: impl FnOnce(&str)) {
+    if let Some(channel) = saved.and_then(|name| name.parse().ok()) {
+        updater.set_channel(channel);
+    } else if saved.is_none() && updater.channel() != Channel::Stable {
+        save(updater.channel().name());
+    }
+}
+
+pub fn restore_client_channel(app: &AppHandle) {
+    let mut store = app.state::<Store>().inner().lock();
+    let saved = store.update_channel().map(str::to_owned);
+    restore_channel(&app.state::<AppUpdater>().0, saved.as_deref(), |channel| store.set_update_channel(channel));
+}
+
 /// What a watching client shows of the host's update.
 pub fn host_update(info: &Info) -> HostUpdate {
     let state = match &info.state {
@@ -79,7 +95,7 @@ pub fn host_update(info: &Info) -> HostUpdate {
         UpdateState::Installing { version } => HostUpdateState::Installing { version: version.clone() },
         UpdateState::Failed { error } => HostUpdateState::Failed { kind: error_code(error.kind) },
     };
-    HostUpdate { current: info.current.to_owned(), state }
+    HostUpdate { current: info.current.to_owned(), state, channel: Some(info.channel.name().to_owned()) }
 }
 
 fn percent(done: u64, total: u64) -> u8 {
@@ -109,6 +125,44 @@ pub fn update_check(app: AppHandle, updater: State<'_, AppUpdater>) -> Result<Va
     })
 }
 
+/// Saved, then the new channel's version is looked for at once.
+#[tauri::command]
+pub fn update_set_channel(
+    channel: Channel,
+    app: AppHandle,
+    updater: State<'_, AppUpdater>,
+) -> Result<Value, CommandError> {
+    agent_update(&app, &Request::UpdateSetChannel { channel }).unwrap_or_else(|| {
+        if let Some(service) = app.try_state::<HostState>().as_deref().and_then(HostState::service) {
+            host::follow_channel(service, &updater.0, channel)
+                .map_err(|error| CommandError::new("saveFailed", error))?;
+        } else {
+            app.state::<Store>().inner().lock().set_update_channel(channel.name());
+            updater.0.switch_channel(channel);
+        }
+        Ok(serde_json::to_value(updater.0.info())?)
+    })
+}
+
+/// Downloads the channel's older version, then installs it like an update.
+#[tauri::command]
+pub async fn update_go_back(app: AppHandle) -> Result<(), CommandError> {
+    tauri::async_runtime::spawn_blocking(move || go_back(&app))
+        .await
+        .map_err(|error| CommandError::new("unknown", error))?
+}
+
+fn go_back(app: &AppHandle) -> Result<(), CommandError> {
+    if let Some(reply) = agent_update(app, &Request::UpdateGoBack) {
+        return reply.map(drop);
+    }
+    let updater = app.state::<AppUpdater>();
+    if updater.0.go_back().map_err(|error| CommandError::new("updateFailed", error))? {
+        update_install(app.clone(), updater)?;
+    }
+    Ok(())
+}
+
 /// On the host, refused while a client is watching.
 #[tauri::command]
 pub fn update_install(app: AppHandle, updater: State<'_, AppUpdater>) -> Result<(), CommandError> {
@@ -133,7 +187,15 @@ mod tests {
     use super::*;
 
     fn info(state: UpdateState) -> Info {
-        Info { state, current: "0.3.1", checked_at: None, can_install: true, releases_url: String::new() }
+        Info {
+            state,
+            current: "0.3.1",
+            checked_at: None,
+            can_install: true,
+            channel: Channel::Stable,
+            go_back_version: None,
+            releases_url: String::new(),
+        }
     }
 
     #[test]
@@ -141,10 +203,26 @@ mod tests {
         let downloading =
             UpdateState::Downloading { version: "0.4.0".into(), notes: "x".repeat(9000), done: 50, total: 200 };
         let update = host_update(&info(downloading));
-        assert_eq!(update.current, "0.3.1");
+        assert_eq!((update.current.as_str(), update.channel.as_deref()), ("0.3.1", Some("stable")));
         assert_eq!(update.state, HostUpdateState::Downloading { version: "0.4.0".into(), percent: 25 });
         let failed = UpdateState::Failed { error: Error::new(ErrorKind::ChecksumMismatch, "detail") };
         assert_eq!(host_update(&info(failed)).state, HostUpdateState::Failed { kind: "checksumMismatch".into() });
         assert_eq!(percent(10, 0), 0);
+    }
+
+    fn restored(current: &'static str, saved: Option<&str>) -> (Channel, Option<String>) {
+        let updater = Updater::new(Program::Manual, current);
+        let mut kept = None;
+        restore_channel(&updater, saved, |channel| kept = Some(channel.to_owned()));
+        (updater.channel(), kept)
+    }
+
+    #[test]
+    fn the_saved_channel_comes_back_or_the_installed_one() {
+        assert_eq!(restored("0.12.0-beta.1", Some("stable")), (Channel::Stable, None));
+        assert_eq!(restored("0.11.0", Some("beta")), (Channel::Beta, None));
+        assert_eq!(restored("0.11.0", None), (Channel::Stable, None));
+        assert_eq!(restored("0.12.0-beta.1", None), (Channel::Beta, Some("beta".into())));
+        assert_eq!(restored("0.11.0", Some("nightly")), (Channel::Stable, None));
     }
 }

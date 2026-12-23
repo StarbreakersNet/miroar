@@ -88,6 +88,11 @@ pub enum ClientMessage {
     CheckHostUpdate,
     /// Installs the host's ready version: the host then restarts, and the session ends.
     InstallHostUpdate,
+    /// The host moves to this update channel and looks for its version. Sent only when
+    /// [`HostUpdate::channel`] is known.
+    FollowChannel {
+        channel: String,
+    },
     /// Sent only when [`ServerMessage::StreamStarted`] has `can_crop`.
     Crop {
         request: CropRequest,
@@ -175,12 +180,22 @@ pub enum ServerMessage {
     Crop {
         crop: Crop,
     },
+    #[serde(rename_all = "camelCase")]
     Error {
         kind: ErrorKind,
+        /// With [`ErrorKind::VersionMismatch`]: tells which side is behind.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        protocol_version: Option<u8>,
     },
     /// A message of a newer host.
     #[serde(other)]
     Unknown,
+}
+
+impl ServerMessage {
+    pub fn error(kind: ErrorKind) -> Self {
+        Self::Error { kind, protocol_version: None }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,6 +204,9 @@ pub struct HostUpdate {
     /// The host's running version.
     pub current: String,
     pub state: HostUpdateState,
+    /// `stable`, `beta` or `alpha`; absent for a host without channels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -260,6 +278,9 @@ pub struct HostStats {
 #[serde(rename_all = "camelCase")]
 pub enum ErrorKind {
     VersionMismatch,
+    /// Never sent, like `ClientTooOld`: a `VersionMismatch` once the client knows which side is behind.
+    HostTooOld,
+    ClientTooOld,
     NotPaired,
     WrongPin,
     /// Too many wrong codes in a row, or another pairing in progress.
@@ -389,8 +410,8 @@ mod tests {
         server.secure(&[2; 32], &[1; 32]);
         client.send(&ClientMessage::Ping { client_time_us: 42 }).unwrap();
         assert_eq!(server.recv::<ClientMessage>().unwrap(), ClientMessage::Ping { client_time_us: 42 });
-        server.send(&ServerMessage::Error { kind: ErrorKind::Busy }).unwrap();
-        assert_eq!(client.recv::<ServerMessage>().unwrap(), ServerMessage::Error { kind: ErrorKind::Busy });
+        server.send(&ServerMessage::error(ErrorKind::Busy)).unwrap();
+        assert_eq!(client.recv::<ServerMessage>().unwrap(), ServerMessage::error(ErrorKind::Busy));
     }
 
     #[test]
@@ -485,7 +506,11 @@ mod tests {
 
     #[test]
     fn host_update_is_tagged_json() {
-        let update = HostUpdate { current: "0.3.1".into(), state: HostUpdateState::Ready { version: "0.4.0".into() } };
+        let update = HostUpdate {
+            current: "0.3.1".into(),
+            state: HostUpdateState::Ready { version: "0.4.0".into() },
+            channel: None,
+        };
         let json = serde_json::to_string(&ServerMessage::HostUpdate { update: update.clone() }).unwrap();
         assert_eq!(
             json,

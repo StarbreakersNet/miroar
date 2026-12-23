@@ -1,5 +1,7 @@
 //! Version numbers and channels: `0.12.0-beta.3` is the third beta of 0.12.0.
 
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 
 /// From the least to the most stable, which is also their order for a same number.
@@ -17,9 +19,26 @@ impl Channel {
         Version::parse(version).map_or(Self::Stable, |version| version.channel)
     }
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Alpha => "alpha",
+            Self::Beta => "beta",
+            Self::Stable => "stable",
+        }
+    }
+
     /// A channel also gets the versions of the more stable ones: nobody stays on an old beta.
     pub fn accepts(self, version: Version) -> bool {
         version.channel >= self
+    }
+}
+
+/// The name saved in the settings; an unknown one is left to the caller, which then keeps the default.
+impl FromStr for Channel {
+    type Err = ();
+
+    fn from_str(name: &str) -> Result<Self, ()> {
+        [Self::Alpha, Self::Beta, Self::Stable].into_iter().find(|channel| channel.name() == name).ok_or(())
     }
 }
 
@@ -90,5 +109,14 @@ mod tests {
         assert!(["0.11.0", "0.11.0-beta.1", "0.11.0-alpha.1"].iter().all(|text| accepts(Channel::Alpha, text)));
         assert_eq!(Channel::of("0.12.0-beta.3"), Channel::Beta);
         assert_eq!(Channel::of("0.11.0"), Channel::Stable);
+    }
+
+    #[test]
+    fn channels_are_saved_by_name() {
+        for channel in [Channel::Alpha, Channel::Beta, Channel::Stable] {
+            assert_eq!(channel.name().parse(), Ok(channel));
+            assert_eq!(serde_json::to_value(channel).unwrap(), channel.name());
+        }
+        assert_eq!("nightly".parse::<Channel>(), Err(()));
     }
 }

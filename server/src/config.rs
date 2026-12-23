@@ -71,6 +71,8 @@ pub struct ServerConfig {
     pub interface: Option<String>,
     /// Downloads new versions and installs them when no client is watching.
     pub auto_update: bool,
+    /// `stable`, `beta` or `alpha`; `None`: the channel of the installed version.
+    pub update_channel: Option<String>,
 }
 
 impl Default for ServerConfig {
@@ -85,6 +87,7 @@ impl Default for ServerConfig {
             announce: true,
             interface: None,
             auto_update: true,
+            update_channel: None,
         }
     }
 }

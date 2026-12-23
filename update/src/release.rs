@@ -1,5 +1,7 @@
 //! Reading the GitHub releases: the newest version of a channel, this program's archive, checksums.
 
+use std::cmp::Ordering;
+
 use serde::Deserialize;
 
 use crate::{Channel, Error, ErrorKind, Version};
@@ -34,8 +36,20 @@ pub struct Release {
     pub sums: Option<GhAsset>,
 }
 
-/// The newest release that `channel` accepts, if it is newer than `current`, with the archive named `asset`.
-pub fn parse(json: &str, current: &str, channel: Channel, asset: Option<&str>) -> Result<Option<Release>, Error> {
+/// The first version with channels: going back further would leave an app that cannot come back.
+const OLDEST_GO_BACK: &str = "0.11.0";
+
+/// The newest release that a channel accepts, compared with the running version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Found {
+    Newer(Release),
+    /// Older than the running version, which comes from a less stable channel.
+    GoBack(Release),
+    Nothing,
+}
+
+/// `asset`: name of this program's archive.
+pub fn parse(json: &str, current: &str, channel: Channel, asset: Option<&str>) -> Result<Found, Error> {
     let releases: Vec<GhRelease> =
         serde_json::from_str(json).map_err(|error| Error::new(ErrorKind::InvalidResponse, error))?;
     if releases.is_empty() {
@@ -46,10 +60,16 @@ pub fn parse(json: &str, current: &str, channel: Channel, asset: Option<&str>) -
         .filter_map(|release| Some((release.version()?, release)))
         .filter(|(version, _)| channel.accepts(*version))
         .max_by_key(|(version, _)| *version);
-    let current = Version::parse(current);
-    Ok(newest
-        .filter(|(version, _)| current.is_some_and(|current| *version > current))
-        .map(|(_, release)| release.into_release(asset)))
+    let (Some((version, release)), Some(current)) = (newest, Version::parse(current)) else {
+        return Ok(Found::Nothing);
+    };
+    let can_go_back =
+        !channel.accepts(current) && Version::parse(OLDEST_GO_BACK).is_some_and(|oldest| version >= oldest);
+    Ok(match version.cmp(&current) {
+        Ordering::Greater => Found::Newer(release.into_release(asset)),
+        Ordering::Less if can_go_back => Found::GoBack(release.into_release(asset)),
+        _ => Found::Nothing,
+    })
 }
 
 impl GhRelease {
@@ -115,12 +135,26 @@ mod tests {
     }
 
     fn found(json: &str, current: &str, channel: Channel) -> Option<String> {
-        parse(json, current, channel, None).unwrap().map(|release| release.version)
+        newer(parse(json, current, channel, None).unwrap()).map(|release| release.version)
+    }
+
+    fn newer(found: Found) -> Option<Release> {
+        match found {
+            Found::Newer(release) => Some(release),
+            _ => None,
+        }
+    }
+
+    fn go_back(json: &str, current: &str, channel: Channel) -> Option<String> {
+        match parse(json, current, channel, None).unwrap() {
+            Found::GoBack(release) => Some(release.version),
+            _ => None,
+        }
     }
 
     #[test]
     fn release_is_read_from_github_json() {
-        let release = parse(JSON, "0.2.0", Channel::Stable, Some("Miroar-Windows.zip")).unwrap().unwrap();
+        let release = newer(parse(JSON, "0.2.0", Channel::Stable, Some("Miroar-Windows.zip")).unwrap()).unwrap();
         assert_eq!(release.version, "0.2.1");
         assert_eq!(release.notes, "Corrections");
         assert_eq!(release.archive.unwrap().browser_download_url, "https://x/win.zip");
@@ -129,9 +163,10 @@ mod tests {
 
     #[test]
     fn up_to_date_or_without_archive() {
-        assert_eq!(parse(JSON, "0.2.1", Channel::Stable, Some("Miroar-macOS.zip")).unwrap(), None);
-        assert_eq!(parse(JSON, "0.2.0", Channel::Stable, Some("Miroar-Linux.tar.gz")).unwrap().unwrap().archive, None);
-        assert_eq!(parse(JSON, "0.2.0", Channel::Stable, None).unwrap().unwrap().archive, None);
+        assert_eq!(parse(JSON, "0.2.1", Channel::Stable, Some("Miroar-macOS.zip")).unwrap(), Found::Nothing);
+        for asset in [Some("Miroar-Linux.tar.gz"), None] {
+            assert_eq!(newer(parse(JSON, "0.2.0", Channel::Stable, asset).unwrap()).unwrap().archive, None);
+        }
         assert_eq!(parse("<html>", "0.2.0", Channel::Stable, None).unwrap_err().kind, ErrorKind::InvalidResponse);
     }
 
@@ -157,6 +192,21 @@ mod tests {
         let json = published(&[("0.11.0", false), ("0.11.0-beta.3", true)]);
         assert_eq!(found(&json, "0.11.0-beta.3", Channel::Beta).as_deref(), Some("0.11.0"));
         assert_eq!(found(&json, "0.11.0-beta.3", Channel::Stable).as_deref(), Some("0.11.0"));
+    }
+
+    #[test]
+    fn a_calmer_channel_offers_to_go_back() {
+        let json = published(&[("0.13.0-alpha.1", true), ("0.12.0-beta.2", true), ("0.11.0", false)]);
+        assert_eq!(go_back(&json, "0.12.0-beta.2", Channel::Stable).as_deref(), Some("0.11.0"));
+        assert_eq!(go_back(&json, "0.13.0-alpha.1", Channel::Beta).as_deref(), Some("0.12.0-beta.2"));
+        assert_eq!(go_back(&json, "0.12.0-beta.2", Channel::Beta), None);
+        assert_eq!(go_back(&json, "0.11.1", Channel::Stable), None, "a withdrawn release");
+    }
+
+    #[test]
+    fn nothing_to_go_back_to_before_the_channels() {
+        let json = published(&[("0.11.0-beta.1", true), ("0.10.8", false)]);
+        assert_eq!(go_back(&json, "0.11.0-beta.1", Channel::Stable), None);
     }
 
     #[test]

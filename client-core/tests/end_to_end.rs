@@ -192,13 +192,18 @@ fn streams_through_the_chosen_interface() {
 /// A host whose next version is ready; installing it fails once if asked.
 struct FakeUpdates {
     state: Mutex<HostUpdateState>,
+    channel: Mutex<String>,
     checks: Mutex<u32>,
     is_failing: bool,
 }
 
 impl HostUpdates for FakeUpdates {
     fn state(&self) -> HostUpdate {
-        HostUpdate { current: "0.3.1".into(), state: self.state.lock().unwrap().clone() }
+        HostUpdate {
+            current: "0.3.1".into(),
+            state: self.state.lock().unwrap().clone(),
+            channel: Some(self.channel.lock().unwrap().clone()),
+        }
     }
 
     fn check(&self) {
@@ -213,6 +218,11 @@ impl HostUpdates for FakeUpdates {
         };
         *self.state.lock().unwrap() = state;
         result
+    }
+
+    fn follow_channel(&self, channel: &str) -> Result<(), String> {
+        *self.channel.lock().unwrap() = channel.to_owned();
+        Ok(())
     }
 }
 
@@ -230,6 +240,7 @@ fn host_updates(events: &Mutex<Vec<SessionEvent>>) -> Vec<HostUpdateState> {
 fn watch_updating_host(is_failing: bool) -> (Arc<FakeUpdates>, Session, Arc<Mutex<Vec<SessionEvent>>>) {
     let updates = Arc::new(FakeUpdates {
         state: Mutex::new(HostUpdateState::Ready { version: "0.4.0".into() }),
+        channel: Mutex::new("stable".into()),
         checks: Mutex::new(0),
         is_failing,
     });
@@ -261,6 +272,15 @@ fn the_client_follows_and_installs_the_host_update() {
     wait_for("the install", || {
         host_updates(&events).contains(&HostUpdateState::Installing { version: "0.4.0".into() })
     });
+}
+
+#[test]
+fn the_host_follows_the_channel_of_the_client() {
+    let (_updates, session, _events) = watch_updating_host(false);
+    let channel = || session.host_update().and_then(|update| update.channel);
+    wait_for("the host's channel", || channel().as_deref() == Some("stable"));
+    session.set_host_channel("beta").unwrap();
+    wait_for("the client's channel on the host", || channel().as_deref() == Some("beta"));
 }
 
 #[test]

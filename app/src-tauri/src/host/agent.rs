@@ -3,7 +3,7 @@
 //! computer's (`HostPaths::machine`); it updates itself, then exits so that the service starts the
 //! new version. The window drives it through `agent_api`.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -104,7 +104,9 @@ fn start(paths: HostPaths) -> Result<(), String> {
     let store = ServerStore::open_sealed(Some(paths.store.clone()), paths.sealing);
     let service = HostService::start(config, Some(paths.config.clone()), store, events.clone())?;
     let updater = start_updater(&subscribers);
-    service.server().set_updates(Arc::new(AgentUpdates(updater.clone())));
+    super::restore_channel(&service, &updater);
+    let updates = AgentUpdates { service: Arc::downgrade(&service), updater: updater.clone() };
+    service.server().set_updates(Arc::new(updates));
     let api = paths.api.clone();
     let agent = Arc::new(Agent { service, updater, events });
     let handler: Handler = {
@@ -195,6 +197,17 @@ impl Agent {
                 Reply::failed("hostBusy", "a client is watching")
             }
             Request::UpdateInstall => self.install_update(),
+            Request::UpdateSetChannel { channel } => {
+                match super::follow_channel(&self.service, &self.updater, channel) {
+                    Ok(()) => value_reply(&self.updater.info()),
+                    Err(error) => Reply::failed("saveFailed", error),
+                }
+            }
+            Request::UpdateGoBack => match self.updater.go_back() {
+                Ok(true) => self.answer(Request::UpdateInstall),
+                Ok(false) => Reply::Done,
+                Err(error) => Reply::failed("updateFailed", error),
+            },
             Request::ReadLogs { query } => Reply::Logs { page: miroar_logging::read(&query, super::LOCAL_LOG_PAGE) },
             Request::Subscribe => Reply::failed("unknown", "subscriptions have their own connection"),
         }
@@ -224,19 +237,27 @@ fn install_and_exit(updater: &Updater) -> Result<(), miroar_update::Error> {
 }
 
 /// The update asked by the watching client: its session keeps the host reserved until the exit.
-struct AgentUpdates(Arc<Updater>);
+struct AgentUpdates {
+    /// Weak: the service owns the server, which owns this.
+    service: Weak<HostService>,
+    updater: Arc<Updater>,
+}
 
 impl HostUpdates for AgentUpdates {
     fn state(&self) -> HostUpdate {
-        crate::update::host_update(&self.0.info())
+        crate::update::host_update(&self.updater.info())
     }
 
     fn check(&self) {
-        self.0.check_in_background();
+        self.updater.check_in_background();
     }
 
     fn install(&self) -> Result<(), String> {
-        install_and_exit(&self.0).map_err(|error| error.to_string())
+        install_and_exit(&self.updater).map_err(|error| error.to_string())
+    }
+
+    fn follow_channel(&self, channel: &str) -> Result<(), String> {
+        super::follow_channel_named(&self.service, &self.updater, channel)
     }
 }
 

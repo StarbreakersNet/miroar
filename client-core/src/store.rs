@@ -49,6 +49,9 @@ struct StoredState {
     hosts: Vec<StoredHost>,
     #[serde(default)]
     settings: StreamSettings,
+    /// `stable`, `beta` or `alpha`; `None`: the channel of the installed version.
+    #[serde(default)]
+    update_channel: Option<String>,
 }
 
 /// Stream settings chosen in the app, requested from the server on every connection.
@@ -126,6 +129,15 @@ impl ClientStore {
 
     pub fn identity(&self, name: &str) -> Identity {
         Identity { id: self.state.client_id.clone(), name: name.to_owned() }
+    }
+
+    pub fn update_channel(&self) -> Option<&str> {
+        self.state.update_channel.as_deref()
+    }
+
+    pub fn set_update_channel(&mut self, channel: &str) {
+        self.state.update_channel = Some(channel.to_owned());
+        self.persist();
     }
 
     pub fn hosts(&self) -> Vec<HostEntry> {
@@ -514,6 +526,7 @@ mod tests {
         let mut store = ClientStore::open(Some(path.clone()));
         store.add_host("Gaming host", address(), Some("server"));
         store.save_pairing(address(), "server", &[3; 32]);
+        store.set_update_channel("beta");
         let newer = fs::read_to_string(&path).unwrap().replace("\"borderless\"", "\"hologram\"");
         assert!(newer.contains("hologram"));
         fs::write(&path, &newer).unwrap();
@@ -521,6 +534,7 @@ mod tests {
         assert_eq!(reopened.secret(address()), Some([3; 32]));
         assert_eq!(reopened.identity("").id, store.identity("").id);
         assert_eq!(reopened.settings(), StreamSettings::default());
+        assert_eq!(reopened.update_channel(), Some("beta"));
         assert_eq!(kept_files(&dir), [newer]);
         fs::remove_dir_all(dir).unwrap();
     }

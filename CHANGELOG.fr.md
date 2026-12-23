@@ -4,6 +4,8 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
 ### Nouveautés
 
 - Les journaux du client suivent la latence du flux : une ligne par minute donne le temps de chaque étape, de l'écran de l'hôte à celui du client, en moyenne et pour la pire seconde
@@ -37,4 +39,3 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 - Les appairages et les réglages ne sont plus perdus quand leur fichier est illisible, par exemple après un retour à une version plus ancienne : le fichier est gardé à côté au lieu d'être remplacé, et le client garde ses hôtes et ses appairages même si ses réglages sont illisibles
 - L'hôte ignore un réglage qu'il ne connaît pas, au lieu de reprendre ses réglages par défaut
-

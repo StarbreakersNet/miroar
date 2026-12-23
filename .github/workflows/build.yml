@@ -66,6 +66,10 @@ jobs:
       # A single executable, the front end inside: no installer, the updates replace it in place
       - run: yarn tauri build --no-bundle
         working-directory: app
+      # Fails if Windows cannot load the executable, whose DLLs are only looked for in System32
+      - run: target/release/miroar.exe --version
+        shell: bash
+        timeout-minutes: 2
       # Signed with Miroar's self-signed certificate, the same as the macOS app
       # (secrets CODE_SIGNING_CERTIFICATE and CODE_SIGNING_PASSWORD): the same
       # publisher on every version. SmartScreen

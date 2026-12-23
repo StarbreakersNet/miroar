@@ -5,13 +5,16 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::os::windows::ffi::OsStringExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use windows::Win32::Foundation::MAX_PATH;
 use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::core::{HSTRING, PCWSTR};
 use windows_service::service::{
     Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions,
@@ -58,6 +61,7 @@ pub fn install(staging: &Path) -> Result<(), String> {
         stop(&service)?;
     }
     let exe = copy_executable()?;
+    claim_machine_dir()?;
     prepare_machine_dir()?;
     for name in MOVED {
         copy_if_present(&staging.join(name), &machine_dir().join(name))?;
@@ -113,6 +117,20 @@ fn delete_at_restart(path: &Path) {
     if let Err(error) = unsafe { MoveFileExW(&HSTRING::from(path), PCWSTR::null(), MOVEFILE_DELAY_UNTIL_REBOOT) } {
         log::warn!("Cannot remove {} at the next restart: {error}", path.display());
     }
+}
+
+/// Whatever a user put in place of `%ProgramData%\Miroar` is renamed aside, never read nor written to.
+fn claim_machine_dir() -> Result<(), String> {
+    let dir = machine_dir();
+    if acl::is_trusted_dir(&dir) {
+        return Ok(());
+    }
+    if fs::symlink_metadata(&dir).is_ok() {
+        let aside = dir.with_extension(format!("{}.old", std::process::id()));
+        log::warn!("{} belongs to a user: renamed to {}", dir.display(), aside.display());
+        fs::rename(&dir, &aside).map_err(|error| format!("{}: {error}", dir.display()))?;
+    }
+    acl::create_dir(&dir, PRIVATE_DIR)
 }
 
 /// Creates `%ProgramData%\Miroar` for the system and administrators only, and its `logs` folder,
@@ -203,7 +221,8 @@ fn allow_in_firewall(exe: &Path) -> Result<(), String> {
 }
 
 fn netsh(args: &[&str], program: Option<&Path>) -> Result<(), String> {
-    let mut command = Command::new("netsh");
+    // By its full path: a bare name is looked up next to this executable first, in the user's folders.
+    let mut command = Command::new(system_dir()?.join("netsh.exe"));
     command.args(["advfirewall", "firewall"]).args(args).creation_flags(CREATE_NO_WINDOW);
     if let Some(program) = program {
         command.raw_arg(format!("program=\"{}\"", program.display()));
@@ -213,6 +232,16 @@ fn netsh(args: &[&str], program: Option<&Path>) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("firewall: {}", String::from_utf8_lossy(&output.stdout).trim()))
+    }
+}
+
+fn system_dir() -> Result<PathBuf, String> {
+    let mut buffer = [0u16; MAX_PATH as usize];
+    // SAFETY: the buffer lives during the call, which knows its size.
+    let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
+    match buffer.get(..length) {
+        Some(path) if length > 0 => Ok(PathBuf::from(OsString::from_wide(path))),
+        _ => Err("no system folder".to_owned()),
     }
 }
 
@@ -248,4 +277,14 @@ fn create_or_update(manager: &ServiceManager, exe: &Path) -> Result<Service, Str
         .map_err(|error| format!("recovery: {error}"))?;
     service.set_failure_actions_on_non_crash_failures(true).map_err(|error| format!("recovery: {error}"))?;
     Ok(service)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn netsh_is_in_the_system_folder() {
+        assert!(system_dir().unwrap().join("netsh.exe").is_file());
+    }
 }

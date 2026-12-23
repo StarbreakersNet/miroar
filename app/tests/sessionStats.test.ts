@@ -21,6 +21,8 @@ describe("statsRows", () => {
       transferMs: 0.48,
       totalLatencyMs: 15.24,
       displayMs: 6.31,
+      isDisplayUncertain: false,
+      unevennessMs: null,
       decodeMs: null,
       rttMs: 0.4,
       host: {
@@ -79,6 +81,8 @@ describe("statsRows", () => {
       transferMs: null,
       totalLatencyMs: null,
       displayMs: null,
+      isDisplayUncertain: false,
+      unevennessMs: null,
       decodeMs: null,
       rttMs: null,
       host: null,

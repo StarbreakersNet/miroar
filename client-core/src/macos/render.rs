@@ -13,7 +13,7 @@
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
@@ -37,12 +37,15 @@ use objc2_metal::{
     MTLDrawable, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
     MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStoreAction, MTLTexture,
 };
-use objc2_quartz_core::{CACurrentMediaTime, CAEDRMetadata, CAMetalDrawable, CAMetalLayer, kCAGravityResize};
+use objc2_quartz_core::{
+    CACurrentMediaTime, CAEDRMetadata, CAMetalDrawable, CAMetalLayer, CATransaction, kCAGravityResize,
+};
 
 use super::frame::{DecodedFrame, FrameSlot, Next};
 use super::host_windows::HostWindows;
 use crate::curtain::Curtain;
-use crate::platform::{FrameTimes, OutputError};
+use crate::platform::{FrameTimes, OutputError, PresentTiming};
+use crate::screen_times::{ScreenFrame, ScreenTimes};
 
 const SHADER: &str = include_str!("ycbcr.metal");
 
@@ -102,6 +105,22 @@ pub fn set_see_through(layer: &CAMetalLayer, output: Output, is_see_through: boo
     layer.setPixelFormat(output.pixel_format(is_see_through));
 }
 
+/// On the main thread: the renderer follows the layer, frame by frame.
+pub fn set_timing(layer: &CAMetalLayer, timing: PresentTiming) {
+    layer.setDisplaySyncEnabled(timing == PresentTiming::Synced);
+    layer.setPresentsWithTransaction(timing == PresentTiming::WithWindow);
+}
+
+fn timing(layer: &CAMetalLayer) -> PresentTiming {
+    if layer.presentsWithTransaction() {
+        PresentTiming::WithWindow
+    } else if layer.displaySyncEnabled() {
+        PresentTiming::Synced
+    } else {
+        PresentTiming::Immediate
+    }
+}
+
 /// Prepares the window's layer; called on the main thread, before the first render.
 pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
     layer.setDevice(Some(device));
@@ -124,38 +143,6 @@ pub fn configure_layer(layer: &CAMetalLayer, device: &Device, output: Output) {
             PQ_PEAK_NITS,
         );
         layer.setEDRMetadata(Some(&metadata));
-    }
-}
-
-/// When frames reached the client's screen, summed until the statistics read them.
-#[derive(Default)]
-pub struct ScreenTimes {
-    display_us: AtomicU64,
-    displayed: AtomicU64,
-    total_us: AtomicI64,
-    totals: AtomicU64,
-}
-
-impl ScreenTimes {
-    fn record(&self, times: FrameTimes, decoded_us: u64, on_screen_us: u64) {
-        self.display_us.fetch_add(on_screen_us.saturating_sub(decoded_us), Ordering::Relaxed);
-        self.displayed.fetch_add(1, Ordering::Relaxed);
-        if let Some(shown_us) = times.host_shown_us {
-            self.total_us.fetch_add(on_screen_us as i64 - shown_us as i64, Ordering::Relaxed);
-            self.totals.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-
-    /// Averages since the last call: from decoded to on screen, then from shown on the host to on screen.
-    pub fn take(&self) -> (Option<f64>, Option<f64>) {
-        let displayed = self.displayed.swap(0, Ordering::AcqRel);
-        let display_us = self.display_us.swap(0, Ordering::AcqRel);
-        let totals = self.totals.swap(0, Ordering::AcqRel);
-        let total_us = self.total_us.swap(0, Ordering::AcqRel);
-        (
-            (displayed > 0).then(|| display_us as f64 / displayed as f64 / 1000.0),
-            (totals > 0).then(|| total_us as f64 / totals as f64 / 1000.0),
-        )
     }
 }
 
@@ -278,6 +265,7 @@ impl Renderer {
         else {
             return;
         };
+        let timing = timing(&self.layer);
         let Some(drawable) = self.layer.nextDrawable() else {
             return;
         };
@@ -286,7 +274,7 @@ impl Renderer {
             return;
         };
         if let Some((times, decoded_us)) = arrival {
-            self.time_on_screen(&drawable, times, decoded_us);
+            self.time_on_screen(&drawable, timing, times, decoded_us);
             self.presented.fetch_add(1, Ordering::Relaxed);
         }
         let keep_alive = (luma, chroma, image.clone());
@@ -296,20 +284,37 @@ impl Renderer {
         // SAFETY: Metal retains the block until it is called; the textures thus stay valid
         // while the GPU reads them.
         unsafe { command.addCompletedHandler(RcBlock::as_ptr(&completed)) };
-        command.presentDrawable(ProtocolObject::from_ref(&*drawable));
-        command.commit();
+        if timing == PresentTiming::WithWindow {
+            command.commit();
+            command.waitUntilScheduled();
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
+            drawable.present();
+            CATransaction::commit();
+        } else {
+            command.presentDrawable(ProtocolObject::from_ref(&*drawable));
+            command.commit();
+        }
         self.cache.flush(0);
     }
 
-    fn time_on_screen(&self, drawable: &ProtocolObject<dyn CAMetalDrawable>, times: FrameTimes, decoded_us: u64) {
+    fn time_on_screen(
+        &self,
+        drawable: &ProtocolObject<dyn CAMetalDrawable>,
+        timing: PresentTiming,
+        times: FrameTimes,
+        decoded_us: u64,
+    ) {
         let screen_times = self.screen_times.clone();
         let presented = RcBlock::new(move |drawable: NonNull<ProtocolObject<dyn MTLDrawable>>| {
             // SAFETY: Metal passes the drawable it presented, valid during the call.
             let presented_time = unsafe { drawable.as_ref() }.presentedTime();
-            if presented_time > 0.0 {
+            // Zero for a frame that never reached the screen.
+            let on_screen_us = (presented_time > 0.0).then(|| {
                 let ago_us = ((CACurrentMediaTime() - presented_time) * 1_000_000.0).max(0.0) as u64;
-                screen_times.record(times, decoded_us, now_us().saturating_sub(ago_us));
-            }
+                now_us().saturating_sub(ago_us)
+            });
+            screen_times.record(timing, &ScreenFrame { host_shown_us: times.host_shown_us, decoded_us, on_screen_us });
         });
         // SAFETY: Metal retains the block until the drawable is presented or dropped.
         unsafe { drawable.addPresentedHandler(RcBlock::as_ptr(&presented)) };

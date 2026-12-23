@@ -61,6 +61,7 @@ const APP_INFO: AppInfo = {
         motionMarginUs: 1500,
         motionShiftUs: 0,
       },
+      presentTiming: "synced",
       hasOutline: true,
       minLoaderMs: 2500,
     },
@@ -334,6 +335,8 @@ async function openSession(address: string): Promise<ConnectedInfo> {
         transferMs: 0.4 + Math.random() * 0.1,
         decodeMs,
         displayMs,
+        isDisplayUncertain: false,
+        unevennessMs: 1.6 + Math.random(),
         totalLatencyMs: networkLatencyMs + decodeMs + displayMs,
         rttMs: 0.3 + Math.random() * 0.1,
         host: {

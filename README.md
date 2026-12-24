@@ -109,9 +109,9 @@ A beta gets the stables too, and an alpha gets everything newer: the app takes t
 
 Run `release` (Actions tab → release → Run workflow) on the branch to publish, with three fields:
 
-- **channel**: `beta` by default;
-- **type**: `patch`, `minor` or `major`, counted from the latest stable. The largest type of a cycle wins: after `0.11.1-beta.1`, a minor beta is `0.12.0-beta.1`, and what follows stays in `0.12.0`;
-- **dry run**: shows the number, the notes and what was merged since the latest beta, and publishes nothing.
+- **Channel**: `beta` by default. The branch each one is published from is in the table above, any other is refused;
+- **Version bump**: `patch`, `minor` or `major`, the type of the changes, counted from the latest stable. The largest type of a cycle wins: after `0.11.1-beta.1`, a minor beta is `0.12.0-beta.1`, and what follows stays in `0.12.0`;
+- **Dry run**: shows the number, the notes and what was merged since the latest beta, and publishes nothing.
 
 The steps shared by every StarbreakersNet app live in [`release-workflows`](https://github.com/StarbreakersNet/release-workflows), called at a fixed version that Dependabot proposes to update; [`.github/release.json`](.github/release.json) lists the files that Miroar publishes. They compute the number from the tags, refuse what must not be published (nothing under `Unreleased`, the wrong branch) and write the notes. `release` then runs `checks` and `build` with full optimizations, and what follows depends on the channel:
 
@@ -198,7 +198,7 @@ The repository is public: Actions minutes are free. The Windows and macOS builds
 | Workflow | When | What |
 |---|---|---|
 | `checks` | PR ready for review (never a draft), or by hand | Linux only: format, clippy, tests, cross-check of the Windows and macOS code, front end, commit messages. The Rust and front-end jobs only run if their files changed. |
-| `build` | By hand | Windows app (host) and macOS app (client), with the native tests (VideoToolbox included), in the run's artifacts. |
+| `build` | By hand | Windows app (host) and macOS app (client), with the native tests (VideoToolbox included), in the run's artifacts. **Systems** picks one or both; **Full optimizations** builds like a published version, several times slower. |
 | `main` | Each push on `main` | The merge of a version PR publishes its version: the run is named "Release". Any other merge runs `checks` on what changed since the last commit of `main` whose checks passed, so a failure stays red until it is fixed. A later merge may replace these checks, never a publication. |
 | `release` | By hand | `checks`, `build` with full optimizations, then a GitHub Release (beta, alpha) or the version PR (stable). See [Publishing](#publishing). |
 

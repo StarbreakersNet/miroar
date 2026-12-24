@@ -47,7 +47,13 @@
     "shortDescription": "Share a host's screen, or watch it remotely, with low latency",
     "macOS": {
       "minimumSystemVersion": "13.0",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "dmg": {
+        "background": "installer/dmg-background.png",
+        "windowSize": { "width": 660, "height": 400 },
+        "appPosition": { "x": 180, "y": 170 },
+        "applicationFolderPosition": { "x": 480, "y": 170 }
+      }
     }
   },
   "mainBinaryName": "miroar"

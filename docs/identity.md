@@ -13,6 +13,7 @@ Logo: **"Open screen"**. A sun rises in a screen with no bottom edge: the horizo
 | `brand/logo/reserve/miroar-mark-1a.svg` | "Water mirror" option, kept in reserve |
 | `brand/app-icon.svg`, `app-icon-small.svg` | Icon sources (1024 px macOS template; the small one for 48 px and below) |
 | `brand/windows-icon.svg`, `windows-icon-small.svg` | Windows icon sources (`icon.ico`, `Square*Logo.png`): edge to edge, since Windows draws icons without the macOS margin |
+| `brand/installer/` | Pictures of the Windows installer and of the macOS disk image, exported to `app/src-tauri/installer/` |
 | `app/src-tauri/icons/` | App icons, including `tray/trayTemplate*.png` for the macOS menu bar |
 | `app/src/utils/naiveTheme.ts` | Naive UI theme |
 | `app/src/assets/tokens.css` | The same colors as `--mr-*` variables, for what Naive UI does not draw |

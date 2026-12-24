@@ -88,6 +88,7 @@ pub fn uninstall(staging: &Path) -> Result<(), String> {
         let _ = fs::remove_file(machine_dir().join(name));
     }
     let _ = fs::remove_file(paths.api);
+    remove_from_firewall();
     remove_at_restart(&installed_exe());
     log::info!("Start with Windows turned off");
     Ok(())
@@ -205,7 +206,7 @@ fn copy_if_present(from: &Path, to: &Path) -> Result<(), String> {
 /// Windows asks the user the first time a program listens; a service has no one to ask. Private
 /// and domain networks only, as Windows offers by default.
 fn allow_in_firewall(exe: &Path) -> Result<(), String> {
-    let _ = netsh(&["delete", "rule", &format!("name={FIREWALL_RULE}")], None);
+    remove_from_firewall();
     netsh(
         &[
             "add",
@@ -218,6 +219,11 @@ fn allow_in_firewall(exe: &Path) -> Result<(), String> {
         ],
         Some(exe),
     )
+}
+
+/// Fails when there is no such rule, which is as good.
+fn remove_from_firewall() {
+    let _ = netsh(&["delete", "rule", &format!("name={FIREWALL_RULE}")], None);
 }
 
 fn netsh(args: &[&str], program: Option<&Path>) -> Result<(), String> {

@@ -7,9 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- An installer for Windows, `Miroar-Windows-Setup.exe`: Miroar goes to the right folder and the Start menu, without administrator rights, and is removed from the installed apps, service of the start with Windows included. Settings and paired clients are kept unless you ask otherwise. A Miroar already in use has nothing to do
+- A disk image for macOS, `Miroar-macOS.dmg`: drag Miroar onto Applications
+
 ### Changed
 
 - In French, the "Deprecated" title of the release notes is now "Déprécié" instead of "Bientôt retiré"
+
+### Fixed
+
+- Turning off the start of the host with Windows also removes its rule from Windows Firewall
 
 ## [0.12.0] - 2026-12-23
 

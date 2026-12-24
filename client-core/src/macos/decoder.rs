@@ -49,7 +49,7 @@ impl DecodeCounts {
     pub fn take(&self) -> (u64, Option<f64>) {
         let count = self.0.decoded.swap(0, Ordering::AcqRel);
         let total = self.0.decode_us.swap(0, Ordering::AcqRel);
-        (count, (count > 0).then(|| total as f64 / count as f64 / 1000.0))
+        (count, (count > 0).then_some(total as f64 / count as f64 / 1000.0))
     }
 }
 

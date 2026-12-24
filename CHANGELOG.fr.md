@@ -4,9 +4,18 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ## [Unreleased]
 
+### Nouveautés
+
+- Un installeur pour Windows, `Miroar-Windows-Setup.exe` : Miroar va dans le bon dossier et dans le menu Démarrer, sans droits administrateur, et se retire depuis les applications installées, service du démarrage avec Windows compris. Les réglages et les clients appairés sont gardés, sauf demande contraire. Un Miroar déjà utilisé n'a rien à faire
+- Une image disque pour macOS, `Miroar-macOS.dmg` : glissez Miroar sur Applications
+
 ### Changements
 
 - Le titre "Bientôt retiré" des notes de version devient "Déprécié"
+
+### Corrections
+
+- Désactiver le démarrage de l'hôte avec Windows retire aussi sa règle du pare-feu Windows
 
 ## [0.12.0] - 2026-12-23
 

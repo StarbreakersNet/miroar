@@ -55,9 +55,13 @@ Miroar sert à **regarder** un écran, pas à piloter un ordinateur :
 
 Sous Windows, Miroar est une app qui tourne dans la **zone de notification** (les icônes à côté de l'horloge).
 
-1. Téléchargez `Miroar-Windows.zip` depuis la dernière [version publiée](https://github.com/StarbreakersNet/miroar/releases/latest).
-2. Extrayez `miroar.exe` dans un dossier à vous, par exemple `%LOCALAPPDATA%\Programs\Miroar` (à taper dans la barre d'adresse de l'Explorateur de fichiers, en créant le dossier `Miroar`). Évitez `C:\Program Files` : Miroar se met à jour tout seul et doit pouvoir écrire dans son dossier.
-3. Lancez `miroar.exe`. La fenêtre de Miroar s'ouvre sur sa page **État**, et son icône apparaît dans la zone de notification.
+1. Téléchargez `Miroar-Windows-Setup.exe` depuis la dernière [version publiée](https://github.com/StarbreakersNet/miroar/releases/latest).
+2. Ouvrez-le et suivez les étapes (l'avertissement de Windows est expliqué dans [Premier lancement sous Windows](#premier-lancement-sous-windows)). Il installe Miroar pour vous seul, sans droits administrateur, dans `%LOCALAPPDATA%\Programs\Miroar`, avec un raccourci dans le menu Démarrer.
+3. Sur la dernière page, laissez **Lancer Miroar** coché. La fenêtre de Miroar s'ouvre sur sa page **État**, et son icône apparaît dans la zone de notification.
+
+Si vous utilisez déjà un `miroar.exe` extrait du zip, il n'y a rien à faire : il continue de se mettre à jour. Pour passer à la version installée, lancez l'installeur : il ferme Miroar et retrouve vos réglages et vos clients appairés. Vous pouvez ensuite supprimer l'ancien `miroar.exe`, et le pare-feu Windows peut reposer sa question.
+
+Sans l'installeur : `Miroar-Windows.zip` contient `miroar.exe` seul. Extrayez-le d'abord, dans un dossier à vous : Miroar se met à jour tout seul et doit pouvoir écrire dans son dossier, ce qui exclut `C:\Program Files`.
 
 Miroar démarre tout seul à l'ouverture de votre session Windows, caché dans la zone de notification (**L'hôte répond à partir de** > **À l'ouverture de session** dans **Réglages** > **Général**). Fermer la fenêtre laisse l'hôte en marche : les clients peuvent toujours le regarder. Pour rouvrir la fenêtre, cliquez sur l'icône (ou relancez `miroar.exe`) ; pour arrêter l'hôte, choisissez **Quitter** dans le menu de l'icône. Le menu indique aussi si l'hôte est prêt ou qui le regarde.
 
@@ -73,6 +77,7 @@ Avec **L'hôte répond à partir de** > **Avec Windows** dans **Réglages** > **
 ### Premier lancement sous Windows
 
 - **"Windows a protégé votre ordinateur"** (SmartScreen) : Miroar n'est pas connu de SmartScreen. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Windows ne pose la question que pour le fichier téléchargé : les mises à jour automatiques démarrent sans cette étape.
+- **Smart App Control** (Contrôle intelligent des applications), quand il est activé, peut bloquer Miroar sans bouton pour continuer, car Miroar n'est pas signée par un éditeur que Windows reconnaît. Il se trouve dans Sécurité Windows > Contrôle des applications et du navigateur > **Paramètres de Smart App Control**. Windows n'a pas d'exception pour une seule app : Miroar ne fonctionne qu'avec cette protection désactivée, qui ne couvre alors plus vos autres apps non plus. Avant de choisir, sachez que Windows 11 ne permet de la réactiver sans réinitialiser l'ordinateur que depuis la version 25H2 mise à jour en avril 2026.
 - **Le pare-feu Windows** demande si Miroar peut communiquer sur les réseaux : autorisez-le sur les **réseaux privés**. Le client se connecte à l'hôte sur le port TCP **47300**, et le trouve sur le réseau local par mDNS (port UDP 5353).
 - Votre réseau doit être **privé** dans Windows (Paramètres > Réseau et Internet > Ethernet ou Wi-Fi > **Type de profil réseau** > Privé). Sur un réseau public, le pare-feu bloque le client.
 
@@ -91,15 +96,18 @@ En haut, l'écran de l'hôte : son soleil est à l'horizon quand l'hôte est pr�
 
 ## Installer le client
 
-1. Téléchargez `Miroar-macOS.zip` depuis la dernière [version publiée](https://github.com/StarbreakersNet/miroar/releases/latest). Safari le décompresse tout seul ; sinon, double-cliquez sur le zip.
-2. Déplacez `Miroar.app` dans le dossier **Applications**. Laissez-la là : macOS donne l'accès au réseau plus sûrement aux apps rangées dans Applications, et les mises à jour la remplacent sur place.
+1. Téléchargez `Miroar-macOS.dmg` depuis la dernière [version publiée](https://github.com/StarbreakersNet/miroar/releases/latest) et ouvrez-le.
+2. Dans la fenêtre qui s'ouvre, glissez **Miroar** sur le dossier **Applications**. Laissez-la là : macOS donne l'accès au réseau plus sûrement aux apps rangées dans Applications, et les mises à jour la remplacent sur place.
+3. Éjectez le disque **Miroar** dans le Finder, puis ouvrez Miroar depuis Applications. Ne l'ouvrez pas depuis la fenêtre du disque : elle ne pourrait pas se mettre à jour.
+
+`Miroar-macOS.zip` contient la même app : c'est le fichier que téléchargent les mises à jour.
 
 ### Premier lancement sous macOS
 
 Miroar n'est pas notarisée par Apple, donc macOS refuse de l'ouvrir la première fois :
 
 1. Ouvrez Miroar. macOS dit qu'il ne peut pas vérifier qu'elle est exempte de logiciels malveillants : cliquez sur **Terminé** (ou **OK**).
-2. Ouvrez Réglages Système > **Confidentialité et sécurité**, descendez jusqu'à la section **Sécurité** : une ligne indique que Miroar a été bloquée. Cliquez sur **Ouvrir quand même**, puis confirmez avec votre mot de passe ou Touch ID.
+2. Ouvrez Réglages Système > **Confidentialité et sécurité**, descendez jusqu'à la section **Sécurité** : une ligne indique que Miroar a été bloquée. Cliquez sur **Ouvrir quand même**, puis confirmez avec votre mot de passe ou Touch ID. Le bouton reste environ une heure après votre essai d'ouvrir Miroar : s'il n'y est plus, rouvrez Miroar.
 3. Rouvrez Miroar et cliquez sur **Ouvrir**.
 
 macOS ne le demande qu'une fois ; les mises à jour s'ouvrent sans cette étape. Le clic droit > Ouvrir ne suffit plus depuis macOS 15.
@@ -336,7 +344,7 @@ Une beta ou une alpha affiche son nom à côté de son numéro, par exemple **0.
 
 Quand vous quittez **Beta** ou **Alpha**, vous gardez la version installée jusqu'à ce que votre canal en ait une plus récente. Pour la quitter tout de suite, cliquez sur **Revenir à la … maintenant** : Miroar télécharge cette version, l'installe et redémarre, en gardant vos réglages et vos appairages. Sur l'hôte, c'est refusé pendant qu'un client regarde. Miroar ne revient jamais avant la 0.11.0.
 
-Si une version ne démarre plus, téléchargez la dernière stable depuis la [page des versions publiées](https://github.com/StarbreakersNet/miroar/releases/latest) et mettez-la à la place de celle installée, comme pour une première installation.
+Si une version ne démarre plus, téléchargez la dernière stable depuis la [page des versions publiées](https://github.com/StarbreakersNet/miroar/releases/latest) et installez-la par-dessus celle en place, comme pour une première installation.
 
 ### Mettre à jour l'hôte depuis le client
 
@@ -416,5 +424,6 @@ Ouvrez une [issue](https://github.com/StarbreakersNet/miroar/issues) avec la ver
 ## Désinstaller Miroar
 
 - **Client** : quittez Miroar et mettez `Miroar.app` à la corbeille. Ses réglages et ses hôtes appairés sont dans `~/Library/Application Support/Miroar`, ses journaux dans `~/Library/Logs/Miroar`.
-- **Hôte** : réglez **L'hôte répond à partir de** sur **À la main** dans **Réglages** > **Général** (cela retire aussi le service du démarrage avec Windows), choisissez **Quitter** dans le menu de l'icône, puis supprimez `miroar.exe` et son dossier (`C:\Program Files\Miroar` si l'hôte démarrait avec Windows). Ses réglages et ses clients appairés sont dans `%APPDATA%\Miroar`, ses journaux dans `%LOCALAPPDATA%\Miroar\logs` (et dans `%ProgramData%\Miroar\logs` après un démarrage avec Windows).
+- **Hôte** : dans Windows, Paramètres > Applications > **Applications installées** > Miroar > **Désinstaller**. Si l'hôte démarre avec Windows, Windows demande les droits administrateur : le service, sa règle de pare-feu et ses journaux partent aussi. Vos réglages et vos clients appairés sont gardés pour une prochaine installation, sauf si vous cochez **Supprimer les données de l'application**. L'autorisation réseau donnée dans la demande du pare-feu reste dans la liste du pare-feu Windows, sans effet.
+- **Hôte sans l'installeur** (`miroar.exe` extrait du zip) : réglez **L'hôte répond à partir de** sur **À la main** dans **Réglages** > **Général** (cela retire aussi le service du démarrage avec Windows), choisissez **Quitter** dans le menu de l'icône, puis supprimez `miroar.exe` et son dossier. Ses réglages et ses clients appairés sont dans `%APPDATA%\Miroar`, ses journaux dans `%LOCALAPPDATA%\Miroar\logs` (et dans `%ProgramData%\Miroar\logs` après un démarrage avec Windows).
 - Pour empêcher un client de regarder sans rien désinstaller : sur l'hôte, **Oubliez**-le sur la page État. Sur le client, **Retirer** enlève l'hôte de la liste.

@@ -1,3 +1,0 @@
-# Every version PR changes Cargo.toml: GitHub asks this team to approve it
-/Cargo.toml @StarbreakersNet/release
-/.github/ @StarbreakersNet/release

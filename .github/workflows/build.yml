@@ -63,7 +63,8 @@ jobs:
           ref: ${{ inputs.ref }}
       - if: inputs.has_release_plan
         uses: StarbreakersNet/release-workflows/apply@v1.0.3
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # The version of rust-toolchain.toml
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: build-windows-${{ inputs.release_profile }}
@@ -135,7 +136,8 @@ jobs:
           ref: ${{ inputs.ref }}
       - if: inputs.has_release_plan
         uses: StarbreakersNet/release-workflows/apply@v1.0.3
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # The version of rust-toolchain.toml
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: build-macos-${{ inputs.release_profile }}

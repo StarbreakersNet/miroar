@@ -205,3 +205,4 @@ The repository is public: Actions minutes are free. The Windows and macOS builds
 ## Conventions
 
 The code conventions are those of the other Starbreakers projects, taken from Baskul: [`AGENTS.md`](AGENTS.md) and [`docs/conventions/`](docs/conventions/README.md). Visual identity: [`docs/identity.md`](docs/identity.md).
+

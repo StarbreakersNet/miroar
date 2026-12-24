@@ -40,3 +40,4 @@ windows-registry = "0.6.1"
 # Enabled for distributed builds: the front end is served from
 # the executable instead of the Vite dev server.
 custom-protocol = ["tauri/custom-protocol"]
+

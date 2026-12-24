@@ -4,6 +4,10 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ## [Unreleased]
 
+### Changements
+
+- Le titre "Bientôt retiré" des notes de version devient "Déprécié"
+
 ## [0.12.0] - 2026-12-23
 
 ### Nouveautés

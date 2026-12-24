@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- In French, the "Deprecated" title of the release notes is now "Déprécié" instead of "Bientôt retiré"
+
 ## [0.12.0] - 2026-12-23
 
 ### Added

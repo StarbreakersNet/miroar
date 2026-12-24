@@ -12,12 +12,12 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: Systems to build
+        description: Systems
         type: choice
         options: [all, windows, macos]
         default: all
       release_profile:
-        description: Full optimizations, like a published version (slower)
+        description: Full optimizations (slower)
         type: boolean
         default: false
   workflow_call:

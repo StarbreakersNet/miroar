@@ -8,17 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "Channel: beta from main, stable from main or fix/…, alpha from another branch"
+        description: Channel
         type: choice
         options: [beta, stable, alpha]
         default: beta
       type:
-        description: Type of the changes since the latest stable
+        description: Version bump
         type: choice
         options: [patch, minor, major]
         default: patch
       dry_run:
-        description: "Dry run: shows the number, the notes and what was merged, publishes nothing"
+        description: Dry run (publishes nothing)
         type: boolean
         default: false
 

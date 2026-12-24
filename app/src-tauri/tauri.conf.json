@@ -41,10 +41,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "publisher": "StarbreakersNet",
+    "homepage": "https://github.com/StarbreakersNet/miroar",
     "category": "Utility",
     "shortDescription": "Share a host's screen, or watch it remotely, with low latency",
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "hardenedRuntime": false
     }
   },
   "mainBinaryName": "miroar"

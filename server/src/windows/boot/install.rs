@@ -94,6 +94,18 @@ pub fn uninstall(staging: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Like `uninstall`, for an app about to be removed: the computer keeps nothing, not even the logs.
+pub fn remove(staging: &Path) -> Result<(), String> {
+    uninstall(staging)?;
+    let dir = machine_dir();
+    if acl::is_trusted_dir(&dir)
+        && let Err(error) = fs::remove_dir_all(&dir)
+    {
+        log::warn!("Cannot remove {}: {error}", dir.display());
+    }
+    Ok(())
+}
+
 /// The window may still run from Program Files: its executable is renamed aside, so that turning the
 /// start with Windows on again finds the place free, and Windows deletes it at the next restart.
 fn remove_at_restart(exe: &Path) {

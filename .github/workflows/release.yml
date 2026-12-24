@@ -1,7 +1,7 @@
 name: release
 
 # Run by hand (Actions tab → release → Run workflow): checks and builds the Windows app (host) and
-# the macOS app (client), then publishes a beta or an alpha at once, but only opens the version PR
+# the macOS app (client), then publishes a beta or an alpha once approved, but only opens the version PR
 # of a stable, which main.yml publishes when it is merged. The number comes from the tags, the
 # channel and the type, the notes from the two changelogs (README > Releases).
 on:

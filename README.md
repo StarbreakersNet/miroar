@@ -143,7 +143,7 @@ Ideas noted for later:
 
 ### Requirements
 
-- [Rust](https://rustup.rs) stable (2024 edition).
+- [Rust](https://rustup.rs) (2024 edition): rustup installs the version pinned in [`rust-toolchain.toml`](rust-toolchain.toml) by itself. The CI uses the same one, and Dependabot opens a PR when a new version comes out.
 - [Node.js](https://nodejs.org) LTS (26) and Corepack, which provides the Yarn version pinned in `app/package.json`: `npm install --global corepack` then `corepack enable` (Node 25 and later no longer ship it).
 - **macOS client**: Xcode Command Line Tools.
 - **Windows host**: an NVIDIA card with NVENC and a recent driver, WebView2 (included in Windows 11). Experimental: an AMD card (AMF, HEVC 4:2:0) or an Intel Iris Xe or Arc GPU (Quick Sync; HEVC 4:4:4 on Arc). When the card or the client cannot do the requested format, the stream falls back to 4:2:0, 8-bit or SDR and says why.

@@ -83,7 +83,7 @@ impl MaxGap {
 
     fn take_ms(&self) -> Option<f64> {
         let gap = self.0.swap(0, Ordering::Relaxed);
-        (gap > 0).then(|| gap as f64 / 1000.0)
+        (gap > 0).then_some(gap as f64 / 1000.0)
     }
 }
 

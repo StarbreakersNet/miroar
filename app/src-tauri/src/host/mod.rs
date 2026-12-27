@@ -7,6 +7,7 @@ mod agent;
 pub mod agent_api;
 mod autostart;
 pub mod boot;
+mod installation;
 mod link;
 mod start_mode;
 mod tray;
@@ -198,6 +199,11 @@ pub fn setup(app: &mut App) -> Result<(), String> {
     let tray = tray::Tray::create(app.handle()).map_err(|error| error.to_string())?;
     let is_started_with_windows = matches!(control, Control::Agent(_));
     app.manage(HostState { control, events, tray });
+    if !cfg!(debug_assertions)
+        && let Err(error) = installation::record_version()
+    {
+        log::warn!("Cannot update the version in the installed apps: {error}");
+    }
     log::info!("Miroar host {} started (started with Windows: {is_started_with_windows})", env!("CARGO_PKG_VERSION"));
     Ok(())
 }

@@ -1,0 +1,21 @@
+# Only the shared release workflows and the version of Rust: the other actions are pinned and
+# updated by hand
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "StarbreakersNet/release-workflows*"
+    groups:
+      release:
+        patterns: ["StarbreakersNet/release-workflows*"]
+    commit-message:
+      prefix: ci
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build

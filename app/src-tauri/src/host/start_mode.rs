@@ -10,7 +10,7 @@ use miroar_server::config::HostPaths;
 use miroar_server::store::{Sealing, ServerStore, hex};
 use serde::{Deserialize, Serialize};
 
-use super::{autostart, boot};
+use super::{autostart, boot, installation};
 use crate::commands::CommandError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,11 +63,7 @@ fn enable_boot() -> Result<PathBuf, CommandError> {
 
 /// The window's own host updates itself, so it leaves Program Files, which Windows then empties.
 fn disable_boot(to: StartMode) -> Result<PathBuf, CommandError> {
-    let user = user_paths()?;
-    let staging = Staging::create()?;
-    staging.run_elevated(boot::UNINSTALL_ARG)?;
-    copy_config(&staging.path().join("host.toml"), &user.config)?;
-    ServerStore::copy(&staging.path().join("server.json"), &user.store, Sealing::User).map_err(boot_failed)?;
+    remove_service(boot::UNINSTALL_ARG)?;
     let exe = user_executable()?;
     match to {
         StartMode::SignIn => autostart::enable(&exe).map_err(|error| CommandError::new("startAtLoginFailed", error))?,
@@ -76,14 +72,33 @@ fn disable_boot(to: StartMode) -> Result<PathBuf, CommandError> {
     Ok(exe)
 }
 
-/// This executable, or its copy in `%LOCALAPPDATA%\Programs\Miroar` when it runs from Program Files.
+/// The settings and pairings are the user's again, for a later install.
+pub fn leave_for_uninstall() -> Result<(), CommandError> {
+    if boot::is_installed() { remove_service(boot::REMOVE_ARG) } else { Ok(()) }
+}
+
+fn remove_service(command: &str) -> Result<(), CommandError> {
+    let user = user_paths()?;
+    let staging = Staging::create()?;
+    staging.run_elevated(command)?;
+    copy_config(&staging.path().join("host.toml"), &user.config)?;
+    ServerStore::copy(&staging.path().join("server.json"), &user.store, Sealing::User).map_err(boot_failed)
+}
+
+/// This executable, or its copy in the user's folders when it runs from Program Files: where the
+/// installer put Miroar, so that its shortcuts and its uninstaller go on with this version.
 fn user_executable() -> Result<PathBuf, CommandError> {
     let current = std::env::current_exe().map_err(boot_failed)?;
     if fs::canonicalize(&current).ok() != fs::canonicalize(boot::installed_exe()).ok() {
         return Ok(current);
     }
-    let dir = std::env::var_os("LOCALAPPDATA").ok_or_else(|| boot_failed("no LOCALAPPDATA folder"))?;
-    let target = PathBuf::from(dir).join("Programs").join("Miroar").join("miroar.exe");
+    let target = match installation::exe() {
+        Some(exe) => exe,
+        None => {
+            let dir = std::env::var_os("LOCALAPPDATA").ok_or_else(|| boot_failed("no LOCALAPPDATA folder"))?;
+            PathBuf::from(dir).join("Programs").join("Miroar").join("miroar.exe")
+        }
+    };
     copy_config(&current, &target)?;
     Ok(target)
 }

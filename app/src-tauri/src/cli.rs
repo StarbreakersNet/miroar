@@ -15,7 +15,7 @@ use miroar_client_core::platform::WindowMode;
 use miroar_client_core::store::ClientStore;
 
 use crate::host::HIDDEN_ARG;
-use crate::host::boot::{self, AGENT_ARG, INSTALL_ARG, SERVICE_ARG, UNINSTALL_ARG};
+use crate::host::boot::{self, AGENT_ARG, INSTALL_ARG, PREPARE_UNINSTALL_ARG, REMOVE_ARG, SERVICE_ARG, UNINSTALL_ARG};
 use crate::mode::AppMode;
 
 /// Passed by the client to its new version after an update with its host: it watches that host
@@ -59,7 +59,7 @@ pub enum Start {
         /// The host to watch again, an address: see [`RESUME_ARG`].
         resume: Option<WatchRequest>,
     },
-    /// Started by Windows or by the UAC prompt, for the start with Windows (see `host::boot`).
+    /// Started by Windows, the UAC prompt or the uninstaller (see `host::boot`).
     Host(boot::Command),
     Exit(i32),
 }
@@ -123,13 +123,13 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             RESUME_ARG => resume = Some(args.next().ok_or("--resume needs a host address")?),
             SERVICE_ARG => return Ok(Parsed::Host(boot::Command::Service)),
             AGENT_ARG => return Ok(Parsed::Host(boot::Command::Agent)),
-            INSTALL_ARG | UNINSTALL_ARG => {
+            PREPARE_UNINSTALL_ARG => return Ok(Parsed::Host(boot::Command::PrepareUninstall)),
+            INSTALL_ARG | UNINSTALL_ARG | REMOVE_ARG => {
                 let staging = args.next().ok_or_else(|| format!("{arg} needs a folder"))?.into();
-                let is_install = arg == INSTALL_ARG;
-                return Ok(Parsed::Host(if is_install {
-                    boot::Command::Install(staging)
-                } else {
-                    boot::Command::Uninstall(staging)
+                return Ok(Parsed::Host(match arg.as_str() {
+                    INSTALL_ARG => boot::Command::Install(staging),
+                    UNINSTALL_ARG => boot::Command::Uninstall(staging),
+                    _ => boot::Command::Remove(staging),
                 }));
             }
             "--help" | "-h" => return Ok(Parsed::Help),
@@ -353,6 +353,7 @@ mod tests {
             Ok(Parsed::Host(boot::Command::Install(r"C:\Temp\miroar-boot-1".into())))
         );
         assert!(parse_line("--uninstall-service").is_err());
+        assert_eq!(parse_line("--prepare-uninstall"), Ok(Parsed::Host(boot::Command::PrepareUninstall)));
     }
 
     #[test]

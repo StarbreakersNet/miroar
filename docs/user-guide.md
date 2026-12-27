@@ -55,9 +55,13 @@ Miroar is for **watching** a screen, not for controlling a computer:
 
 On Windows, Miroar is an app that runs in the **notification area** (the icons next to the clock).
 
-1. Download `Miroar-Windows.zip` from the latest [release](https://github.com/StarbreakersNet/miroar/releases/latest).
-2. Extract `miroar.exe` to a folder of your own, for example `%LOCALAPPDATA%\Programs\Miroar` (type it in the File Explorer address bar, and create the `Miroar` folder). Avoid `C:\Program Files`: Miroar updates itself and needs to write to its folder.
-3. Start `miroar.exe`. The Miroar window opens on its **Status** page, and its icon appears in the notification area.
+1. Download `Miroar-Windows-Setup.exe` from the latest [release](https://github.com/StarbreakersNet/miroar/releases/latest).
+2. Open it and follow the steps (see [First launch on Windows](#first-launch-on-windows) for the warning of Windows). It installs Miroar for you alone, without administrator rights, in `%LOCALAPPDATA%\Programs\Miroar`, with a shortcut in the Start menu.
+3. On the last page, leave **Run Miroar** ticked. The Miroar window opens on its **Status** page, and its icon appears in the notification area.
+
+If you already use a `miroar.exe` extracted from the zip, there is nothing to do: it keeps updating itself. To move to the installed version, run the installer: it closes Miroar and finds your settings and paired clients. You can then delete the old `miroar.exe`, and Windows Firewall may ask its question again.
+
+Without the installer: `Miroar-Windows.zip` holds `miroar.exe` alone. Extract it first, to a folder of your own: Miroar updates itself and needs to write to its folder, which rules out `C:\Program Files`.
 
 Miroar starts by itself when you sign in to Windows, hidden in the notification area (**The host answers from** > **At sign-in** in **Settings** > **General**). Closing the window keeps the host running: clients can still watch it. To open the window again, click the icon (or start `miroar.exe` again); to stop the host, choose **Quit** in the icon's menu. The menu also says whether the host is ready or who is watching it.
 
@@ -73,6 +77,7 @@ With **The host answers from** > **With Windows** in **Settings** > **General**,
 ### First launch on Windows
 
 - **"Windows protected your PC"** (SmartScreen): Miroar is not known to SmartScreen. Click **More info**, then **Run anyway**. Windows only asks for the file you downloaded: automatic updates start without this step.
+- **Smart App Control**, when it is on, may block Miroar with no button to go on, since Miroar is not signed by a publisher that Windows recognizes. It is in Windows Security > App & browser control > **Smart App Control settings**. Windows has no exception for a single app: Miroar only runs with this protection off, which then no longer covers your other apps either. Before you decide, know that Windows 11 only lets you turn it back on without resetting the computer since version 25H2, updated in April 2026.
 - **Windows Firewall** asks whether Miroar may communicate on networks: allow it on **Private networks**. The client connects to the host on TCP port **47300**, and finds it on the local network through mDNS (UDP port 5353).
 - Your network must be set as **private** in Windows (Settings > Network & internet > Ethernet or Wi-Fi > **Network profile type** > Private). On a public network, the firewall blocks the client.
 
@@ -91,15 +96,18 @@ At the top, the host's screen: its sun is on the horizon when the host is ready,
 
 ## Install the client
 
-1. Download `Miroar-macOS.zip` from the latest [release](https://github.com/StarbreakersNet/miroar/releases/latest). Safari unzips it on its own; otherwise, double-click the zip.
-2. Move `Miroar.app` to the **Applications** folder. Keep it there: macOS gives network access more reliably to apps in Applications, and updates replace it in place.
+1. Download `Miroar-macOS.dmg` from the latest [release](https://github.com/StarbreakersNet/miroar/releases/latest) and open it.
+2. In the window that opens, drag **Miroar** onto the **Applications** folder. Keep it there: macOS gives network access more reliably to apps in Applications, and updates replace it in place.
+3. Eject the **Miroar** disk in the Finder, then open Miroar from Applications. Do not open it from the disk's window: it could not update itself.
+
+`Miroar-macOS.zip` holds the same app: it is the file that updates download.
 
 ### First launch on macOS
 
 Miroar is not notarized by Apple, so macOS refuses to open it the first time:
 
 1. Open Miroar. macOS says it cannot check that it is free of malware: click **Done** (or **OK**).
-2. Open System Settings > **Privacy & Security**, scroll down to the **Security** section: a line says Miroar was blocked. Click **Open Anyway**, then confirm with your password or Touch ID.
+2. Open System Settings > **Privacy & Security**, scroll down to the **Security** section: a line says Miroar was blocked. Click **Open Anyway**, then confirm with your password or Touch ID. The button stays for about an hour after you tried to open Miroar: if it is gone, open Miroar again.
 3. Open Miroar again and click **Open**.
 
 macOS only asks once; updates open without this step.
@@ -336,7 +344,7 @@ A beta or an alpha shows its name beside its number, for example **0.12.0** `bet
 
 When you leave **Beta** or **Alpha**, you keep the installed version until your channel has a newer one. To leave it now, click **Go back to … now**: Miroar downloads that version, installs it and restarts, with your settings and pairings kept. On the host, this is refused while a client is watching. Miroar never goes back below 0.11.0.
 
-If a version no longer starts, download the latest stable from the [releases page](https://github.com/StarbreakersNet/miroar/releases/latest) and put it in place of the installed one, as for a first install.
+If a version no longer starts, download the latest stable from the [releases page](https://github.com/StarbreakersNet/miroar/releases/latest) and install it over the current one, as for a first install.
 
 ### Update the host from the client
 
@@ -416,5 +424,6 @@ Open an [issue](https://github.com/StarbreakersNet/miroar/issues) with the versi
 ## Remove Miroar
 
 - **Client**: quit Miroar and move `Miroar.app` to the Trash. Its settings and paired hosts are in `~/Library/Application Support/Miroar`, its logs in `~/Library/Logs/Miroar`.
-- **Host**: set **The host answers from** to **By hand** in **Settings** > **General** (this also removes the service of the start with Windows), choose **Quit** in the icon's menu, then delete `miroar.exe` and its folder (`C:\Program Files\Miroar` if the host started with Windows). Its settings and paired clients are in `%APPDATA%\Miroar`, its logs in `%LOCALAPPDATA%\Miroar\logs` (and in `%ProgramData%\Miroar\logs` after a start with Windows).
+- **Host**: in Windows, Settings > Apps > **Installed apps** > Miroar > **Uninstall**. If the host starts with Windows, Windows asks for administrator rights: the service, its firewall rule and its logs go too. Your settings and paired clients are kept for a later install, unless you tick **Delete the application data**. The network permission you gave in the firewall prompt stays in the list of Windows Firewall, without effect.
+- **Host without the installer** (`miroar.exe` extracted from the zip): set **The host answers from** to **By hand** in **Settings** > **General** (this also removes the service of the start with Windows), choose **Quit** in the icon's menu, then delete `miroar.exe` and its folder. Its settings and paired clients are in `%APPDATA%\Miroar`, its logs in `%LOCALAPPDATA%\Miroar\logs` (and in `%ProgramData%\Miroar\logs` after a start with Windows).
 - To stop a client from watching without uninstalling anything: on the host, **Forget** it on the Status page. On the client, **Remove** takes the host off the list.

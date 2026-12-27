@@ -19,5 +19,17 @@
         }
       }
     ]
+  },
+  "bundle": {
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "French"],
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "installer/setup-sidebar.bmp",
+        "installerHooks": "installer/hooks.nsh"
+      }
+    }
   }
 }

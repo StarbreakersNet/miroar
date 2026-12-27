@@ -10,7 +10,7 @@ mod service;
 
 pub use acl::share_with_users;
 pub use elevate::{ElevationError, run_elevated};
-pub use install::{install, installed_exe, is_installed, prepare_machine_dir, uninstall};
+pub use install::{install, installed_exe, is_installed, prepare_machine_dir, remove, uninstall};
 pub use service::{run as run_service, wait_for_stop};
 
 pub const SERVICE_NAME: &str = "MiroarHost";

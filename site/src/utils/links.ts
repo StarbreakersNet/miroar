@@ -2,7 +2,7 @@ import type { Locale } from "@/utils/locale";
 
 export const REPOSITORY_URL = "https://github.com/StarbreakersNet/miroar";
 export const RELEASES_URL = `${REPOSITORY_URL}/releases`;
-export const BASKUL_URL = "https://starbreakersnet.github.io/baskul/";
+export const BASKUL_URL = "https://baskul.starbreakers.net/";
 export const WINDOWS_DOWNLOAD_URL = `${RELEASES_URL}/latest/download/Miroar-Windows-Setup.exe`;
 export const MACOS_DOWNLOAD_URL = `${RELEASES_URL}/latest/download/Miroar-macOS.dmg`;
 

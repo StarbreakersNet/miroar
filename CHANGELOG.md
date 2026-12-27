@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
 ### Added
 
 - An installer for Windows, `Miroar-Windows-Setup.exe`: Miroar goes to the right folder and the Start menu, without administrator rights, and is removed from the installed apps, service of the start with Windows included. Settings and paired clients are kept unless you ask otherwise. A Miroar already in use has nothing to do

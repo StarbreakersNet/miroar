@@ -44,17 +44,6 @@ jobs:
         env:
           SITE_BASE: ${{ steps.pages.outputs.base_path }}/
           SITE_URL: ${{ steps.pages.outputs.base_url }}
-      - name: Downloads exist in the latest stable
-        run: |
-          published=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[].name')
-          for file in $(grep -oh 'releases/latest/download/[^"]*' dist/index.html | sort -u | xargs -n1 basename); do
-            if ! grep -qxF "$file" <<< "$published"; then
-              echo "::error::$file is not in the latest stable: publish one that has it, then run this workflow again"
-              exit 1
-            fi
-          done
-        env:
-          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: site/dist

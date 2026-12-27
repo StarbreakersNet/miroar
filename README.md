@@ -202,7 +202,7 @@ yarn build              # site/dist, one ready-made page per language
 
 Its texts are in `site/src/locales/`. It shows drawings rather than captures of the app, which would age with each version. The landscape is a WebGL shader driven by the scroll (`site/src/utils/landscape/`); without WebGL, a simpler drawing replaces it. `site/public/preview.jpg` is the picture shown by the apps where the address is shared.
 
-The download buttons give the installer and the disk image of the latest stable: the `site` workflow refuses to publish the pages if that version does not have them. It also links to Baskul's own site as soon as there is one, otherwise to its repository.
+The download buttons give the installer and the disk image of the latest stable: the `site` workflow refuses to publish the pages if that version does not have them.
 
 ### Checks
 

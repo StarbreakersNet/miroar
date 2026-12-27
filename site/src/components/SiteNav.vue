@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import logoUrl from "@/assets/miroar-logo.svg";
+import LanguageLink from "@/components/LanguageLink.vue";
 import { useSite } from "@/composables/useSite";
 import { REPOSITORY_URL } from "@/utils/links";
-import { otherLocale, pathOf } from "@/utils/locale";
 
-const { locale, text } = useSite();
-const target = otherLocale(locale);
-const targetUrl = `${import.meta.env.BASE_URL}${pathOf(target)}`;
+const { text } = useSite();
 </script>
 
 <template>
@@ -18,7 +16,7 @@ const targetUrl = `${import.meta.env.BASE_URL}${pathOf(target)}`;
       <a class="site-nav__wide" href="#baskul">{{ text.nav.baskul }}</a>
       <a class="site-nav__wide" :href="REPOSITORY_URL">{{ text.nav.code }}</a>
       <a href="#download">{{ text.nav.download }}</a>
-      <a :href="targetUrl" :hreflang="target" :lang="target">{{ text.nav.language }}</a>
+      <language-link>{{ text.nav.language }}</language-link>
     </nav>
   </header>
 </template>

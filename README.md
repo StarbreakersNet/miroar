@@ -200,6 +200,8 @@ yarn dev                # English at /, French at /fr/
 yarn build              # site/dist, one ready-made page per language
 ```
 
+The main address opens the French page for a browser set to French. A language picked in the menu is remembered in the browser and wins over that; `/fr/` never redirects.
+
 Its texts are in `site/src/locales/`. It shows drawings rather than captures of the app, which would age with each version. The landscape is a WebGL shader driven by the scroll (`site/src/utils/landscape/`); without WebGL, a simpler drawing replaces it. `site/public/preview.jpg` is the picture shown by the apps where the address is shared.
 
 ### Checks

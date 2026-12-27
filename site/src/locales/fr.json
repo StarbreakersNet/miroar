@@ -168,12 +168,16 @@
       "proof": "Le code est public, et chaque version est fabriquée par GitHub à partir de ce code, puis publiée avec ses empreintes SHA-256. Les mises à jour s'installent ensuite sans avertissement.",
       "windows": {
         "title": "Sur Windows",
-        "steps": ["Cliquez sur Informations complémentaires", "Puis sur Exécuter quand même"]
+        "steps": [
+          "Ouvrez l'installeur : si Windows l'arrête, cliquez sur Informations complémentaires",
+          "Puis sur Exécuter quand même, et suivez les étapes"
+        ]
       },
       "macos": {
         "title": "Sur macOS",
         "steps": [
-          "Fermez le message, puis ouvrez Réglages Système",
+          "Glissez Miroar sur Applications, puis ouvrez l'app depuis ce dossier",
+          "Fermez le message de macOS, puis ouvrez Réglages Système",
           "Dans Confidentialité et sécurité, cliquez sur Ouvrir quand même"
         ]
       },

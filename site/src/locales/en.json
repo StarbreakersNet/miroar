@@ -168,12 +168,16 @@
       "proof": "The code is public, and GitHub builds every version from that code, then publishes it with its SHA-256 checksums. Updates install without a warning after that.",
       "windows": {
         "title": "On Windows",
-        "steps": ["Click More info", "Then click Run anyway"]
+        "steps": [
+          "Open the installer: if Windows stops it, click More info",
+          "Then click Run anyway, and follow the steps"
+        ]
       },
       "macos": {
         "title": "On macOS",
         "steps": [
-          "Close the message, then open System Settings",
+          "Drag Miroar onto Applications, then open the app from that folder",
+          "Close the message from macOS, then open System Settings",
           "In Privacy & Security, click Open Anyway"
         ]
       },

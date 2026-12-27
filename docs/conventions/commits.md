@@ -47,6 +47,7 @@ BREAKING CHANGE: what breaks, and how to adapt.
 | `app` | `app/src-tauri/`: Tauri executable, icon |
 | `front` | `app/src/`: main window |
 | `i18n` | `locales/` |
+| `site` | `site/`: presentation website |
 | `deps` | Dependency updates |
 | `release` | Publishing a version |
 

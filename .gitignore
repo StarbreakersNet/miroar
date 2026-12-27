@@ -19,3 +19,10 @@ desktop.ini
 /app/.eslintcache
 /app/.yarn/*
 !/app/.yarn/releases
+
+# Presentation site (Vite + Vue)
+/site/node_modules
+/site/dist
+/site/.eslintcache
+/site/.yarn/*
+!/site/.yarn/releases

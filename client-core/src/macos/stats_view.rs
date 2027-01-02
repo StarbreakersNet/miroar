@@ -1,5 +1,5 @@
 //! The statistics panel at the top left of the stream: the main figures, or every step from host
-//! to client. Its rows change with each second's statistics, so it is rebuilt each time.
+//! to client. Its rows change with each second's statistics, so it is rebuilt each time while shown.
 //! Everything here runs on the main thread.
 
 use std::cell::{Cell, RefCell};
@@ -36,6 +36,13 @@ const COLUMN_SPACING: CGFloat = 16.0;
 const SECTION_SPACING: CGFloat = 14.0;
 const SECTION_COLUMNS: usize = 2;
 
+#[derive(Clone, Copy)]
+struct Figures {
+    stats: StreamStats,
+    stream: StreamFormat,
+    quality: Option<Quality>,
+}
+
 pub struct StatsView {
     material: Retained<NSView>,
     content: Retained<NSStackView>,
@@ -43,7 +50,8 @@ pub struct StatsView {
     quality_names: RefCell<[String; 3]>,
     is_shown: Cell<bool>,
     is_detailed: Cell<bool>,
-    has_figures: Cell<bool>,
+    /// The latest ones, kept while the panel is hidden to build it as soon as it shows.
+    figures: Cell<Option<Figures>>,
     content_size: Cell<CGSize>,
     /// The panel only widens while the stream plays, so that it does not shift with its figures.
     width: Cell<CGFloat>,
@@ -72,7 +80,7 @@ impl StatsView {
             quality_names: RefCell::new(texts.menu.quality.clone()),
             is_shown: Cell::new(false),
             is_detailed: Cell::new(false),
-            has_figures: Cell::new(false),
+            figures: Cell::new(None),
             content_size: Cell::new(parent.bounds().size),
             width: Cell::new(0.0),
             inset: Cell::new(0.0),
@@ -116,12 +124,26 @@ impl StatsView {
         if self.is_detailed.replace(options.show_detailed_stats) != options.show_detailed_stats {
             self.width.set(0.0);
         }
-        self.is_shown.set(options.show_stats);
+        let was_shown = self.is_shown.replace(options.show_stats);
+        if !was_shown {
+            self.build();
+        }
         self.fade();
     }
 
     pub fn show(&self, stats: &StreamStats, stream: &StreamFormat, quality: Option<Quality>) {
-        let panel = stats_panel(stats, stream, &self.texts.borrow());
+        self.figures.set(Some(Figures { stats: *stats, stream: *stream, quality }));
+        self.build();
+        self.fade();
+    }
+
+    /// Does nothing while the panel is hidden: laying it out delays the display's next frame.
+    fn build(&self) {
+        if !self.is_shown.get() {
+            return;
+        }
+        let Some(Figures { stats, stream, quality }) = self.figures.get() else { return };
+        let panel = stats_panel(&stats, &stream, &self.texts.borrow());
         let mtm = self.content.mtm();
         for view in self.content.arrangedSubviews() {
             view.removeFromSuperview();
@@ -154,8 +176,6 @@ impl StatsView {
             self.content.addView_inGravity(view, NSStackViewGravity::Top);
         }
         self.fit(&views);
-        self.has_figures.set(true);
-        self.fade();
     }
 
     /// Gives every part the width of the widest one, and the panel the width it ever needed, so
@@ -180,7 +200,7 @@ impl StatsView {
     }
 
     fn fade(&self) {
-        let alpha = if self.is_shown.get() && self.has_figures.get() { 1.0 } else { 0.0 };
+        let alpha = if self.is_shown.get() && self.figures.get().is_some() { 1.0 } else { 0.0 };
         if self.material.alphaValue() != alpha {
             fade(&self.material, alpha, None);
         }

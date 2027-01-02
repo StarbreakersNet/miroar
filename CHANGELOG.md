@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- On macOS, hidden statistics no longer take any processor time: their panel is only laid out while it shows
+
 ## [0.13.0] - 2026-12-27
 
 ### Added

@@ -4,6 +4,10 @@ La traduction française de [`CHANGELOG.md`](CHANGELOG.md), à partir de la vers
 
 ## [Unreleased]
 
+### Changements
+
+- Sous macOS, les statistiques masquées ne prennent plus de temps au processeur : leur panneau n'est mis en page que lorsqu'il s'affiche
+
 ## [0.13.0] - 2026-12-27
 
 ### Nouveautés
